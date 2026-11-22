@@ -147,11 +147,20 @@ export default function BookDetails() {
       element.setAttribute('content', content);
     };
 
+    const canonicalBookUrl = `https://midusaelibrary.co.ke/book/${book.id}`;
+    let canonicalLink = document.querySelector('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.setAttribute('href', canonicalBookUrl);
+
     setMetaTag('name', 'description', metaDescriptionText);
     setMetaTag('property', 'og:title', pageTitle);
     setMetaTag('property', 'og:description', metaDescriptionText);
     setMetaTag('property', 'og:type', 'book');
-    setMetaTag('property', 'og:url', window.location.href);
+    setMetaTag('property', 'og:url', canonicalBookUrl);
     if (book.coverImage) {
       setMetaTag('property', 'og:image', book.coverImage);
       setMetaTag('name', 'twitter:image', book.coverImage);

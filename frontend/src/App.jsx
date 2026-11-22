@@ -125,6 +125,21 @@ function AppLifecycleHandlers() {
     });
   }, [location.pathname, user?.id]);
 
+  // Synchronize dynamic canonical URL across all pages for Google Search Console
+  useEffect(() => {
+    const baseUrl = 'https://midusaelibrary.co.ke';
+    const cleanPath = location.pathname === '/' ? '' : location.pathname.replace(/\/+$/, '');
+    const canonicalUrl = `${baseUrl}${cleanPath}`;
+
+    let canonicalLink = document.querySelector('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.setAttribute('href', canonicalUrl);
+  }, [location.pathname]);
+
   // Handle post-redirect OAuth welcome toast and navigation.
   // This only runs after a full-page Google OAuth redirect (not popup).
   // The 'pending_login_toast' key is set by AuthContext after getRedirectResult() resolves.
