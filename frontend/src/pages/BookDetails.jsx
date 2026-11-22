@@ -126,6 +126,90 @@ export default function BookDetails() {
     }
   }, [user]);
 
+  // Dynamic SEO & Schema.org Structured Data for Google/Bing Indexing
+  useEffect(() => {
+    if (!book) return;
+
+    const previousTitle = document.title;
+    const pageTitle = `${book.title} by ${book.author} | MidusaElibrary`;
+    document.title = pageTitle;
+
+    const metaDescriptionText = `Buy "${book.title}" by ${book.author} online in Kenya at MidusaElibrary. Instant digital delivery with M-Pesa. ${book.description ? book.description.substring(0, 140).replace(/"/g, "'") : ''}...`;
+
+    // Helper to safely set or create meta tags
+    const setMetaTag = (attribute, attrValue, content) => {
+      let element = document.querySelector(`meta[${attribute}="${attrValue}"]`);
+      if (!element) {
+        element = document.createElement('meta');
+        element.setAttribute(attribute, attrValue);
+        document.head.appendChild(element);
+      }
+      element.setAttribute('content', content);
+    };
+
+    setMetaTag('name', 'description', metaDescriptionText);
+    setMetaTag('property', 'og:title', pageTitle);
+    setMetaTag('property', 'og:description', metaDescriptionText);
+    setMetaTag('property', 'og:type', 'book');
+    setMetaTag('property', 'og:url', window.location.href);
+    if (book.coverImage) {
+      setMetaTag('property', 'og:image', book.coverImage);
+      setMetaTag('name', 'twitter:image', book.coverImage);
+    }
+    setMetaTag('property', 'product:price:amount', String(book.price || 0));
+    setMetaTag('property', 'product:price:currency', 'KES');
+    setMetaTag('name', 'twitter:title', pageTitle);
+    setMetaTag('name', 'twitter:description', metaDescriptionText);
+
+    // Schema.org JSON-LD structured data for Google Search rich snippets
+    const structuredData = {
+      '@context': 'https://schema.org',
+      '@type': 'Book',
+      name: book.title,
+      author: {
+        '@type': 'Person',
+        name: book.author || 'Author'
+      },
+      description: book.description || '',
+      image: book.coverImage || undefined,
+      genre: book.category || 'General',
+      offers: {
+        '@type': 'Offer',
+        price: book.price || 0,
+        priceCurrency: 'KES',
+        availability: 'https://schema.org/InStock',
+        url: window.location.href,
+        seller: {
+          '@type': 'Organization',
+          name: 'MidusaElibrary'
+        }
+      }
+    };
+
+    if (book.rating && Number(book.rating) > 0) {
+      structuredData.aggregateRating = {
+        '@type': 'AggregateRating',
+        ratingValue: Number(book.rating),
+        reviewCount: Math.max(1, reviewsList?.length || 1)
+      };
+    }
+
+    let scriptTag = document.getElementById('book-schema-ldjson');
+    if (!scriptTag) {
+      scriptTag = document.createElement('script');
+      scriptTag.id = 'book-schema-ldjson';
+      scriptTag.type = 'application/ld+json';
+      document.head.appendChild(scriptTag);
+    }
+    scriptTag.textContent = JSON.stringify(structuredData);
+
+    return () => {
+      document.title = previousTitle;
+      const tag = document.getElementById('book-schema-ldjson');
+      if (tag) tag.remove();
+    };
+  }, [book, reviewsList]);
+
   if (isLoading) {
     return (
       <div className="min-h-[70vh] bg-white flex flex-col items-center justify-center p-4">

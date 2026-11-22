@@ -66,6 +66,67 @@ app.get('/health', (req, res) => {
   res.json({ status: 'OK', timestamp: new Date().toISOString() });
 });
 
+// Dynamic XML Sitemap for Search Engines (Google, Bing, Yahoo)
+// Automatically includes every book added by admin for immediate browser/search discovery
+app.get('/sitemap.xml', async (req, res) => {
+  try {
+    const { db } = require('./config/database');
+    const baseUrl = 'https://midusaelibrary.co.ke';
+
+    // Fetch all books ordered by most recently updated
+    const books = await db.books.findMany({
+      select: {
+        id: true,
+        title: true,
+        updated_at: true,
+        created_at: true,
+      },
+      orderBy: { updated_at: 'desc' }
+    });
+
+    const staticPages = [
+      { loc: `${baseUrl}/`, changefreq: 'daily', priority: '1.0' },
+      { loc: `${baseUrl}/library`, changefreq: 'daily', priority: '0.9' },
+      { loc: `${baseUrl}/categories`, changefreq: 'weekly', priority: '0.8' },
+      { loc: `${baseUrl}/legal`, changefreq: 'monthly', priority: '0.3' },
+      { loc: `${baseUrl}/privacy`, changefreq: 'monthly', priority: '0.3' },
+    ];
+
+    let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
+    xml += `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n`;
+
+    // Static store pages
+    for (const page of staticPages) {
+      xml += `  <url>\n`;
+      xml += `    <loc>${page.loc}</loc>\n`;
+      xml += `    <changefreq>${page.changefreq}</changefreq>\n`;
+      xml += `    <priority>${page.priority}</priority>\n`;
+      xml += `  </url>\n`;
+    }
+
+    // Dynamic book detail pages for every book in database
+    for (const book of books) {
+      const dateVal = book.updated_at || book.created_at || new Date();
+      const lastMod = new Date(dateVal).toISOString().split('T')[0];
+      xml += `  <url>\n`;
+      xml += `    <loc>${baseUrl}/book/${book.id}</loc>\n`;
+      xml += `    <lastmod>${lastMod}</lastmod>\n`;
+      xml += `    <changefreq>weekly</changefreq>\n`;
+      xml += `    <priority>0.8</priority>\n`;
+      xml += `  </url>\n`;
+    }
+
+    xml += `</urlset>`;
+
+    res.header('Content-Type', 'application/xml');
+    res.header('Cache-Control', 'public, max-age=1800, s-maxage=3600');
+    return res.send(xml);
+  } catch (error) {
+    console.error('Error generating dynamic sitemap:', error);
+    res.status(500).send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
+  }
+});
+
 // Register API Routes — each route loads independently so one failure
 // does NOT prevent the others from registering
 const routes = [
