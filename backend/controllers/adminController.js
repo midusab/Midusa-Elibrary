@@ -742,6 +742,37 @@ const updateAuthor = async (req, res) => {
   }
 };
 
+/**
+ * Reset all book click tracking counters and events (Admin only)
+ */
+const resetBookClicks = async (req, res) => {
+  try {
+    const updateResult = await prisma.books.updateMany({
+      data: { clicks_count: 0 }
+    });
+
+    try {
+      await prisma.book_clicks.deleteMany({});
+    } catch (clickErr) {
+      if (supabase) {
+        await supabase.from('book_clicks').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+      }
+    }
+
+    try {
+      await delCachePattern('books:*');
+    } catch (cErr) {}
+
+    res.json({
+      success: true,
+      message: `Successfully reset clicks on ${updateResult.count} books and cleared all click tracking records.`
+    });
+  } catch (error) {
+    console.error('Error resetting book clicks:', error);
+    res.status(500).json({ error: 'Failed to reset book clicks', details: error.message });
+  }
+};
+
 module.exports = {
   recordSiteVisit,
   getUsers,
@@ -749,6 +780,7 @@ module.exports = {
   autoMarkBestsellers,
   resetRevenue,
   resetOrders,
+  resetBookClicks,
   getAuthors,
   updateAuthor,
 };
