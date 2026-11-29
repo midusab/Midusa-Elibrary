@@ -23,6 +23,7 @@ import { formatPrice } from '../utils/currency';
 import { createOrder } from '../services/api';
 import { API_BASE_URL, authHeader } from '../services/api/client';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../utils/imageUrl';
+import SEO from '../components/seo/SEO';
 
 // Poll payment status from backend
 async function pollPaymentStatus(paymentId, token) {
@@ -290,11 +291,12 @@ export default function Checkout() {
   if (cart.length === 0 && !orderComplete && !pendingPaymentId) {
     return (
       <PageWrap>
+        <SEO title="Your Cart is Empty | MidusaElibrary" noindex={true} />
         <div className="max-w-sm w-full text-center">
           <div className="w-16 h-16 rounded-xl mx-auto mb-5 flex items-center justify-center bg-blue-50 text-[#1E90FF]">
             <ShoppingCart className="w-8 h-8" />
           </div>
-          <h2 className="text-xl font-bold text-black mb-2">Your cart is empty</h2>
+          <h1 className="text-xl font-bold text-black mb-2">Your Cart is Empty</h1>
           <p className="text-sm text-slate-500 mb-6 leading-relaxed">
             Add some books before checking out.
           </p>
@@ -312,6 +314,7 @@ export default function Checkout() {
   if (orderComplete) {
     return (
       <PageWrap>
+        <SEO title="Payment Confirmed | MidusaElibrary" noindex={true} />
         <div className="max-w-md w-full">
           <CheckoutProgress stage={4} />
           <div className="liquid-glass specular-sheen rounded-3xl border border-white/80 p-6 sm:p-8 shadow-xl text-center">
@@ -355,7 +358,13 @@ export default function Checkout() {
                     className={`w-full py-3.5 rounded-xl text-xs sm:text-sm flex items-center gap-3 px-4 bg-[#00A651] hover:bg-[#008f44] text-white font-bold transition-colors cursor-pointer ${!book.pdfUrl ? 'pointer-events-none opacity-60' : ''}`}
                   >
                     {book.coverImage && (
-                      <img src={resolveCoverUrl(book.coverImage)} alt="" className="w-8 h-10 object-cover rounded shadow flex-shrink-0" />
+                      <img
+                        src={resolveCoverUrl(book.coverImage)}
+                        alt={`${book.title || 'Book'} cover`}
+                        width="32"
+                        height="40"
+                        className="w-8 h-10 object-cover rounded shadow flex-shrink-0"
+                      />
                     )}
                     <span className="flex-1 text-left truncate">{book.title}</span>
                     <Download className="w-4 h-4 flex-shrink-0" />
@@ -391,6 +400,7 @@ export default function Checkout() {
   if (paymentFailed) {
     return (
       <PageWrap>
+        <SEO title="Payment Incomplete | MidusaElibrary" noindex={true} />
         <div className="max-w-md w-full">
           <CheckoutProgress stage={3} />
           <div className="liquid-glass specular-sheen rounded-3xl border border-red-200/80 p-6 sm:p-8 shadow-2xl text-center">
@@ -428,6 +438,7 @@ export default function Checkout() {
 
     return (
       <PageWrap>
+        <SEO title="Confirm M-Pesa PIN | MidusaElibrary" noindex={true} />
         <div className="max-w-md w-full">
           <CheckoutProgress stage={3} />
           <div className="liquid-glass specular-sheen rounded-3xl border border-white/80 p-6 sm:p-8 shadow-2xl">
@@ -487,6 +498,7 @@ export default function Checkout() {
   // ── Main checkout form ─────────────────────────────────────────────────────
   return (
     <div className="min-h-screen py-8 sm:py-12">
+      <SEO title="Secure Checkout — Lipa Na M-Pesa | MidusaElibrary" noindex={true} />
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Back link */}
         <Link
@@ -495,6 +507,9 @@ export default function Checkout() {
         >
           <ArrowLeft className="w-4 h-4" /> Back to Cart
         </Link>
+
+        {/* Page Title */}
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-black mb-4">Checkout &amp; Payment</h1>
 
         {/* Checkout progress flow */}
         <CheckoutProgress stage={isProcessing ? 2 : 1} />
@@ -627,19 +642,21 @@ export default function Checkout() {
           {/* ── RIGHT: Order Summary ── */}
           <div className="lg:col-span-5 space-y-4">
             <div className="liquid-glass specular-sheen rounded-2xl p-6 shadow-md border border-white/80">
-              <h3 className="text-sm font-bold text-slate-900 pb-3 border-b border-slate-100/80 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900 pb-3 border-b border-slate-100/80 flex items-center justify-between">
                 <span>Your Order</span>
                 <span className="text-xs text-slate-400 font-normal">
                   {cart.length} item{cart.length === 1 ? '' : 's'}
                 </span>
-              </h3>
+              </h2>
 
               <div className="divide-y divide-slate-100/80 max-h-72 overflow-y-auto">
                 {cart.map((item) => (
                   <div key={item.id} className="py-3 flex items-start sm:items-center gap-3 min-w-0">
                     <img
                       src={resolveCoverUrl(item.coverImage)}
-                      alt={item.title}
+                      alt={`${item.title} cover`}
+                      width="40"
+                      height="56"
                       onError={(e) => {
                         e.currentTarget.onerror = null;
                         e.currentTarget.src = DEFAULT_BOOK_COVER;

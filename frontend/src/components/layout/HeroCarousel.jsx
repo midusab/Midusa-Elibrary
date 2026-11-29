@@ -74,11 +74,12 @@ export default function HeroCarousel({ books = [], loading = false, onAddToCart 
                 isActive ? 'opacity-100 z-10' : 'opacity-0 z-0'
               }`}
             >
-              {/* Full-bleed book cover image — first slide is LCP, load eagerly */}
+              {/* Full-bleed book cover image — first slide is LCP, load eagerly with high priority */}
               <img
                 src={resolveCoverUrl(b.coverImage)}
-                alt=""
+                alt={b.title ? `${b.title} cover preview` : 'eBook cover preview'}
                 loading={idx === 0 ? 'eager' : 'lazy'}
+                fetchPriority={idx === 0 ? 'high' : 'low'}
                 decoding="async"
                 className={`w-full h-full object-cover object-center md:object-right transition-transform duration-7000 ease-out ${
                   isActive ? 'scale-105' : 'scale-100'
@@ -125,9 +126,9 @@ export default function HeroCarousel({ books = [], loading = false, onAddToCart 
                 </div>
 
                 {/* Title */}
-                <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white line-clamp-2 leading-tight drop-shadow-md">
+                <h2 className="text-3xl sm:text-5xl font-black tracking-tight text-white line-clamp-2 leading-tight drop-shadow-md">
                   {currentBook.title}
-                </h1>
+                </h2>
 
                 {/* Author */}
                 <p className="text-xs sm:text-sm text-slate-300 font-semibold">
@@ -234,7 +235,9 @@ export default function HeroCarousel({ books = [], loading = false, onAddToCart 
                   <div className="relative flex items-center justify-center">
                     <img
                       src={resolveCoverUrl(currentBook.coverImage)}
-                      alt={currentBook.title}
+                      alt={`${currentBook.title} by ${currentBook.author}`}
+                      width="288"
+                      height="384"
                       loading="lazy"
                       decoding="async"
                       className="w-56 sm:w-64 md:w-72 aspect-[3/4] object-cover rounded-xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.95)]"

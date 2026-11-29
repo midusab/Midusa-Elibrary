@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import { FiShield, FiFileText, FiRefreshCw, FiLock, FiCheckCircle, FiMail } from 'react-icons/fi';
 import Card from '../components/ui/Card';
+import SEO from '../components/seo/SEO';
 
 export default function Legal() {
   const location = useLocation();
@@ -25,6 +26,11 @@ export default function Legal() {
 
   return (
     <div className="min-h-screen bg-slate-50/60 py-10 sm:py-16">
+      <SEO
+        title="Legal Terms, Privacy Policy & Refund Policy | MidusaElibrary"
+        description="Review our customer privacy policy, digital goods refund terms, terms of service, and DMCA copyright policies for MidusaElibrary."
+        canonical="https://midusaelibrary.co.ke/legal"
+      />
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="text-center max-w-2xl mx-auto mb-10">

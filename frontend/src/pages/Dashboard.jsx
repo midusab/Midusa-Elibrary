@@ -5,6 +5,7 @@ import {
   FiShield, FiMail, FiCheckCircle, FiBookOpen, FiHeart, FiFileText
 } from 'react-icons/fi';
 import Card from '../components/ui/Card';
+import SEO from '../components/seo/SEO';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useWishlist } from '../context/WishlistContext';
@@ -242,11 +243,12 @@ export default function Dashboard({ initialTab }) {
   if (!user) {
     return (
       <div className="min-h-[75vh] bg-white flex items-center justify-center p-4">
+        <SEO title="Sign In Required | MidusaElibrary" noindex={true} />
         <Card className="p-8 text-center max-w-sm w-full bg-white border border-slate-200/80 rounded-2xl shadow-sm">
           <div className="w-14 h-14 rounded-2xl bg-blue-50 text-[#1E90FF] flex items-center justify-center mx-auto mb-4">
             <FiLock className="w-6 h-6" />
           </div>
-          <h2 className="text-xl font-bold text-slate-900 mb-1">Sign In Required</h2>
+          <h1 className="text-xl font-bold text-slate-900 mb-1">Sign In Required</h1>
           <p className="text-xs text-slate-500 mb-5">
             Sign in to view your profile, purchased library, and personal dashboard.
           </p>
@@ -266,6 +268,7 @@ export default function Dashboard({ initialTab }) {
 
   return (
     <div className="min-h-screen bg-slate-50/60 py-8 sm:py-12">
+      <SEO title={`${user.fullname || 'Reader'} Dashboard | MidusaElibrary`} noindex={true} />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Top Profile Summary Header Card */}
@@ -275,7 +278,9 @@ export default function Dashboard({ initialTab }) {
               {user.avatar ? (
                 <img
                   src={user.avatar}
-                  alt={user.fullname}
+                  alt={user.fullname || 'User avatar'}
+                  width="64"
+                  height="64"
                   className="w-16 h-16 rounded-full object-cover border-2 border-white shadow-md ring-2 ring-[#1E90FF]/30"
                 />
               ) : (

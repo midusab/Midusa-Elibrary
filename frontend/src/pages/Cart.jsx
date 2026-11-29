@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { FiShoppingCart, FiTrash2, FiPlus, FiMinus, FiArrowLeft, FiShield } from 'react-icons/fi';
 import Button from '../components/ui/Button';
 import Breadcrumb from '../components/common/Breadcrumb';
+import SEO from '../components/seo/SEO';
 import { useCart } from '../context/CartContext';
 import { useFlashSale } from '../context/FlashSaleContext';
 import { formatPrice } from '../utils/currency';
@@ -31,13 +32,14 @@ export default function Cart() {
   if (cart.length === 0) {
     return (
       <div className="min-h-[75vh] py-12 sm:py-20 flex items-center justify-center">
+        <SEO title="Your Cart is Empty | MidusaElibrary" noindex={true} />
         <div className="max-w-md mx-auto px-4 text-center liquid-glass specular-sheen p-8 rounded-3xl border border-white/80 shadow-lg">
           <div className="w-14 h-14 rounded-2xl bg-blue-50 text-[#1E90FF] flex items-center justify-center mx-auto mb-4 border border-blue-100">
             <FiShoppingCart className="w-7 h-7" />
           </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 mb-2">
-            Your cart is empty
-          </h2>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mb-2">
+            Your Cart is Empty
+          </h1>
           <p className="text-xs sm:text-sm text-slate-500 mb-6">
             Explore our curated collection across Self Development, Psychology, Finance, and Christianity.
           </p>
@@ -53,6 +55,7 @@ export default function Cart() {
 
   return (
     <div className="min-h-screen py-8 sm:py-12">
+      <SEO title={`Shopping Cart (${cartCount}) | MidusaElibrary`} noindex={true} />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="mb-6 sm:mb-8">
@@ -93,7 +96,10 @@ export default function Cart() {
                   <Link to={`/book/${item.id}`} className="flex-shrink-0">
                     <img
                       src={resolveCoverUrl(item.coverImage)}
-                      alt={item.title}
+                      alt={`${item.title} eBook cover`}
+                      width="80"
+                      height="112"
+                      loading="lazy"
                       onError={(e) => {
                         e.currentTarget.onerror = null;
                         e.currentTarget.src = DEFAULT_BOOK_COVER;

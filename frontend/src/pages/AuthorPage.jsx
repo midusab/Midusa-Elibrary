@@ -5,6 +5,7 @@ import { FiBookOpen, FiCheck, FiArrowLeft, FiShare2, FiSearch } from 'react-icon
 import Breadcrumb from '../components/common/Breadcrumb';
 import BookCard from '../components/books/BookCard';
 import { BookCardSkeleton } from '../components/ui/LoadingSkeleton';
+import SEO from '../components/seo/SEO';
 import { getAuthorByName } from '../services/api';
 
 export default function AuthorPage() {
@@ -65,6 +66,22 @@ export default function AuthorPage() {
 
   return (
     <div className="min-h-screen bg-slate-50/50 py-6 sm:py-10">
+      <SEO
+        title={`Books by ${authorName} — Digital Library & Profile | MidusaElibrary`}
+        description={`Explore bestselling digital eBooks authored by ${authorName} on MidusaElibrary. Instant download via M-PESA.`}
+        canonical={`https://midusaelibrary.co.ke/author/${encodeURIComponent(authorName)}`}
+        schema={{
+          "@context": "https://schema.org",
+          "@type": "ProfilePage",
+          "name": `${authorName} Author Profile`,
+          "url": `https://midusaelibrary.co.ke/author/${encodeURIComponent(authorName)}`,
+          "mainEntity": {
+            "@type": "Person",
+            "name": authorName,
+            "description": author?.bio || `Author profile for ${authorName}`
+          }
+        }}
+      />
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         
         {/* Breadcrumb Navigation */}
@@ -164,7 +181,7 @@ export default function AuthorPage() {
             <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#1E90FF] flex items-center justify-center mx-auto mb-3">
               <FiSearch className="w-6 h-6" />
             </div>
-            <h3 className="text-base font-bold text-black">No titles found for this author</h3>
+            <p className="text-base font-bold text-black">No titles found for this author</p>
             <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-sm mx-auto">
               We couldn&apos;t find any published titles currently attributed to {authorName}.
             </p>

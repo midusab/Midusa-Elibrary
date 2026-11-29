@@ -22,7 +22,7 @@ export default function Footer() {
           <div className="space-y-3">
             <Link to="/" className="inline-flex items-center gap-2.5 group py-1" title="Midusa Elibrary Home">
               <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-md bg-white flex items-center justify-center border border-white/20 group-hover:scale-105 transition-transform duration-200 overflow-hidden flex-shrink-0 shadow-sm">
-                <img className="w-full h-full object-cover rounded-md" src={Logo} alt="Midusa Elibrary" />
+                <img className="w-full h-full object-cover rounded-md" src={Logo} alt="Midusa Elibrary Logo" width="40" height="40" />
               </div>
               <span className="text-lg sm:text-xl font-black tracking-tight select-none">
                 <span className="text-white">Midusa</span>
@@ -40,9 +40,9 @@ export default function Footer() {
 
           {/* Column 2: Quick Links */}
           <div className="space-y-2">
-            <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+            <p className="text-xs font-bold text-white uppercase tracking-wider">
               Quick Links
-            </h4>
+            </p>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <Link to="/" className="text-blue-100/80 hover:text-white transition-colors flex items-center gap-1">
                 <ArrowRight className="w-3 h-3 text-blue-300/60" />
@@ -73,9 +73,9 @@ export default function Footer() {
 
           {/* Column 3: Contact & Support */}
           <div className="space-y-2">
-            <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+            <p className="text-xs font-bold text-white uppercase tracking-wider">
               Contact &amp; Support
-            </h4>
+            </p>
             <div className="space-y-1.5 text-xs text-blue-100/80">
               <div className="flex items-center gap-2">
                 <Phone className="w-3.5 h-3.5 text-[#00A651]" />

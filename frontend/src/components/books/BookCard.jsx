@@ -111,7 +111,9 @@ export default function BookCard({ book, onAddToCart }) {
       <div className="relative bg-slate-100 flex items-center justify-center overflow-hidden aspect-[3/4]">
         <img
           src={resolveCoverUrl(book.coverImage)}
-          alt={book.title}
+          alt={`${book.title} by ${book.author} eBook cover`}
+          width="240"
+          height="320"
           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
           loading="lazy"
           decoding="async"

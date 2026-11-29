@@ -162,9 +162,12 @@ export default function FlashSaleBanner({ books = [] }) {
                     <div className="relative aspect-[3/4] bg-slate-100 overflow-hidden">
                       <img
                         src={resolveCoverUrl(book.coverImage)}
-                        alt={book.title}
-                        className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                        alt={`${book.title} by ${book.author} eBook cover`}
+                        width="176"
+                        height="235"
                         loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover transition-transform group-hover:scale-105"
                       />
                       <span className="absolute top-2 left-2 bg-[#F40009] text-white text-[9px] font-black px-1.5 py-0.5 rounded-md uppercase tracking-wider z-10 shadow-sm flex items-center gap-0.5">
                         <Flame className="w-2.5 h-2.5 fill-white" />

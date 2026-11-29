@@ -199,7 +199,7 @@ export default function Navigation() {
 
             <Link to="/" className="flex items-center gap-2.5 group py-1" title="Midusa Elibrary Home">
               <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-md bg-white flex items-center justify-center border border-slate-200/90 group-hover:scale-105 transition-transform duration-200 overflow-hidden flex-shrink-0">
-                <img className="w-full h-full object-cover rounded-md" src={Logo} alt="Midusa Elibrary" />
+                <img className="w-full h-full object-cover rounded-md" src={Logo} alt="Midusa Elibrary Logo" width="40" height="40" />
               </div>
               <span className="hidden sm:inline text-lg sm:text-xl font-black tracking-tight select-none">
                 <span className="text-black">Midusa</span>
@@ -288,7 +288,9 @@ export default function Navigation() {
                       >
                         <img
                           src={resolveCoverUrl(book.coverImage)}
-                          alt={book.title}
+                          alt={`${book.title} cover`}
+                          width="36"
+                          height="48"
                           className="w-9 h-12 object-cover rounded-xl shadow-xs bg-slate-100 flex-shrink-0"
                         />
                         <div className="flex-1 min-w-0">
@@ -386,7 +388,9 @@ export default function Navigation() {
                   {user.avatar ? (
                     <img
                       src={user.avatar}
-                      alt={user.fullname || 'User'}
+                      alt={user.fullname || 'User profile'}
+                      width="36"
+                      height="36"
                       className="w-9 h-9 rounded-full object-cover ring-2 ring-[#1E90FF]/30 shadow-xs"
                     />
                   ) : (

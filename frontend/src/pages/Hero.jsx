@@ -17,6 +17,7 @@ import HeroCarousel from '../components/layout/HeroCarousel';
 import FlashSaleBanner from '../components/layout/FlashSaleBanner';
 import LoadingSkeleton from '../components/ui/LoadingSkeleton';
 import BookCard from '../components/books/BookCard';
+import SEO from '../components/seo/SEO';
 import { getBooks } from '../services/api';
 import { formatPrice } from '../utils/currency';
 import { useCart } from '../context/CartContext';
@@ -153,6 +154,45 @@ export default function Hero() {
 
   return (
     <div className="min-h-screen text-black pb-16">
+      <SEO
+        title="MidusaElibrary — Kenya's Best eBook Selling Platform | Instant M-PESA Access"
+        description="Kenya's premier digital bookstore. Instant download of bestselling eBooks in Finance, Psychology, Self-Development, and Christianity via automated M-PESA checkout."
+        canonical="https://midusaelibrary.co.ke/"
+        schema={{
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "WebSite",
+              "@id": "https://midusaelibrary.co.ke/#website",
+              "url": "https://midusaelibrary.co.ke",
+              "name": "MidusaElibrary",
+              "description": "Kenya's premier digital bookstore and eBook platform.",
+              "potentialAction": {
+                "@type": "SearchAction",
+                "target": "https://midusaelibrary.co.ke/library?search={search_term_string}",
+                "query-input": "required name=search_term_string"
+              }
+            },
+            {
+              "@type": "BookStore",
+              "@id": "https://midusaelibrary.co.ke/#bookstore",
+              "name": "MidusaElibrary",
+              "url": "https://midusaelibrary.co.ke",
+              "priceRange": "KSh 50 - KSh 2,500",
+              "currenciesAccepted": "KES",
+              "paymentAccepted": "M-PESA",
+              "areaServed": {
+                "@type": "Country",
+                "name": "Kenya"
+              }
+            }
+          ]
+        }}
+      />
+
+      {/* Visually hidden semantic H1 for strict hierarchy and search engines */}
+      <h1 className="sr-only">MidusaElibrary — Kenya's Premier Digital eBook Store & Online Library</h1>
+
       {/* ════════════════════════════════════════════════════════
           NETFLIX HERO CAROUSEL — High-Impact Cinematic Banner
       ════════════════════════════════════════════════════════ */}

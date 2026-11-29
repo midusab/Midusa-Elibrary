@@ -2,21 +2,42 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests" />
     <link rel="icon" type="image/jpeg" href="/logo.jpg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="MidusaElibrary — Best ebook selling platform for Self Development, Psychology, Finance &amp; Business, and Christianity. Instant delivery via M-PESA checkout. Kenya's premier digital library." />
+    <title>MidusaElibrary — Kenya's Best eBook Selling Platform | Instant M-PESA Access</title>
+    <meta name="title" content="MidusaElibrary — Kenya's Best eBook Selling Platform | Instant M-PESA Access" />
+    <meta name="description" content="Kenya's premier digital bookstore. Instant download of bestselling eBooks in Finance, Psychology, Self-Development, and Christianity via automated M-PESA checkout." />
     <meta name="keywords" content="Best ebook selling platform, buy ebooks Kenya, M-PESA ebooks, digital bookstore Kenya, best personal finance ebooks, self improvement books pdf, psychology ebooks Nairobi, Christian books Kenya, instant download ebooks, affordable ebooks KSh, buy books online Kenya" />
     <meta name="author" content="MidusaElibrary" />
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+    <meta name="googlebot" content="index, follow" />
     <meta name="geo.region" content="KE" />
     <meta name="geo.placename" content="Nairobi" />
-    <meta property="og:title" content="MidusaElibrary — Kenya's Best eBook Selling Platform" />
-    <meta property="og:description" content="Kenya's best ebook selling platform. Instant access to bestselling digital eBooks in Finance, Psychology, Self-Development, and Christianity. Instant automated delivery via M-PESA." />
+    <link rel="canonical" href="https://midusaelibrary.co.ke/" />
+
+    <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://midusaelibrary.co.ke/" />
+    <meta property="og:title" content="MidusaElibrary — Kenya's Best eBook Selling Platform" />
+    <meta property="og:description" content="Kenya's premier digital bookstore. Instant access to bestselling digital eBooks with automated M-PESA checkout." />
+    <meta property="og:image" content="https://midusaelibrary.co.ke/og-image.jpg" />
+    <meta property="og:image:secure_url" content="https://midusaelibrary.co.ke/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="MidusaElibrary — Kenya's Premier Digital eBook Store" />
+    <meta property="og:site_name" content="MidusaElibrary" />
     <meta property="og:locale" content="en_KE" />
+
+    <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://midusaelibrary.co.ke/" />
     <meta name="twitter:title" content="MidusaElibrary — Kenya's Best eBook Selling Platform" />
-    <meta name="twitter:description" content="Kenya's best ebook selling platform. Instant access to bestselling digital eBooks with automated M-PESA checkout." />
+    <meta name="twitter:description" content="Kenya's premier digital bookstore. Instant access to bestselling digital eBooks with automated M-PESA checkout." />
+    <meta name="twitter:image" content="https://midusaelibrary.co.ke/og-image.jpg" />
+    <meta name="twitter:image:alt" content="MidusaElibrary — Kenya's Premier Digital eBook Store" />
+
     <!-- Preconnect to primary API origin to eliminate TCP+TLS latency on first requests -->
     <link rel="preconnect" href="https://midusa-elibrary-api.onrender.com" crossorigin />
     <link rel="dns-prefetch" href="//midusa-elibrary-api.onrender.com" />
@@ -29,8 +50,46 @@
     <link rel="dns-prefetch" href="//apis.google.com" />
     <meta name="google-site-verification" content="z2QmDDIUSeJh8_JHu_n4lpz493a8YECZgXigOvfTri8" />
     <meta name="google-site-verification" content="eEq_5-KJxoapiinvGO3TVohwb0xsYxknynRSjSWdd94" />
-    <link rel="canonical" href="https://midusaelibrary.co.ke/" />
-    <title>MidusaElibrary - Best eBook Selling Platform</title>
+
+    <!-- Schema.org JSON-LD Structured Data for Crawlers -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://midusaelibrary.co.ke/#organization",
+            "name": "MidusaElibrary",
+            "url": "https://midusaelibrary.co.ke",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://midusaelibrary.co.ke/logo.jpg",
+              "caption": "MidusaElibrary Logo"
+            },
+            "contactPoint": {
+              "@type": "ContactPoint",
+              "contactType": "Customer Support",
+              "areaServed": "KE",
+              "availableLanguage": ["English", "Swahili"]
+            }
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://midusaelibrary.co.ke/#website",
+            "url": "https://midusaelibrary.co.ke",
+            "name": "MidusaElibrary",
+            "publisher": {
+              "@id": "https://midusaelibrary.co.ke/#organization"
+            },
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "https://midusaelibrary.co.ke/library?search={search_term_string}",
+              "query-input": "required name=search_term_string"
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

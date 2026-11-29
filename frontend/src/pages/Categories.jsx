@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { FiArrowRight, FiBookOpen } from 'react-icons/fi';
 import Card from '../components/ui/Card';
 import CategoryIcon from '../components/ui/CategoryIcon';
+import SEO from '../components/seo/SEO';
 import { getCategories } from '../services/api';
 
 export default function Categories() {
@@ -30,6 +31,18 @@ export default function Categories() {
 
   return (
     <div className="min-h-screen py-10 sm:py-16">
+      <SEO
+        title="eBook Categories — Psychology, Finance, Business & Christianity | MidusaElibrary"
+        description="Explore curated eBook categories on MidusaElibrary. Top-rated reads in Personal Growth, Wealth Creation, Mindset, and Christian Faith with instant M-PESA delivery."
+        canonical="https://midusaelibrary.co.ke/categories"
+        schema={{
+          "@context": "https://schema.org",
+          "@type": "CollectionPage",
+          "name": "eBook Categories",
+          "description": "Explore curated eBook collections on MidusaElibrary.",
+          "url": "https://midusaelibrary.co.ke/categories"
+        }}
+      />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <motion.div
@@ -76,7 +89,11 @@ export default function Categories() {
                       <div className="relative w-full h-36 overflow-hidden">
                         <img
                           src={cat.image_url}
-                          alt={cat.name}
+                          alt={`${cat.name} category`}
+                          width="300"
+                          height="144"
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-slate-900/50 to-transparent" />
@@ -91,9 +108,9 @@ export default function Categories() {
 
                     <div className="p-5 flex flex-col flex-1 justify-between">
                       <div>
-                        <h3 className="text-base sm:text-lg font-bold text-slate-900 group-hover:text-primary transition-colors mb-1.5">
+                        <h2 className="text-base sm:text-lg font-bold text-slate-900 group-hover:text-primary transition-colors mb-1.5">
                           {cat.name}
-                        </h3>
+                        </h2>
                         <p className="text-xs text-slate-600 leading-relaxed mb-4">
                           {cat.description}
                         </p>
@@ -116,9 +133,9 @@ export default function Categories() {
         {/* Banner with Liquid Glass */}
         <div className="mt-14 p-6 sm:p-8 rounded-2xl liquid-glass border border-white/80 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
           <div>
-            <h3 className="text-base sm:text-lg font-bold text-slate-900">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">
               Can't decide which category to begin with?
-            </h3>
+            </h2>
             <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
               Browse our complete library with title and author search.
             </p>

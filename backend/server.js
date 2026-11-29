@@ -19,12 +19,26 @@ const PORT = process.env.PORT || 5000;
 // Without this, Safaricom's callback to your ngrok URL can be rejected.
 app.set('trust proxy', 1);
 
+// Enforce HTTPS in production reverse-proxy environments (Render, Heroku, etc.)
+app.use((req, res, next) => {
+  const proto = req.headers['x-forwarded-proto'];
+  if (process.env.NODE_ENV === 'production' && proto && proto !== 'https') {
+    return res.redirect(301, `https://${req.hostname}${req.originalUrl}`);
+  }
+  next();
+});
+
 // Enable Gzip/Deflate response compression for ultra-fast response transmission
 app.use(compression());
 
 // Middleware
 app.use(helmet({
-  crossOriginResourcePolicy: { policy: "cross-origin" }
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+  hsts: {
+    maxAge: 63072000,
+    includeSubDomains: true,
+    preload: true
+  }
 }));
 app.use(cors({
   origin: '*',
@@ -64,6 +78,41 @@ app.get('/', (req, res) => {
 // Health check
 app.get('/health', (req, res) => {
   res.json({ status: 'OK', timestamp: new Date().toISOString() });
+});
+
+// Dynamic robots.txt
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain');
+  res.send(`User-agent: *
+Allow: /
+Allow: /library
+Allow: /categories
+Allow: /book/
+Allow: /author/
+Allow: /legal
+Allow: /privacy
+Allow: /terms
+Allow: /refund-policy
+Allow: /assets/
+Allow: /uploads/
+
+Disallow: /admin
+Disallow: /admin/
+Disallow: /dashboard
+Disallow: /dashboard/
+Disallow: /checkout
+Disallow: /checkout/
+Disallow: /cart
+Disallow: /cart/
+Disallow: /wishlist
+Disallow: /wishlist/
+Disallow: /login
+Disallow: /register
+Disallow: /api/
+
+Host: https://midusaelibrary.co.ke
+Sitemap: https://midusaelibrary.co.ke/sitemap.xml
+`);
 });
 
 // Dynamic XML Sitemap for Search Engines (Google, Bing, Yahoo)

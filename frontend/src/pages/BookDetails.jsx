@@ -27,6 +27,7 @@ import { useWishlist } from '../context/WishlistContext';
 import { useFlashSale } from '../context/FlashSaleContext';
 import { Flame, Clock } from 'lucide-react';
 import BookCard from '../components/books/BookCard';
+import SEO from '../components/seo/SEO';
 
 export default function BookDetails() {
   const { id } = useParams();
@@ -231,11 +232,12 @@ export default function BookDetails() {
   if (!book) {
     return (
       <div className="min-h-[70vh] bg-white flex items-center justify-center p-4">
+        <SEO title="Book Not Found | MidusaElibrary" noindex={true} />
         <Card hover={false} className="p-8 text-center max-w-sm w-full bg-white border border-slate-200 rounded-2xl">
           <div className="w-12 h-12 rounded-2xl bg-primary-50 text-primary flex items-center justify-center mx-auto mb-3">
             <FiBookOpen className="w-6 h-6" />
           </div>
-          <h2 className="text-lg font-bold text-slate-900 mb-1">Book Not Found</h2>
+          <h1 className="text-lg font-bold text-slate-900 mb-1">Book Not Found</h1>
           <p className="text-xs text-slate-500 mb-5">The requested title could not be found or was removed.</p>
           <Link to="/library">
             <Button size="sm" className="w-full">Return to Library</Button>
@@ -343,6 +345,44 @@ export default function BookDetails() {
 
   return (
     <div className="min-h-screen py-6 sm:py-10">
+      <SEO
+        title={`${book.title} by ${book.author} — eBook | MidusaElibrary`}
+        description={book.description?.slice(0, 155) || `Buy ${book.title} by ${book.author} on MidusaElibrary. Instant download with M-PESA checkout.`}
+        canonical={`https://midusaelibrary.co.ke/book/${book.id}`}
+        ogImage={resolveCoverUrl(book.coverImage)}
+        ogType="book"
+        schema={{
+          "@context": "https://schema.org",
+          "@type": "Book",
+          "name": book.title,
+          "author": {
+            "@type": "Person",
+            "name": book.author
+          },
+          "bookFormat": "https://schema.org/EBook",
+          "inLanguage": "en",
+          "description": book.description,
+          "image": resolveCoverUrl(book.coverImage),
+          "offers": {
+            "@type": "Offer",
+            "price": book.price,
+            "priceCurrency": "KES",
+            "availability": "https://schema.org/InStock",
+            "url": `https://midusaelibrary.co.ke/book/${book.id}`,
+            "seller": {
+              "@type": "Organization",
+              "name": "MidusaElibrary"
+            }
+          },
+          ...(book.rating ? {
+            "aggregateRating": {
+              "@type": "AggregateRating",
+              "ratingValue": book.rating,
+              "reviewCount": Math.max(reviewsList.length, 1)
+            }
+          } : {})
+        }}
+      />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Navigation Breadcrumb */}
@@ -374,7 +414,9 @@ export default function BookDetails() {
             <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-slate-100/70 border border-white/80 shadow-md">
               <img
                 src={resolveCoverUrl(book.coverImage)}
-                alt={book.title}
+                alt={`${book.title} by ${book.author} eBook cover`}
+                width="400"
+                height="533"
                 className="w-full h-full object-cover"
                 loading="eager"
                 onError={(e) => {
@@ -787,9 +829,9 @@ export default function BookDetails() {
                           {(rev.user || rev.reviewerName)?.[0] || 'U'}
                         </div>
                         <div>
-                          <h4 className="font-bold text-xs sm:text-sm text-black">
+                          <p className="font-bold text-xs sm:text-sm text-black">
                             {rev.user || rev.reviewerName}
-                          </h4>
+                          </p>
                           {rev.verifiedPurchase ? (
                             <span className="text-[10px] text-[#00A651] font-semibold flex items-center">
                               <FiCheck className="mr-0.5" /> Verified Purchase

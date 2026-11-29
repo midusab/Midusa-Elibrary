@@ -17,6 +17,7 @@ import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { BookCardSkeleton } from '../components/ui/LoadingSkeleton';
 import BookCard from '../components/books/BookCard';
+import SEO from '../components/seo/SEO';
 
 // Number of books displayed per page (12 guarantees even rows in 2, 3, 4, and 6 column layouts)
 const ITEMS_PER_PAGE = 12;
@@ -279,6 +280,18 @@ export default function Library() {
 
   return (
     <div className="min-h-screen py-6 sm:py-10">
+      <SEO
+        title="Digital eBook Library — Browse All Titles | MidusaElibrary"
+        description="Explore our complete digital eBook catalogue. Instant downloads on Finance, Psychology, Business, and Christian literature via automated M-PESA checkout."
+        canonical="https://midusaelibrary.co.ke/library"
+        schema={{
+          "@context": "https://schema.org",
+          "@type": "CollectionPage",
+          "name": "Digital eBook Library",
+          "description": "Browse and download bestselling eBooks in Kenya with instant M-PESA delivery.",
+          "url": "https://midusaelibrary.co.ke/library"
+        }}
+      />
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         {/* Anchor for smooth scroll on page change */}
         <div id="catalog-top" className="scroll-mt-6" />
@@ -464,7 +477,7 @@ export default function Library() {
             <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#1E90FF] flex items-center justify-center mx-auto mb-3">
               <FiSearch className="w-6 h-6" />
             </div>
-            <h3 className="text-base font-bold text-black">No books found</h3>
+            <p className="text-base font-bold text-black">No books found</p>
             <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-sm mx-auto">
               No titles match your current search or filter combination.
             </p>

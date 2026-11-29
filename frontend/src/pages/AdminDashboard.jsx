@@ -33,6 +33,7 @@ import AdminAuthorsTab from '../components/admin/AdminAuthorsTab';
 import AdminOrdersTab from '../components/admin/AdminOrdersTab';
 import AdminUsersTab from '../components/admin/AdminUsersTab';
 import AdminFlashSaleTab from '../components/admin/AdminFlashSaleTab';
+import SEO from '../components/seo/SEO';
 import BookModal from '../components/admin/BookModal';
 import CategoryModal from '../components/admin/CategoryModal';
 import ReviewModal from '../components/admin/ReviewModal';
@@ -582,6 +583,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-slate-50/50 pb-20 pt-6">
+      <SEO title="Platform Administration | MidusaElibrary" noindex={true} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* ========================================================= */}
         {/* Header Section */}
