@@ -226,7 +226,7 @@ export default function App() {
                       {/* ── Full Width User Data Privacy Cookie Consent Banner ── */}
                       <CookieConsentModal />
 
-                      <main className="flex-1 pt-24 sm:pt-28 bg-transparent">
+                      <main className="flex-1 pt-16 sm:pt-[72px] bg-transparent">
                         <Suspense fallback={<PageSkeleton />}>
                           <Routes>
                             <Route path="/" element={<Hero />} />

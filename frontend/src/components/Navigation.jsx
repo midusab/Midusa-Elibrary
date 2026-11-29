@@ -171,19 +171,18 @@ export default function Navigation() {
   const isActive = (path) => location.pathname === path;
 
   return (
-    <header className="fixed top-0 inset-x-0 z-50 pointer-events-none px-3 sm:px-6 lg:px-8 pt-2.5 sm:pt-4 transition-all duration-300">
-
-
-      {/* ── Floating Capsule Navbar Island ── */}
-      <div className="max-w-7xl mx-auto pointer-events-auto">
+    <header className={`fixed top-0 inset-x-0 z-50 w-full transition-all duration-300 ${
+      isScrolled
+        ? 'bg-white/95 backdrop-blur-2xl border-b border-slate-200 shadow-sm'
+        : 'bg-white/90 backdrop-blur-xl border-b border-slate-200/80 shadow-xs'
+    }`}>
+      <div className="w-full px-3 sm:px-6 lg:px-8">
         <nav
-          className={`liquid-glass-floating rounded-2xl px-3.5 sm:px-6 transition-all duration-300 ${
-            isScrolled
-              ? 'h-16 sm:h-[68px] shadow-2xl scrolled'
-              : 'h-[68px] sm:h-20 shadow-xl'
+          className={`w-full flex items-center justify-between transition-all duration-300 ${
+            isScrolled ? 'h-16' : 'h-16 sm:h-[72px]'
           }`}
         >
-        <div className="flex items-center justify-between h-full gap-2 sm:gap-4 md:gap-6">
+        <div className="flex items-center justify-between w-full h-full gap-2 sm:gap-4 md:gap-6">
           
           {/* 1. Left: Mobile Hamburger + Brand Logo */}
           <div className="flex items-center justify-start gap-1.5 sm:gap-2.5 flex-shrink-0 sm:min-w-[180px] md:min-w-[210px]">
@@ -479,9 +478,9 @@ export default function Navigation() {
         </div>
       </nav>
 
-      {/* ── Mobile Menu Floating Island Card ── */}
+      {/* ── Mobile Menu Dropdown ── */}
       {isMobileMenuOpen && (
-        <div className="sm:hidden mt-2.5 liquid-glass-floating rounded-2xl p-4 space-y-3.5 animate-in slide-in-from-top-2 shadow-2xl backdrop-blur-2xl border border-white/90 bg-white/95">
+        <div className="sm:hidden border-t border-slate-200/80 bg-white/98 backdrop-blur-2xl px-4 py-4 space-y-3.5 shadow-xl animate-in slide-in-from-top-2">
           {/* Mobile Search */}
           <form onSubmit={handleSearchSubmit} className="relative w-full">
             <button
