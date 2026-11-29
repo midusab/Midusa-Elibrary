@@ -510,9 +510,8 @@ export default function Library() {
               <div className="mt-10 pt-6 border-t border-slate-200/90 flex flex-col sm:flex-row items-center justify-between gap-4">
                 {/* Page indicator info */}
                 <p className="text-xs sm:text-sm text-slate-500 font-medium order-2 sm:order-1 text-center sm:text-left">
-                  Showing <span className="font-bold text-black">{startIndex + 1}</span>–
-                  <span className="font-bold text-black">{endIndex}</span> of{' '}
-                  <span className="font-bold text-black">{totalItems}</span> books
+                  Page <span className="font-bold text-black">{validCurrentPage}</span> of{' '}
+                  <span className="font-bold text-black">{totalPages}</span>
                 </p>
 
                 {/* Numbered page controls */}

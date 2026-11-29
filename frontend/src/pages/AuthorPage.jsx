@@ -133,7 +133,7 @@ export default function AuthorPage() {
                   Verified Author
                 </span>
                 <span className="text-xs text-slate-500 font-medium">
-                  {books.length} {books.length === 1 ? 'eBook' : 'eBooks'} in Catalogue
+                  Author Portfolio
                 </span>
               </div>
 

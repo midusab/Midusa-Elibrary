@@ -276,7 +276,7 @@ export default function Navigation() {
                   <div className="space-y-1">
                     <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
                       <span>Matching Titles</span>
-                      <span>{suggestions.length} found</span>
+                      <span>Quick Results</span>
                     </div>
 
                     {suggestions.map((book) => (

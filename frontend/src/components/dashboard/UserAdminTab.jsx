@@ -171,7 +171,7 @@ export default function UserAdminTab({
       {/* Current Catalog Inventory */}
       <div>
         <h3 className="text-sm font-bold text-slate-900 mb-3">
-          Live Catalog ({safeBooks.length} Books)
+          Live Catalog Inventory
         </h3>
         <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-sm">
           <table className="w-full text-left border-collapse text-xs min-w-[480px]">

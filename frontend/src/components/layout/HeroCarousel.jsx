@@ -121,7 +121,7 @@ export default function HeroCarousel({ books = [], loading = false, onAddToCart 
                     <span>NEW ARRIVAL</span>
                   </span>
                   <span className="text-[11px] font-bold text-white/70">
-                    Book {currentIndex + 1} of {carouselBooks.length}
+                    Featured Edition
                   </span>
                 </div>
 
