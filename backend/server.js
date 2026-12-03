@@ -225,7 +225,7 @@ process.on('unhandledRejection', (reason) => {
 });
 
 // ─── Redis Async Background Workers ─────────────────────────────
-const { registerWorker } = require('./config/redis');
+const { registerWorker, delCache } = require('./config/redis');
 const { db } = require('./config/database');
 
 const isUuid = (str) =>
@@ -249,6 +249,8 @@ registerWorker('record_book_click', async (payload) => {
         user_id: isUuid(userId) ? userId : null
       }
     });
+
+    await delCache('admin:analytics');
   } catch (err) {
     // Non-fatal logging for async worker
     console.warn('[Worker: record_book_click]:', err.message);
@@ -259,22 +261,29 @@ registerWorker('record_book_click', async (payload) => {
 registerWorker('record_site_visit', async (payload) => {
   try {
     const { visitorId, userId, pagePath, referrer } = payload || {};
+    const cleanPath = String(pagePath || '/').slice(0, 200);
+    if (cleanPath.startsWith('/admin')) return;
+
     await db.site_visits.create({
       data: {
         visitor_id: visitorId || null,
         user_id: isUuid(userId) ? userId : null,
-        page_path: pagePath || '/',
+        page_path: cleanPath,
         referrer: referrer || null
       }
     });
+
+    await delCache('admin:analytics');
   } catch (err) {
     // Non-fatal logging for async worker
     console.warn('[Worker: record_site_visit]:', err.message);
   }
 }, 1000);
 
-// Scheduled 24-hour reset for book click counts (resets at midnight UTC)
+// Scheduled 24-hour reset for per-book daily click counters (resets at midnight UTC)
+// Keeps 30 days of historical book_clicks events for per-day admin analytics
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const CLICK_HISTORY_RETENTION_DAYS = 30;
 function scheduleDailyClickReset() {
   const now = new Date();
   const nextMidnight = new Date(now);
@@ -283,13 +292,13 @@ function scheduleDailyClickReset() {
 
   setTimeout(async function resetClicks() {
     try {
-      // Reset cumulative clicks_count on all books so daily tracking starts fresh
+      // Reset cumulative clicks_count on all books so daily per-book counter starts fresh
       await db.books.updateMany({
         data: { clicks_count: 0 }
       });
 
-      // Clear older raw click events older than 24 hours
-      const cutoff = new Date(Date.now() - ONE_DAY_MS);
+      // Prune raw click events older than 30 days while retaining daily click history
+      const cutoff = new Date(Date.now() - CLICK_HISTORY_RETENTION_DAYS * ONE_DAY_MS);
       await db.book_clicks.deleteMany({
         where: { created_at: { lt: cutoff } }
       });

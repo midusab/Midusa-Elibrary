@@ -66,7 +66,7 @@ export default function AdminDashboard() {
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [userSearch, setUserSearch] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState('all');
-  const [trendViewMetric, setTrendViewMetric] = useState('visits'); // 'visits' | 'sales' | 'newUsers' | 'clicks'
+  const [trendViewMetric, setTrendViewMetric] = useState('totalWebsiteClicks'); // 'totalWebsiteClicks' | 'visits' | 'clicks' | 'revenue' | 'sales' | 'newUsers'
 
   // Modals & Action States
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);

@@ -117,6 +117,8 @@ export function useAdminData(token) {
       mostClicked: topClicked,
       topClickedBooks,
       dailyTrends: analytics?.dailyTrends || [],
+      dailyActivity30: analytics?.dailyActivity30 || analytics?.dailyTrends || [],
+      todayStats: analytics?.todayStats || null,
       categoryStats: analytics?.categoryStats || [],
       weeklyTraffic: analytics?.weeklyTraffic || null,
       monthlyTrafficReport: analytics?.monthlyTrafficReport || null,

@@ -55,6 +55,39 @@ export default function DynamicTrendChart({
   };
 
   const metricConfigs = {
+    totalWebsiteClicks: {
+      label: 'Total Clicks',
+      icon: FiMousePointer,
+      color: '#F40009',
+      gradientStart: '#F40009',
+      gradientEnd: '#fb7185',
+      badgeBg: 'bg-rose-50',
+      badgeText: 'text-[#F40009]',
+      format: (val) => `${val.toLocaleString()} clicks`,
+      unit: 'clicks'
+    },
+    visits: {
+      label: 'Site Visits',
+      icon: FiActivity,
+      color: '#6366f1',
+      gradientStart: '#6366f1',
+      gradientEnd: '#818cf8',
+      badgeBg: 'bg-indigo-50',
+      badgeText: 'text-indigo-600',
+      format: (val) => `${val.toLocaleString()} visits`,
+      unit: 'visits'
+    },
+    clicks: {
+      label: 'Book Clicks',
+      icon: FiMousePointer,
+      color: '#8b5cf6',
+      gradientStart: '#8b5cf6',
+      gradientEnd: '#a78bfa',
+      badgeBg: 'bg-purple-50',
+      badgeText: 'text-purple-600',
+      format: (val) => `${val.toLocaleString()} views`,
+      unit: 'clicks'
+    },
     revenue: {
       label: 'Revenue',
       icon: FiDollarSign,
@@ -77,17 +110,6 @@ export default function DynamicTrendChart({
       format: (val) => `${val} orders`,
       unit: 'orders'
     },
-    visits: {
-      label: 'Site Visits',
-      icon: FiActivity,
-      color: '#6366f1',
-      gradientStart: '#6366f1',
-      gradientEnd: '#818cf8',
-      badgeBg: 'bg-indigo-50',
-      badgeText: 'text-indigo-600',
-      format: (val) => `${val.toLocaleString()} visits`,
-      unit: 'visits'
-    },
     newUsers: {
       label: 'Signups',
       icon: FiUsers,
@@ -98,17 +120,6 @@ export default function DynamicTrendChart({
       badgeText: 'text-amber-600',
       format: (val) => `${val} readers`,
       unit: 'readers'
-    },
-    clicks: {
-      label: 'Book Clicks',
-      icon: FiMousePointer,
-      color: '#8b5cf6',
-      gradientStart: '#8b5cf6',
-      gradientEnd: '#a78bfa',
-      badgeBg: 'bg-purple-50',
-      badgeText: 'text-purple-600',
-      format: (val) => `${val} views`,
-      unit: 'clicks'
     }
   };
 
@@ -247,10 +258,10 @@ export default function DynamicTrendChart({
             Dynamic Performance Analytics
           </div>
           <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            7-Day Activity Velocity & Trajectory
+            {dailyTrends.length || 7}-Day Activity Velocity &amp; Trajectory
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Real-time interactive timeline showing daily performance, traffic, and revenue curves.
+            Real-time interactive timeline showing daily website clicks, traffic, and revenue curves.
           </p>
         </div>
 
@@ -306,7 +317,7 @@ export default function DynamicTrendChart({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-3 bg-slate-50/80 rounded-md border border-slate-200/70">
           <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
-            7-Day Total
+            {dailyTrends.length || 7}-Day Total
           </span>
           <span className="text-base sm:text-lg font-bold text-slate-900 block mt-0.5">
             {activeConfig.format(stats.total)}
@@ -534,9 +545,15 @@ export default function DynamicTrendChart({
 
             {/* X-Axis Labels */}
             {points.map((pt, idx) => {
-              const labelParts = pt.data.label ? pt.data.label.split(',') : ['Day', ''];
-              const dayName = labelParts[0];
+              const step = points.length > 16 ? Math.ceil(points.length / 7) : points.length > 9 ? 2 : 1;
               const isHovered = hoveredIndex === idx;
+              const showLabel = isHovered || idx === points.length - 1 || idx % step === 0;
+              if (!showLabel) return null;
+
+              const labelParts = pt.data.label ? pt.data.label.split(',') : ['Day', ''];
+              const displayLabel = points.length > 9
+                ? (labelParts[1] ? labelParts[1].trim() : labelParts[0])
+                : labelParts[0];
 
               return (
                 <text
@@ -549,7 +566,7 @@ export default function DynamicTrendChart({
                   fill={isHovered ? activeConfig.color : '#64748b'}
                   className="transition-colors duration-150"
                 >
-                  {dayName}
+                  {displayLabel}
                 </text>
               );
             })}

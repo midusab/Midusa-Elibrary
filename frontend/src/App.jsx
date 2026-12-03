@@ -55,26 +55,29 @@ function FlashSaleBottomBar() {
       role="banner"
       aria-label="Flash sale promotion"
     >
-      <div className="bg-gradient-to-r from-red-600 via-rose-600 to-red-600 text-white">
+      <div className="bg-gradient-to-r from-slate-950/95 via-[#2a0a14]/95 to-slate-950/95 backdrop-blur-xl text-white border-t border-white/15 shadow-[0_-10px_30px_rgba(0,0,0,0.25)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3">
           {/* Left spacer for centering on desktop */}
           <div className="hidden sm:block w-24 flex-shrink-0" />
 
           {/* Centre content */}
           <div className="flex-1 flex items-center justify-center gap-2 text-center flex-wrap">
-            <Flame className="w-4 h-4 fill-white animate-pulse flex-shrink-0" />
-            <span className="text-xs sm:text-sm font-extrabold tracking-wide">
-              FLASH SALE &mdash; {flashSale.discountPercent}% OFF ALL BOOKS
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F40009] text-white text-[10px] font-black uppercase tracking-wider">
+              <Flame className="w-3 h-3 fill-white animate-pulse flex-shrink-0" />
+              Flash Sale
             </span>
-            <span className="hidden sm:inline text-xs font-medium text-red-100">
+            <span className="text-xs sm:text-sm font-bold tracking-wide text-white">
+              {flashSale.discountPercent}% OFF Qualifying Books
+            </span>
+            <span className="hidden sm:inline text-xs font-medium text-slate-300 font-mono">
               &bull; Ends in {countdown.hours}h {countdown.minutes}m {countdown.seconds}s
             </span>
-            <span className="sm:hidden text-xs font-medium text-red-100">
+            <span className="sm:hidden text-xs font-medium text-slate-300 font-mono">
               {countdown.hours}h {countdown.minutes}m {countdown.seconds}s left
             </span>
             <Link
               to="/library"
-              className="inline-flex items-center gap-1 ml-2 px-3 py-0.5 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 text-xs font-bold transition-colors flex-shrink-0"
+              className="inline-flex items-center gap-1 ml-1 px-3 py-0.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold transition-colors flex-shrink-0"
             >
               Shop Now &rarr;
             </Link>
@@ -87,7 +90,7 @@ function FlashSaleBottomBar() {
             aria-label="Dismiss flash sale banner"
             className="w-24 flex-shrink-0 flex items-center justify-end"
           >
-            <span className="p-1.5 rounded-full hover:bg-white/20 transition-colors cursor-pointer">
+            <span className="p-1.5 rounded-full hover:bg-white/15 transition-colors cursor-pointer">
               <X className="w-4 h-4" />
             </span>
           </button>
@@ -104,6 +107,8 @@ function AppLifecycleHandlers() {
   const { success } = useToast();
 
   useEffect(() => {
+    if (location.pathname.startsWith('/admin')) return;
+
     // Weekly site visit cycle: visitor session expires after 7 days, recorded data rolls over, and resets for next week
     const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
     const now = Date.now();

@@ -9,6 +9,7 @@ router.post('/visit', adminController.recordSiteVisit);
 // Protected admin routes
 router.get('/users', adminAuth, adminController.getUsers);
 router.get('/analytics', adminAuth, adminController.getAnalytics);
+router.get('/daily-clicks', adminAuth, adminController.getDailyClicks);
 router.get('/authors', adminAuth, adminController.getAuthors);
 router.post('/authors', adminAuth, adminController.updateAuthor);
 router.put('/authors', adminAuth, adminController.updateAuthor);

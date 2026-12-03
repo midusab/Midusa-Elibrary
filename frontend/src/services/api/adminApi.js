@@ -42,6 +42,26 @@ export async function getAdminAnalytics(token) {
 }
 
 /**
+ * Get per-day website clicks and traffic breakdown (Admin only)
+ */
+export async function getDailyWebsiteClicks(token, days = 30) {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/daily-clicks?days=${encodeURIComponent(days)}`, {
+      headers: {
+        ...authHeader(token)
+      }
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+    return null;
+  } catch (err) {
+    console.error('Error fetching daily website clicks:', err);
+    return null;
+  }
+}
+
+/**
  * Sync bestsellers according to sales count
  */
 export async function syncBestsellers(token) {

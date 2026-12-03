@@ -4,17 +4,128 @@ const { pushAsyncTask, getCache, setCache, delCachePattern } = require('../confi
 const isUuid = (str) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str || ''));
 
+const NAIROBI_DATE_FMT = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Africa/Nairobi',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+});
+
+const NAIROBI_LABEL_FMT = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Africa/Nairobi',
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric'
+});
+
+function toDateKey(dateInput) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return null;
+  return NAIROBI_DATE_FMT.format(d);
+}
+
+/**
+ * Build per-day website click, visitor, book click, order, and signup metrics.
+ */
+function buildDailyWebsiteMetrics({ daysCount = 30, allVisits = [], allClicks = [], completedOrders = [], allUsers = [], referenceDate = new Date() }) {
+  const visitsByDay = new Map();
+  const clicksByDay = new Map();
+  const ordersByDay = new Map();
+  const usersByDay = new Map();
+
+  for (const v of allVisits) {
+    if (!v.created_at) continue;
+    const key = toDateKey(v.created_at);
+    if (!key) continue;
+    if (!visitsByDay.has(key)) {
+      visitsByDay.set(key, { count: 0, visitors: new Set(), pages: new Map() });
+    }
+    const bucket = visitsByDay.get(key);
+    bucket.count += 1;
+    if (v.visitor_id) bucket.visitors.add(v.visitor_id);
+    const path = v.page_path || '/';
+    bucket.pages.set(path, (bucket.pages.get(path) || 0) + 1);
+  }
+
+  for (const c of allClicks) {
+    if (!c.created_at) continue;
+    const key = toDateKey(c.created_at);
+    if (!key) continue;
+    clicksByDay.set(key, (clicksByDay.get(key) || 0) + 1);
+  }
+
+  for (const o of completedOrders) {
+    if (!o.created_at) continue;
+    const key = toDateKey(o.created_at);
+    if (!key) continue;
+    if (!ordersByDay.has(key)) ordersByDay.set(key, { sales: 0, revenue: 0 });
+    const bucket = ordersByDay.get(key);
+    bucket.sales += 1;
+    bucket.revenue += Number(o.amount) || 0;
+  }
+
+  for (const u of allUsers) {
+    if (!u.created_at) continue;
+    const key = toDateKey(u.created_at);
+    if (!key) continue;
+    usersByDay.set(key, (usersByDay.get(key) || 0) + 1);
+  }
+
+  const daily = [];
+  for (let i = daysCount - 1; i >= 0; i--) {
+    const d = new Date(referenceDate.getTime() - i * 24 * 60 * 60 * 1000);
+    const dateKey = toDateKey(d);
+    const dayLabel = NAIROBI_LABEL_FMT.format(d);
+
+    const visitBucket = visitsByDay.get(dateKey);
+    const dayVisits = visitBucket ? visitBucket.count : 0;
+    const uniqueVisitors = visitBucket ? visitBucket.visitors.size : 0;
+    const dayBookClicks = clicksByDay.get(dateKey) || 0;
+    const orderBucket = ordersByDay.get(dateKey);
+    const daySales = orderBucket ? orderBucket.sales : 0;
+    const dayRevenue = orderBucket ? orderBucket.revenue : 0;
+    const dayUsers = usersByDay.get(dateKey) || 0;
+
+    const topPages = visitBucket
+      ? Array.from(visitBucket.pages.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 3)
+          .map(([path, count]) => ({ path, count }))
+      : [];
+
+    daily.push({
+      date: dateKey,
+      label: dayLabel,
+      visits: dayVisits,
+      uniqueVisitors,
+      bookClicks: dayBookClicks,
+      clicks: dayBookClicks,
+      totalWebsiteClicks: dayVisits + dayBookClicks,
+      sales: daySales,
+      revenue: dayRevenue,
+      newUsers: dayUsers,
+      topPages
+    });
+  }
+
+  return daily;
+}
+
 /**
  * Record a public site visit (pageview) - queued asynchronously via Redis
  */
 const recordSiteVisit = async (req, res) => {
   try {
     const { visitorId, userId, pagePath, referrer } = req.body || {};
+    const cleanPath = String(pagePath || '/').slice(0, 200);
+    if (cleanPath.startsWith('/admin')) {
+      return res.json({ success: true, message: 'Admin route excluded from public analytics' });
+    }
     
     await pushAsyncTask('record_site_visit', {
       visitorId: visitorId || null,
       userId: isUuid(userId) ? userId : null,
-      pagePath: pagePath || '/',
+      pagePath: cleanPath,
       referrer: referrer || null,
       timestamp: new Date().toISOString()
     });
@@ -350,36 +461,26 @@ const getAnalytics = async (req, res) => {
     const activeWeekObj = activeWeekIndex !== -1 ? monthlyWeeks[activeWeekIndex] : monthlyWeeks[monthlyWeeks.length - 1];
     const daysRemainingInWeeklyCycle = activeWeekObj ? Math.max(0, activeWeekObj.endDay - currentDayOfMonth) : 0;
 
-    // ─── 5. Daily Trend Timeline (Last 7 Days) for charts ─────────────────────
-    const dailyTrends = [];
-    for (let i = 6; i >= 0; i--) {
-      const dStart = new Date(now);
-      dStart.setDate(dStart.getDate() - i);
-      dStart.setHours(0, 0, 0, 0);
-
-      const dEnd = new Date(dStart);
-      dEnd.setHours(23, 59, 59, 999);
-
-      const dateStr = dStart.toISOString().split('T')[0];
-      const dayLabel = dStart.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-
-      const dayVisits = allVisits.filter(v => v.created_at && new Date(v.created_at) >= dStart && new Date(v.created_at) <= dEnd).length;
-      const dayOrders = completedOrders.filter(o => o.created_at && new Date(o.created_at) >= dStart && new Date(o.created_at) <= dEnd);
-      const daySales = dayOrders.length;
-      const dayRevenue = dayOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
-      const dayUsers = allUsers.filter(u => u.created_at && new Date(u.created_at) >= dStart && new Date(u.created_at) <= dEnd).length;
-      const dayClicks = allClicks.filter(c => c.created_at && new Date(c.created_at) >= dStart && new Date(c.created_at) <= dEnd).length;
-
-      dailyTrends.push({
-        date: dateStr,
-        label: dayLabel,
-        visits: dayVisits,
-        sales: daySales,
-        revenue: dayRevenue,
-        newUsers: dayUsers,
-        clicks: dayClicks
-      });
-    }
+    // ─── 5. Daily Trend Timeline & Per-Day Website Clicks (Last 30 Days) ──────
+    const dailyActivity30 = buildDailyWebsiteMetrics({
+      daysCount: 30,
+      allVisits,
+      allClicks,
+      completedOrders,
+      allUsers,
+      referenceDate: now
+    });
+    const dailyTrends = dailyActivity30.slice(-7);
+    const todayClicks = dailyActivity30[dailyActivity30.length - 1] || null;
+    const yesterdayClicks = dailyActivity30[dailyActivity30.length - 2] || null;
+    const todayStats = todayClicks
+      ? {
+          ...todayClicks,
+          growthRate: yesterdayClicks
+            ? calcGrowth(todayClicks.totalWebsiteClicks, yesterdayClicks.totalWebsiteClicks)
+            : 0
+        }
+      : null;
 
     // ─── 6. Category performance stats ─────────────────────────────────────────
     const categoryStats = allCategories.map(cat => {
@@ -550,8 +651,10 @@ const getAnalytics = async (req, res) => {
         weeks: monthlyWeeks
       },
 
-      // Charts data
+      // Charts & per-day website click analytics
       dailyTrends,
+      dailyActivity30,
+      todayStats,
       categoryStats,
 
       // Monthly Revenue & Best Selling Books Analysis
@@ -773,10 +876,80 @@ const resetBookClicks = async (req, res) => {
   }
 };
 
+/**
+ * Get dedicated per-day website clicks and traffic breakdown (Admin only)
+ * GET /api/admin/daily-clicks?days=30
+ */
+const getDailyClicks = async (req, res) => {
+  try {
+    const requestedDays = parseInt(req.query.days, 10);
+    const daysCount = Number.isFinite(requestedDays)
+      ? Math.min(90, Math.max(1, requestedDays))
+      : 30;
+
+    const now = new Date();
+    const sinceDate = new Date(now.getTime() - daysCount * 24 * 60 * 60 * 1000);
+
+    const [allVisits, allClicks, completedOrders, allUsers] = await Promise.all([
+      prisma.site_visits.findMany({
+        where: { created_at: { gte: sinceDate } },
+        orderBy: { created_at: 'desc' }
+      }),
+      prisma.book_clicks.findMany({
+        where: { created_at: { gte: sinceDate } },
+        orderBy: { created_at: 'desc' }
+      }),
+      prisma.orders.findMany({
+        where: { status: 'completed', created_at: { gte: sinceDate } },
+        orderBy: { created_at: 'desc' }
+      }),
+      prisma.users.findMany({
+        where: { created_at: { gte: sinceDate } },
+        orderBy: { created_at: 'desc' }
+      })
+    ]);
+
+    const dailyData = buildDailyWebsiteMetrics({
+      daysCount,
+      allVisits,
+      allClicks,
+      completedOrders,
+      allUsers,
+      referenceDate: now
+    });
+
+    const totalVisits = dailyData.reduce((sum, d) => sum + d.visits, 0);
+    const totalBookClicks = dailyData.reduce((sum, d) => sum + d.bookClicks, 0);
+    const totalWebsiteClicks = dailyData.reduce((sum, d) => sum + d.totalWebsiteClicks, 0);
+    const peakDay = dailyData.reduce(
+      (best, d) => (d.totalWebsiteClicks >= (best?.totalWebsiteClicks || 0) ? d : best),
+      null
+    );
+
+    res.json({
+      days: daysCount,
+      today: dailyData[dailyData.length - 1] || null,
+      yesterday: dailyData[dailyData.length - 2] || null,
+      totals: {
+        totalVisits,
+        totalBookClicks,
+        totalWebsiteClicks,
+        avgDailyClicks: dailyData.length > 0 ? Math.round(totalWebsiteClicks / dailyData.length) : 0,
+        peakDay
+      },
+      dailyData
+    });
+  } catch (error) {
+    console.error('Error fetching daily clicks:', error);
+    res.status(500).json({ error: 'Failed to fetch daily website clicks' });
+  }
+};
+
 module.exports = {
   recordSiteVisit,
   getUsers,
   getAnalytics,
+  getDailyClicks,
   autoMarkBestsellers,
   resetRevenue,
   resetOrders,

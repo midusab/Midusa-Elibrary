@@ -1,26 +1,17 @@
-import { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Flame,
   Clock,
   ArrowRight,
-  ShoppingCart,
-  Check,
-  ChevronLeft,
-  ChevronRight,
   Sparkles
 } from 'lucide-react';
 import { useFlashSale } from '../../context/FlashSaleContext';
-import { useCart } from '../../context/CartContext';
-import { formatPrice } from '../../utils/currency';
-import { resolveCoverUrl } from '../../utils/imageUrl';
+import { recordBookClick } from '../../services/api';
+import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
 
 export default function FlashSaleBanner({ books = [] }) {
-  const { isLive, flashSale, countdown, isBookInFlashSale, getDiscountedPrice } = useFlashSale();
-  const { addToCart } = useCart();
-  const [addedIds, setAddedIds] = useState({});
-  const rowRef = useRef(null);
+  const { isLive, flashSale, countdown, isBookInFlashSale } = useFlashSale();
 
   if (!isLive || !flashSale) return null;
 
@@ -29,218 +20,208 @@ export default function FlashSaleBanner({ books = [] }) {
     ? flashSale.books
     : books.filter((b) => isBookInFlashSale(b.id));
 
-  const scroll = (dir) => {
-    if (!rowRef.current) return;
-    rowRef.current.scrollBy({ left: dir * 280, behavior: 'smooth' });
+  // Build seamless half-track for infinite marquee when 3+ books exist
+  const buildTrackItems = (items) => {
+    if (items.length === 0) return [];
+    const minTrackCount = 8;
+    const repeated = [];
+    while (repeated.length < minTrackCount) {
+      repeated.push(...items);
+    }
+    return [...repeated, ...repeated];
   };
 
-  const handleAddToCart = (e, book) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    // Store the canonical DB price — flash-sale discount is applied at
-    // render time everywhere and re-computed server-side at checkout.
-    addToCart({
-      ...book,
-      price: book.price,         // real DB price
-      originalPrice: book.price,
-      discountPercent: 0,
-      isFlashSale: false,
-    });
-    setAddedIds((prev) => ({ ...prev, [book.id]: true }));
-    setTimeout(() => {
-      setAddedIds((prev) => ({ ...prev, [book.id]: false }));
-    }, 1800);
-  };
+  const useMarquee = saleBooks.length >= 3;
+  const marqueeBooks = useMarquee ? buildTrackItems(saleBooks) : [];
+  const marqueeDuration = Math.max(22, saleBooks.length * 5);
 
   return (
     <motion.section
-      initial={{ opacity: 0, y: -10 }}
+      initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-      className="bg-gradient-to-r from-red-600 via-rose-600 to-red-700 text-white rounded-2xl p-4 sm:p-6 shadow-xl relative overflow-hidden border border-red-500/40"
+      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+      className="relative overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-br from-[#0b1120] via-[#260b16] to-[#0f172a] text-white p-5 sm:p-7 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.55)]"
     >
-      {/* Background ambient glow circles */}
-      <div className="absolute -right-16 -top-16 w-56 h-56 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-      <div className="absolute -left-16 -bottom-16 w-56 h-56 bg-black/20 rounded-full blur-2xl pointer-events-none" />
+      {/* Top specular highlight line */}
+      <div
+        className="absolute inset-x-0 top-0 h-px pointer-events-none"
+        style={{
+          background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.55) 30%, rgba(255,255,255,0.55) 70%, transparent)'
+        }}
+      />
 
-      {/* ── Header: Title + Countdown Timer ── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-white/20 relative z-10">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white text-red-600 text-[11px] font-black uppercase tracking-wider shadow-sm animate-pulse">
-              <Flame className="w-3.5 h-3.5 fill-red-600" />
-              Limited Time Only
+      {/* Ambient luminous gradient orbs */}
+      <div
+        className="absolute -right-20 -top-24 w-72 h-72 rounded-full blur-3xl pointer-events-none opacity-60"
+        style={{ background: 'radial-gradient(circle, rgba(244,0,9,0.32) 0%, transparent 70%)' }}
+      />
+      <div
+        className="absolute -left-20 -bottom-24 w-72 h-72 rounded-full blur-3xl pointer-events-none opacity-55"
+        style={{ background: 'radial-gradient(circle, rgba(30,144,255,0.28) 0%, transparent 70%)' }}
+      />
+      <div
+        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-40 rounded-full blur-3xl pointer-events-none opacity-35"
+        style={{ background: 'radial-gradient(circle, rgba(251,191,36,0.22) 0%, transparent 75%)' }}
+      />
+
+      {/* ── Header: Campaign Info + Frosted Glass Countdown ── */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-white/10 relative z-10">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/12 backdrop-blur-md border border-white/20 text-white text-[11px] font-bold uppercase tracking-wider shadow-xs">
+              <Flame className="w-3.5 h-3.5 text-[#F40009] fill-[#F40009] animate-pulse" />
+              <span>Flash Sale</span>
             </span>
-            <span className="text-xs font-bold text-white/90 flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              {flashSale.discountPercent}% OFF
+
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#F40009] to-rose-500 text-white text-[11px] font-black tracking-wide shadow-sm">
+              <Sparkles className="w-3 h-3 text-amber-200" />
+              <span>{flashSale.discountPercent}% OFF</span>
             </span>
           </div>
 
-          <h2 className="text-lg sm:text-2xl font-black tracking-tight text-white flex items-center gap-2">
-            <span>{flashSale.title || 'Flash Sale Event'}</span>
+          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+            {flashSale.title || 'Flash Sale Event'}
           </h2>
 
           {flashSale.description && (
-            <p className="text-xs sm:text-sm text-white/85 max-w-xl">
+            <p className="text-xs sm:text-sm text-slate-300/90 max-w-xl leading-relaxed">
               {flashSale.description}
             </p>
           )}
         </div>
 
-        {/* ── Countdown Clock Blocks ── */}
-        <div className="flex items-center gap-2 bg-black/35 backdrop-blur-md px-4 py-2.5 rounded-xl border border-white/20 self-start md:self-auto">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300 mr-1">
-            <Clock className="w-4 h-4 animate-spin-slow" />
-            <span className="hidden sm:inline">Ends In:</span>
+        {/* ── Countdown Clock & Shop Link ── */}
+        <div className="flex flex-wrap items-center gap-3 self-start md:self-auto">
+          <div className="flex items-center gap-2.5 bg-white/8 backdrop-blur-xl px-4 py-2.5 rounded-xl border border-white/15 shadow-inner">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300/95 mr-0.5">
+              <Clock className="w-4 h-4" />
+              <span className="hidden sm:inline">Ends in</span>
+            </div>
+
+            <div className="flex items-center gap-1.5 font-mono text-center">
+              <div className="flex flex-col items-center">
+                <span className="w-9 h-8 bg-white/95 text-slate-900 font-black text-sm sm:text-base rounded-lg flex items-center justify-center shadow-sm tabular-nums">
+                  {countdown.hours}
+                </span>
+                <span className="text-[9px] uppercase tracking-wider text-slate-400 mt-1">Hrs</span>
+              </div>
+
+              <span className="font-bold text-white/50 pb-3.5">:</span>
+
+              <div className="flex flex-col items-center">
+                <span className="w-9 h-8 bg-white/95 text-slate-900 font-black text-sm sm:text-base rounded-lg flex items-center justify-center shadow-sm tabular-nums">
+                  {countdown.minutes}
+                </span>
+                <span className="text-[9px] uppercase tracking-wider text-slate-400 mt-1">Min</span>
+              </div>
+
+              <span className="font-bold text-white/50 pb-3.5">:</span>
+
+              <div className="flex flex-col items-center">
+                <span className="w-9 h-8 bg-[#F40009] text-white font-black text-sm sm:text-base rounded-lg flex items-center justify-center shadow-sm tabular-nums">
+                  {countdown.seconds}
+                </span>
+                <span className="text-[9px] uppercase tracking-wider text-slate-400 mt-1">Sec</span>
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5 font-mono text-center">
-            {/* Hours */}
-            <div className="flex flex-col">
-              <span className="w-9 h-8 bg-white text-black font-black text-sm sm:text-base rounded-md flex items-center justify-center shadow-inner">
-                {countdown.hours}
-              </span>
-              <span className="text-[9px] uppercase tracking-wider text-white/70 mt-0.5">Hrs</span>
-            </div>
-
-            <span className="font-bold text-white/80 pb-3">:</span>
-
-            {/* Minutes */}
-            <div className="flex flex-col">
-              <span className="w-9 h-8 bg-white text-black font-black text-sm sm:text-base rounded-md flex items-center justify-center shadow-inner">
-                {countdown.minutes}
-              </span>
-              <span className="text-[9px] uppercase tracking-wider text-white/70 mt-0.5">Min</span>
-            </div>
-
-            <span className="font-bold text-white/80 pb-3">:</span>
-
-            {/* Seconds */}
-            <div className="flex flex-col">
-              <span className="w-9 h-8 bg-white text-red-600 font-black text-sm sm:text-base rounded-md flex items-center justify-center shadow-inner">
-                {countdown.seconds}
-              </span>
-              <span className="text-[9px] uppercase tracking-wider text-white/70 mt-0.5">Sec</span>
-            </div>
-          </div>
+          <Link
+            to="/library"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/12 hover:bg-white/20 border border-white/20 text-white text-xs font-bold backdrop-blur-md transition-all active:scale-95"
+          >
+            <span>Explore Deals</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
       </div>
 
-      {/* ── Books Row or Teaser ── */}
+      {/* ── Auto-Animated Book Cover Imagery Showcase (No Add-to-Cart Button) ── */}
       {saleBooks.length > 0 ? (
-        <div className="relative group/shelf mt-5">
-          <button
-            type="button"
-            onClick={() => scroll(-1)}
-            aria-label="Scroll left"
-            className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-2 z-20 w-8 h-14 bg-black/80 hover:bg-black text-white rounded-lg flex items-center justify-center opacity-0 group-hover/shelf:opacity-100 transition-opacity cursor-pointer border border-white/20"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-
+        useMarquee ? (
           <div
-            ref={rowRef}
-            className="flex gap-3.5 overflow-x-auto pb-2 pt-1 scroll-smooth"
-            style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+            className="relative mt-6 group/marquee overflow-hidden py-2 z-10"
+            style={{
+              maskImage: 'linear-gradient(to right, transparent, black 6%, black 94%, transparent)',
+              WebkitMaskImage: 'linear-gradient(to right, transparent, black 6%, black 94%, transparent)'
+            }}
           >
-            {saleBooks.map((book) => {
-              const pricing = getDiscountedPrice(book) || {
-                salePrice: book.price,
-                originalPrice: book.originalPrice || book.price,
-                discountPercent: flashSale.discountPercent
-              };
-              const isAdded = Boolean(addedIds[book.id]);
-
-              return (
-                <div
-                  key={book.id}
-                  className="flex-shrink-0 w-36 sm:w-44 bg-white text-black rounded-xl overflow-hidden border border-white/30 shadow-md hover:shadow-xl transition-all flex flex-col justify-between"
+            <div
+              className="animate-flash-marquee gap-4 sm:gap-5 items-center"
+              style={{ animationDuration: `${marqueeDuration}s` }}
+            >
+              {marqueeBooks.map((book, idx) => (
+                <Link
+                  key={`${book.id}-${idx}`}
+                  to={`/book/${book.id}`}
+                  onClick={() => book.id && recordBookClick(book.id)}
+                  aria-label={`${book.title} by ${book.author}`}
+                  title={`${book.title} — ${flashSale.discountPercent}% OFF`}
+                  className="group relative flex-shrink-0 w-28 sm:w-36 md:w-40 aspect-[3/4] rounded-xl overflow-hidden ring-1 ring-white/20 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.8)] transition-all duration-300 hover:scale-105 hover:-translate-y-1.5 hover:ring-white/60 animate-float-gentle"
+                  style={{ animationDelay: `${(idx % 5) * 0.45}s` }}
                 >
-                  <Link to={`/book/${book.id}`} className="group block">
-                    <div className="relative aspect-[3/4] bg-slate-100 overflow-hidden">
-                      <img
-                        src={resolveCoverUrl(book.coverImage)}
-                        alt={`${book.title} by ${book.author} eBook cover`}
-                        width="176"
-                        height="235"
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover transition-transform group-hover:scale-105"
-                      />
-                      <span className="absolute top-2 left-2 bg-[#F40009] text-white text-[9px] font-black px-1.5 py-0.5 rounded-md uppercase tracking-wider z-10 shadow-sm flex items-center gap-0.5">
-                        <Flame className="w-2.5 h-2.5 fill-white" />
-                        -{flashSale.discountPercent}%
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 sm:p-3">
-                      <h3 className="text-xs sm:text-sm font-bold text-black line-clamp-2 min-h-[2.2rem] sm:min-h-[2.5rem] leading-snug group-hover:text-red-600 transition-colors">
-                        {book.title}
-                      </h3>
-                      <p className="text-[11px] text-slate-500 font-medium truncate mt-0.5">by {book.author}</p>
-
-                      <div className="mt-1.5 flex items-baseline gap-1.5 flex-wrap">
-                        <span className="text-xs sm:text-sm font-black text-red-600">
-                          {formatPrice(pricing.salePrice)}
-                        </span>
-                        <span className="text-[10px] text-slate-400 line-through">
-                          {formatPrice(pricing.originalPrice)}
-                        </span>
-                      </div>
-                    </div>
-                  </Link>
-
-                  <div className="p-2.5 pt-0">
-                    <button
-                      type="button"
-                      onClick={(e) => handleAddToCart(e, book)}
-                      className={`w-full py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 active:scale-95 ${
-                        isAdded
-                          ? 'bg-[#E05252] hover:bg-[#D44242] text-white'
-                          : 'bg-black hover:bg-zinc-800 text-white'
-                      }`}
-                    >
-                      {isAdded ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 stroke-[3]" />
-                          <span>Added</span>
-                        </>
-                      ) : (
-                        <>
-                          <ShoppingCart className="w-3.5 h-3.5" />
-                          <span>Add to Cart</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                  <img
+                    src={resolveCoverUrl(book.coverImage)}
+                    alt={`${book.title} by ${book.author} eBook cover`}
+                    width="160"
+                    height="213"
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = DEFAULT_BOOK_COVER;
+                    }}
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-white/10 pointer-events-none" />
+                </Link>
+              ))}
+            </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() => scroll(1)}
-            aria-label="Scroll right"
-            className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-2 z-20 w-8 h-14 bg-black/80 hover:bg-black text-white rounded-lg flex items-center justify-center opacity-0 group-hover/shelf:opacity-100 transition-opacity cursor-pointer border border-white/20"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
-        </div>
+        ) : (
+          <div className="relative mt-6 py-2 flex items-center justify-center gap-5 sm:gap-7 flex-wrap z-10">
+            {saleBooks.map((book, idx) => (
+              <motion.div
+                key={book.id}
+                animate={{ y: [0, -7, 0] }}
+                transition={{
+                  duration: 3.6,
+                  repeat: Infinity,
+                  ease: 'easeInOut',
+                  delay: idx * 0.6
+                }}
+              >
+                <Link
+                  to={`/book/${book.id}`}
+                  onClick={() => book.id && recordBookClick(book.id)}
+                  aria-label={`${book.title} by ${book.author}`}
+                  title={`${book.title} — ${flashSale.discountPercent}% OFF`}
+                  className="group relative block w-32 sm:w-40 md:w-44 aspect-[3/4] rounded-xl overflow-hidden ring-1 ring-white/25 shadow-[0_20px_45px_-12px_rgba(0,0,0,0.85)] transition-all duration-300 hover:scale-105 hover:ring-white/60"
+                >
+                  <img
+                    src={resolveCoverUrl(book.coverImage)}
+                    alt={`${book.title} by ${book.author} eBook cover`}
+                    width="176"
+                    height="235"
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = DEFAULT_BOOK_COVER;
+                    }}
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-white/10 pointer-events-none" />
+                </Link>
+              </motion.div>
+            ))}
+          </div>
+        )
       ) : (
-        <div className="mt-4 pt-3 flex items-center justify-between text-xs text-white/90">
+        <div className="mt-4 pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-slate-300 relative z-10">
           <p>
-            Flash Sale is active! Instant {flashSale.discountPercent}% discount applies automatically on participating titles at checkout.
+            Flash Sale is active store-wide — {flashSale.discountPercent}% discount applies automatically on qualifying titles at checkout.
           </p>
-          <Link
-            to="/library"
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white text-black font-bold hover:bg-white/90 transition-colors text-xs flex-shrink-0"
-          >
-            <span>Browse Library</span>
-            <ArrowRight className="w-3 h-3" />
-          </Link>
         </div>
       )}
     </motion.section>

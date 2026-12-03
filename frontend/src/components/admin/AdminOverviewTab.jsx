@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import {
   FiDollarSign,
   FiShoppingBag,
@@ -13,26 +13,90 @@ import {
   FiCalendar,
   FiClock,
   FiCheckCircle,
-  FiAward
+  FiDownload
 } from 'react-icons/fi';
 import Card from '../ui/Card';
+import DynamicTrendChart from './charts/DynamicTrendChart';
 import { formatPrice } from '../../utils/currency';
 import { resolveCoverUrl } from '../../utils/imageUrl';
 
 export default function AdminOverviewTab({
   derivedStats = {},
   categories = [],
-  books = []
+  books = [],
+  trendViewMetric = 'totalWebsiteClicks',
+  setTrendViewMetric
 }) {
   const [selectedMonth, setSelectedMonth] = useState('all');
+  const [daysWindow, setDaysWindow] = useState(7);
   const stats = derivedStats || {};
   const dailyTrends = stats.dailyTrends || [];
+  const dailyActivity30 = (stats.dailyActivity30 && stats.dailyActivity30.length > 0)
+    ? stats.dailyActivity30
+    : dailyTrends;
+  const todayStats = stats.todayStats || dailyActivity30[dailyActivity30.length - 1] || null;
   const categoryStats = stats.categoryStats || [];
   const weeklyTraffic = stats.weeklyTraffic || null;
   const monthlyReport = stats.monthlyTrafficReport || null;
   const monthlyRevenueReport = stats.monthlyRevenueReport || [];
   const monthlyBusinessProgress = stats.monthlyBusinessProgress || [];
   const availableMonths = stats.availableMonths || [];
+
+  const selectedDailyTrends = useMemo(() => {
+    if (!dailyActivity30 || dailyActivity30.length === 0) return [];
+    return dailyActivity30.slice(-daysWindow);
+  }, [dailyActivity30, daysWindow]);
+
+  const dailyClickSummary = useMemo(() => {
+    const totalVisits = selectedDailyTrends.reduce((sum, d) => sum + (d.visits || 0), 0);
+    const totalBookClicks = selectedDailyTrends.reduce((sum, d) => sum + (d.bookClicks ?? d.clicks ?? 0), 0);
+    const totalWebsiteClicks = selectedDailyTrends.reduce(
+      (sum, d) => sum + (d.totalWebsiteClicks ?? ((d.visits || 0) + (d.clicks || 0))),
+      0
+    );
+    const avgDailyClicks = selectedDailyTrends.length > 0
+      ? Math.round(totalWebsiteClicks / selectedDailyTrends.length)
+      : 0;
+    const peakDay = selectedDailyTrends.reduce((best, d) => {
+      const val = d.totalWebsiteClicks ?? ((d.visits || 0) + (d.clicks || 0));
+      const bestVal = best ? (best.totalWebsiteClicks ?? ((best.visits || 0) + (best.clicks || 0))) : -1;
+      return val >= bestVal ? d : best;
+    }, null);
+
+    return { totalVisits, totalBookClicks, totalWebsiteClicks, avgDailyClicks, peakDay };
+  }, [selectedDailyTrends]);
+
+  const handleExportDailyClicksCsv = () => {
+    if (selectedDailyTrends.length === 0) return;
+    const headers = [
+      'Date',
+      'Label',
+      'Website Visits (Page Clicks)',
+      'Unique Visitors',
+      'Book Clicks',
+      'Total Website Clicks',
+      'Settled Orders',
+      'Revenue (KSh)'
+    ];
+    const rows = [...selectedDailyTrends].reverse().map((d) => [
+      d.date || '',
+      `"${(d.label || '').replace(/"/g, '""')}"`,
+      d.visits || 0,
+      d.uniqueVisitors || 0,
+      d.bookClicks ?? d.clicks ?? 0,
+      d.totalWebsiteClicks ?? ((d.visits || 0) + (d.clicks || 0)),
+      d.sales || 0,
+      d.revenue || 0
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `website-clicks-per-day-${daysWindow}d.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   // Normalize categories breakdown
   const categoryBreakdown = (categories || []).map((cat) => {
@@ -59,9 +123,9 @@ export default function AdminOverviewTab({
   return (
     <div className="space-y-6 animate-fadeIn">
       {/* ========================================================= */}
-      {/* 1. KPI Metrics Grid (5 cards)                             */}
+      {/* 1. KPI Metrics Grid (6 cards)                             */}
       {/* ========================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
         <Card className="p-4 sm:p-5 bg-white border border-slate-200/90 rounded-lg shadow-none">
           <div className="flex items-center justify-between mb-2.5">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -142,6 +206,30 @@ export default function AdminOverviewTab({
               +{derivedStats.trends?.comparison?.currentPeriod?.newUsers ?? 0} new
             </span>
             <span className="text-slate-400">this week</span>
+          </div>
+        </Card>
+
+        <Card className="p-4 sm:p-5 bg-white border border-slate-200/90 rounded-lg shadow-none">
+          <div className="flex items-center justify-between mb-2.5">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              Today&apos;s Clicks
+            </span>
+            <div className="w-8 h-8 rounded-md bg-rose-50 text-[#F40009] flex items-center justify-center">
+              <FiMousePointer className="w-4 h-4" />
+            </div>
+          </div>
+          <h3 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            {(todayStats?.totalWebsiteClicks ?? ((todayStats?.visits || 0) + (todayStats?.clicks || 0))).toLocaleString()}
+          </h3>
+          <div className="flex items-center justify-between mt-1.5 text-xs">
+            <span className="text-slate-500 truncate">
+              {todayStats?.visits ?? 0} visits · {todayStats?.bookClicks ?? todayStats?.clicks ?? 0} books
+            </span>
+            {todayStats?.growthRate !== undefined && (
+              <span className={`font-semibold ml-1 flex-shrink-0 ${todayStats.growthRate >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                {todayStats.growthRate >= 0 ? '+' : ''}{todayStats.growthRate}%
+              </span>
+            )}
           </div>
         </Card>
 
@@ -398,64 +486,176 @@ export default function AdminOverviewTab({
       </Card>
 
       {/* ========================================================= */}
-      {/* 3. DAILY ACTIVITY LOG (Replacing dynamic SVG chart)       */}
+      {/* 3. WEBSITE CLICKS PER DAY & INTERACTIVE TREND CHART       */}
       {/* ========================================================= */}
+      <DynamicTrendChart
+        dailyTrends={selectedDailyTrends}
+        metric={trendViewMetric}
+        setMetric={setTrendViewMetric}
+      />
+
       <Card className="p-5 sm:p-6 bg-white border border-slate-200/90 rounded-lg shadow-none">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-2 mb-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between pb-4 border-b border-slate-100 gap-3 mb-4">
           <div>
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-              <FiCalendar className="w-3.5 h-3.5 text-[#1E90FF]" />
-              Recent Daily Performance Log
+              <FiMousePointer className="w-3.5 h-3.5 text-[#F40009]" />
+              Daily Website Clicks Breakdown
             </span>
             <h3 className="text-base font-bold text-slate-900 mt-0.5">
-              Daily Activity & Sales Summary
+              Website Clicks &amp; Activity Per Day
             </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Track daily website page clicks, unique visitors, book clicks, and sales per day.
+            </p>
           </div>
-          <span className="text-xs text-slate-500 font-medium">
-            Past 7 recording days
-          </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center p-1 bg-slate-100 rounded-md text-xs font-semibold">
+              {[7, 14, 30].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setDaysWindow(d)}
+                  className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                    daysWindow === d
+                      ? 'bg-white text-slate-900 font-bold shadow-xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {d}D
+                </button>
+              ))}
+            </div>
+
+            {selectedDailyTrends.length > 0 && (
+              <button
+                type="button"
+                onClick={handleExportDailyClicksCsv}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <FiDownload className="w-3.5 h-3.5 text-[#1E90FF]" />
+                <span>Export CSV</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {dailyTrends.length > 0 ? (
+        {/* Period Clicks Summary Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+          <div className="p-3 rounded-lg bg-rose-50/60 border border-rose-200/70">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 block">
+              {daysWindow}-Day Total Clicks
+            </span>
+            <span className="text-lg font-extrabold text-slate-900 font-mono mt-0.5 block">
+              {dailyClickSummary.totalWebsiteClicks.toLocaleString()}
+            </span>
+          </div>
+          <div className="p-3 rounded-lg bg-indigo-50/60 border border-indigo-200/70">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">
+              Website Page Visits
+            </span>
+            <span className="text-lg font-extrabold text-slate-900 font-mono mt-0.5 block">
+              {dailyClickSummary.totalVisits.toLocaleString()}
+            </span>
+          </div>
+          <div className="p-3 rounded-lg bg-purple-50/60 border border-purple-200/70">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block">
+              eBook Clicks
+            </span>
+            <span className="text-lg font-extrabold text-slate-900 font-mono mt-0.5 block">
+              {dailyClickSummary.totalBookClicks.toLocaleString()}
+            </span>
+          </div>
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+              Daily Average · Peak
+            </span>
+            <span className="text-sm font-extrabold text-slate-900 font-mono mt-1 block truncate">
+              {dailyClickSummary.avgDailyClicks}/day
+              {dailyClickSummary.peakDay ? ` · ${dailyClickSummary.peakDay.label?.split(',')[0]}` : ''}
+            </span>
+          </div>
+        </div>
+
+        {selectedDailyTrends.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
                 <tr>
                   <th className="py-2.5 px-3">Date</th>
-                  <th className="py-2.5 px-3 text-center">Settled Orders</th>
+                  <th className="py-2.5 px-3 text-center">Page Visits</th>
+                  <th className="py-2.5 px-3 text-center">Unique Visitors</th>
+                  <th className="py-2.5 px-3 text-center">Book Clicks</th>
+                  <th className="py-2.5 px-3 text-center">Total Clicks</th>
+                  <th className="py-2.5 px-3">Top Clicked Pages</th>
+                  <th className="py-2.5 px-3 text-center">Orders</th>
                   <th className="py-2.5 px-3 text-right">Revenue (KSh)</th>
-                  <th className="py-2.5 px-3 text-center">Visits</th>
-                  <th className="py-2.5 px-3 text-right">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {dailyTrends.map((d, idx) => (
-                  <tr key={idx} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-2.5 px-3 font-semibold text-slate-800">
-                      {d.date || `Day ${idx + 1}`}
-                    </td>
-                    <td className="py-2.5 px-3 text-center font-bold text-slate-900">
-                      {d.sales || 0}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600">
-                      {formatPrice(d.revenue || 0)}
-                    </td>
-                    <td className="py-2.5 px-3 text-center text-slate-500">
-                      {d.visits || 0}
-                    </td>
-                    <td className="py-2.5 px-3 text-right">
-                      <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-[#1E90FF]">
-                        Recorded
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {[...selectedDailyTrends].reverse().map((d, idx) => {
+                  const bookClicksCount = d.bookClicks ?? d.clicks ?? 0;
+                  const totalDayClicks = d.totalWebsiteClicks ?? ((d.visits || 0) + bookClicksCount);
+                  const isToday = idx === 0;
+
+                  return (
+                    <tr key={d.date || idx} className={`hover:bg-slate-50/60 transition-colors ${isToday ? 'bg-blue-50/25' : ''}`}>
+                      <td className="py-2.5 px-3 font-semibold text-slate-800 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <span>{d.label || d.date || `Day ${idx + 1}`}</span>
+                          {isToday && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#1E90FF] text-white text-[9px] font-bold uppercase tracking-wider">
+                              Today
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-slate-400 font-mono block">{d.date}</span>
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-semibold text-indigo-700 font-mono">
+                        {(d.visits || 0).toLocaleString()}
+                      </td>
+                      <td className="py-2.5 px-3 text-center text-slate-600 font-mono">
+                        {(d.uniqueVisitors || 0).toLocaleString()}
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-semibold text-purple-700 font-mono">
+                        {bookClicksCount.toLocaleString()}
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 text-[#F40009] font-bold font-mono border border-rose-100">
+                          {totalDayClicks.toLocaleString()}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        {Array.isArray(d.topPages) && d.topPages.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {d.topPages.map((p, pIdx) => (
+                              <span
+                                key={pIdx}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-mono"
+                              >
+                                {p.path} ({p.count})
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-bold text-slate-900">
+                        {d.sales || 0}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600">
+                        {formatPrice(d.revenue || 0)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         ) : (
           <div className="py-8 text-center text-xs text-slate-400">
-            No daily activity logs recorded yet. Records populate automatically as checkouts complete.
+            No daily activity logs recorded yet. Records populate automatically as visitors browse and checkouts complete.
           </div>
         )}
       </Card>
