@@ -494,29 +494,23 @@ export default function AdminOverviewTab({
         setMetric={setTrendViewMetric}
       />
 
-      <Card className="p-5 sm:p-6 bg-white border border-slate-200/90 rounded-lg shadow-none">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between pb-4 border-b border-slate-100 gap-3 mb-4">
+      <Card className="p-4 sm:p-5 bg-white border border-slate-200/90 rounded-lg shadow-none">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2 mb-3">
           <div>
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+            <h3 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-1.5">
               <FiMousePointer className="w-3.5 h-3.5 text-[#F40009]" />
-              Daily Website Clicks Breakdown
-            </span>
-            <h3 className="text-base font-bold text-slate-900 mt-0.5">
-              Website Clicks &amp; Activity Per Day
+              <span>Website Clicks Per Day</span>
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Track daily website page clicks, unique visitors, book clicks, and sales per day.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center p-1 bg-slate-100 rounded-md text-xs font-semibold">
+            <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-md text-xs font-semibold">
               {[7, 14, 30].map((d) => (
                 <button
                   key={d}
                   type="button"
                   onClick={() => setDaysWindow(d)}
-                  className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                  className={`px-2 py-1 rounded transition-colors cursor-pointer text-[11px] ${
                     daysWindow === d
                       ? 'bg-white text-slate-900 font-bold shadow-xs'
                       : 'text-slate-500 hover:text-slate-800'
@@ -531,65 +525,48 @@ export default function AdminOverviewTab({
               <button
                 type="button"
                 onClick={handleExportDailyClicksCsv}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold transition-colors cursor-pointer"
               >
-                <FiDownload className="w-3.5 h-3.5 text-[#1E90FF]" />
-                <span>Export CSV</span>
+                <FiDownload className="w-3 h-3 text-[#1E90FF]" />
+                <span>CSV</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Period Clicks Summary Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-          <div className="p-3 rounded-lg bg-rose-50/60 border border-rose-200/70">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 block">
-              {daysWindow}-Day Total Clicks
-            </span>
-            <span className="text-lg font-extrabold text-slate-900 font-mono mt-0.5 block">
-              {dailyClickSummary.totalWebsiteClicks.toLocaleString()}
-            </span>
-          </div>
-          <div className="p-3 rounded-lg bg-indigo-50/60 border border-indigo-200/70">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">
-              Website Page Visits
-            </span>
-            <span className="text-lg font-extrabold text-slate-900 font-mono mt-0.5 block">
-              {dailyClickSummary.totalVisits.toLocaleString()}
-            </span>
-          </div>
-          <div className="p-3 rounded-lg bg-purple-50/60 border border-purple-200/70">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block">
-              eBook Clicks
-            </span>
-            <span className="text-lg font-extrabold text-slate-900 font-mono mt-0.5 block">
-              {dailyClickSummary.totalBookClicks.toLocaleString()}
-            </span>
-          </div>
-          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-              Daily Average · Peak
-            </span>
-            <span className="text-sm font-extrabold text-slate-900 font-mono mt-1 block truncate">
-              {dailyClickSummary.avgDailyClicks}/day
-              {dailyClickSummary.peakDay ? ` · ${dailyClickSummary.peakDay.label?.split(',')[0]}` : ''}
-            </span>
-          </div>
+        {/* Compact Period Summary */}
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 px-3 py-2 mb-3 rounded-md bg-slate-50/80 border border-slate-200/60 text-xs">
+          <span>
+            <span className="text-[10px] font-bold uppercase text-slate-400 mr-1.5">{daysWindow}D Total:</span>
+            <strong className="font-mono text-[#F40009]">{dailyClickSummary.totalWebsiteClicks.toLocaleString()}</strong>
+          </span>
+          <span>
+            <span className="text-[10px] font-bold uppercase text-slate-400 mr-1.5">Visits:</span>
+            <strong className="font-mono text-indigo-700">{dailyClickSummary.totalVisits.toLocaleString()}</strong>
+          </span>
+          <span>
+            <span className="text-[10px] font-bold uppercase text-slate-400 mr-1.5">Books:</span>
+            <strong className="font-mono text-purple-700">{dailyClickSummary.totalBookClicks.toLocaleString()}</strong>
+          </span>
+          <span>
+            <span className="text-[10px] font-bold uppercase text-slate-400 mr-1.5">Avg:</span>
+            <strong className="font-mono text-slate-800">{dailyClickSummary.avgDailyClicks}/day</strong>
+          </span>
         </div>
 
         {selectedDailyTrends.length > 0 ? (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[280px] overflow-y-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider sticky top-0 z-10">
                 <tr>
-                  <th className="py-2.5 px-3">Date</th>
-                  <th className="py-2.5 px-3 text-center">Page Visits</th>
-                  <th className="py-2.5 px-3 text-center">Unique Visitors</th>
-                  <th className="py-2.5 px-3 text-center">Book Clicks</th>
-                  <th className="py-2.5 px-3 text-center">Total Clicks</th>
-                  <th className="py-2.5 px-3">Top Clicked Pages</th>
-                  <th className="py-2.5 px-3 text-center">Orders</th>
-                  <th className="py-2.5 px-3 text-right">Revenue (KSh)</th>
+                  <th className="py-2 px-2.5">Date</th>
+                  <th className="py-2 px-2.5 text-center">Page Visits</th>
+                  <th className="py-2 px-2.5 text-center">Unique Visitors</th>
+                  <th className="py-2 px-2.5 text-center">Book Clicks</th>
+                  <th className="py-2 px-2.5 text-center">Total Clicks</th>
+                  <th className="py-2 px-2.5">Top Pages</th>
+                  <th className="py-2 px-2.5 text-center">Orders</th>
+                  <th className="py-2 px-2.5 text-right">Revenue (KSh)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -600,8 +577,8 @@ export default function AdminOverviewTab({
 
                   return (
                     <tr key={d.date || idx} className={`hover:bg-slate-50/60 transition-colors ${isToday ? 'bg-blue-50/25' : ''}`}>
-                      <td className="py-2.5 px-3 font-semibold text-slate-800 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
+                      <td className="py-2 px-2.5 font-semibold text-slate-800 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
                           <span>{d.label || d.date || `Day ${idx + 1}`}</span>
                           {isToday && (
                             <span className="px-1.5 py-0.5 rounded bg-[#1E90FF] text-white text-[9px] font-bold uppercase tracking-wider">
@@ -609,23 +586,22 @@ export default function AdminOverviewTab({
                             </span>
                           )}
                         </div>
-                        <span className="text-[10px] text-slate-400 font-mono block">{d.date}</span>
                       </td>
-                      <td className="py-2.5 px-3 text-center font-semibold text-indigo-700 font-mono">
+                      <td className="py-2 px-2.5 text-center font-semibold text-indigo-700 font-mono">
                         {(d.visits || 0).toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-3 text-center text-slate-600 font-mono">
+                      <td className="py-2 px-2.5 text-center text-slate-600 font-mono">
                         {(d.uniqueVisitors || 0).toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-3 text-center font-semibold text-purple-700 font-mono">
+                      <td className="py-2 px-2.5 text-center font-semibold text-purple-700 font-mono">
                         {bookClicksCount.toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-3 text-center">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 text-[#F40009] font-bold font-mono border border-rose-100">
+                      <td className="py-2 px-2.5 text-center">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-rose-50 text-[#F40009] font-bold font-mono border border-rose-100">
                           {totalDayClicks.toLocaleString()}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3">
+                      <td className="py-2 px-2.5">
                         {Array.isArray(d.topPages) && d.topPages.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
                             {d.topPages.map((p, pIdx) => (
@@ -641,10 +617,10 @@ export default function AdminOverviewTab({
                           <span className="text-slate-300">—</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 text-center font-bold text-slate-900">
+                      <td className="py-2 px-2.5 text-center font-bold text-slate-900">
                         {d.sales || 0}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600">
+                      <td className="py-2 px-2.5 text-right font-mono font-bold text-emerald-600">
                         {formatPrice(d.revenue || 0)}
                       </td>
                     </tr>
@@ -654,7 +630,7 @@ export default function AdminOverviewTab({
             </table>
           </div>
         ) : (
-          <div className="py-8 text-center text-xs text-slate-400">
+          <div className="py-6 text-center text-xs text-slate-400">
             No daily activity logs recorded yet. Records populate automatically as visitors browse and checkouts complete.
           </div>
         )}

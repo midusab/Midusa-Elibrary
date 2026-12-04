@@ -7,8 +7,6 @@ import {
   FiUsers,
   FiMousePointer,
   FiTrendingUp,
-  FiLayers,
-  FiBarChart2,
   FiCalendar
 } from 'react-icons/fi';
 import { formatPrice } from '../../../utils/currency';
@@ -40,11 +38,10 @@ function getSmoothSplinePath(points) {
 
 export default function DynamicTrendChart({
   dailyTrends = [],
-  metric = 'revenue',
+  metric = 'totalWebsiteClicks',
   setMetric
 }) {
-  const [activeMetric, setActiveMetric] = useState(metric || 'revenue');
-  const [chartMode, setChartMode] = useState('spline'); // 'spline' | 'bars' | 'dual'
+  const [activeMetric, setActiveMetric] = useState(metric || 'totalWebsiteClicks');
   const [hoveredIndex, setHoveredIndex] = useState(null);
   const containerRef = useRef(null);
 
@@ -149,8 +146,8 @@ export default function DynamicTrendChart({
     };
   }, [dailyTrends, selectedMetric]);
 
-  // Coordinates calculation for SVG Spline
-  const chartDimensions = { width: 680, height: 210, padX: 42, padY: 28 };
+  // Compact SVG Spline coordinates
+  const chartDimensions = { width: 820, height: 145, padX: 34, padY: 18 };
   const { width, height, padX, padY } = chartDimensions;
 
   const points = useMemo(() => {
@@ -167,26 +164,7 @@ export default function DynamicTrendChart({
     });
   }, [dailyTrends, selectedMetric, width, height, padX, padY]);
 
-  // Dual comparison secondary points (Visits vs Orders)
-  const secondaryMetricKey = selectedMetric === 'visits' ? 'sales' : 'visits';
-  const secondaryConfig = metricConfigs[secondaryMetricKey];
-
-  const secondaryPoints = useMemo(() => {
-    if (chartMode !== 'dual' || !dailyTrends || dailyTrends.length === 0) return [];
-    const values = dailyTrends.map((d) => Number(d[secondaryMetricKey]) || 0);
-    const maxVal = Math.max(1, ...values);
-    const count = dailyTrends.length;
-
-    return dailyTrends.map((d, i) => {
-      const val = Number(d[secondaryMetricKey]) || 0;
-      const x = padX + (i / (count - 1 || 1)) * (width - 2 * padX);
-      const y = height - padY - (val / maxVal) * (height - 2 * padY);
-      return { x, y, val, data: d, index: i };
-    });
-  }, [chartMode, dailyTrends, secondaryMetricKey, width, height, padX, padY]);
-
   const splinePath = useMemo(() => getSmoothSplinePath(points), [points]);
-  const secondarySplinePath = useMemo(() => getSmoothSplinePath(secondaryPoints), [secondaryPoints]);
 
   const areaPath = useMemo(() => {
     if (points.length === 0) return '';
@@ -239,9 +217,6 @@ export default function DynamicTrendChart({
   const handleTouchEnd = () => setHoveredIndex(null);
 
   const activePoint = hoveredIndex !== null ? points[hoveredIndex] : points[points.length - 1];
-  const activeSecondaryPoint = (chartMode === 'dual' && hoveredIndex !== null)
-    ? secondaryPoints[hoveredIndex]
-    : secondaryPoints[secondaryPoints.length - 1];
 
   // Tooltip left position: responsive percentage without reading ref during render
   const tooltipLeftPercent = activePoint
@@ -249,110 +224,64 @@ export default function DynamicTrendChart({
     : '50%';
 
   return (
-    <div className="bg-white border border-slate-200/90 rounded-lg p-5 sm:p-6 space-y-6">
-      {/* Chart Control Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-        <div>
-          <div className="inline-flex items-center gap-2 text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-            <FiTrendingUp className="w-3.5 h-3.5 text-[#1E90FF]" />
-            Dynamic Performance Analytics
-          </div>
-          <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            {dailyTrends.length || 7}-Day Activity Velocity &amp; Trajectory
+    <div className="bg-white border border-slate-200/90 rounded-lg p-4 space-y-3">
+      {/* Compact Chart Control Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <h3 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight flex items-center gap-1.5">
+            <FiTrendingUp className="w-4 h-4 text-[#1E90FF]" />
+            <span>{dailyTrends.length || 7}-Day Activity Trajectory</span>
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Real-time interactive timeline showing daily website clicks, traffic, and revenue curves.
-          </p>
+          <span className="text-[11px] text-slate-400 hidden sm:inline">
+            • Smooth curve timeline
+          </span>
         </div>
 
-        {/* View Mode & Metric Selectors */}
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          {/* Chart Display Mode Switcher */}
-          <div className="flex items-center p-1 bg-slate-100 rounded-md text-xs font-semibold overflow-x-auto scrollbar-none">
-            {[
-              { id: 'spline', label: 'Curve', icon: FiActivity },
-              { id: 'bars', label: 'Bars', icon: FiBarChart2 },
-              { id: 'dual', label: 'Dual', icon: FiLayers }
-            ].map((mode) => (
+        {/* Metric Selector Tabs */}
+        <div className="flex items-center p-1 bg-slate-100 rounded-md text-xs font-semibold overflow-x-auto scrollbar-none min-w-0 max-w-full">
+          {Object.entries(metricConfigs).map(([mKey, cfg]) => {
+            const Icon = cfg.icon;
+            const isSelected = selectedMetric === mKey;
+            return (
               <button
-                key={mode.id}
-                onClick={() => setChartMode(mode.id)}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded transition-colors cursor-pointer text-xs whitespace-nowrap min-h-[32px] ${
-                  chartMode === mode.id
+                key={mKey}
+                type="button"
+                onClick={() => handleSelectMetric(mKey)}
+                className={`flex items-center gap-1 px-2 py-1 rounded transition-colors cursor-pointer text-[11px] whitespace-nowrap ${
+                  isSelected
                     ? 'bg-white text-slate-900 font-bold border border-slate-200/70'
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <mode.icon className="w-3 h-3 flex-shrink-0" />
-                <span>{mode.label}</span>
+                <Icon className="w-3 h-3 flex-shrink-0" style={{ color: isSelected ? cfg.color : undefined }} />
+                <span>{cfg.label}</span>
               </button>
-            ))}
-          </div>
-
-          {/* Metric Selector Tabs */}
-          <div className="flex items-center p-1 bg-slate-100 rounded-md text-xs font-semibold overflow-x-auto scrollbar-none min-w-0 max-w-full">
-            {Object.entries(metricConfigs).map(([mKey, cfg]) => {
-              const Icon = cfg.icon;
-              const isSelected = selectedMetric === mKey;
-              return (
-                <button
-                  key={mKey}
-                  onClick={() => handleSelectMetric(mKey)}
-                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded transition-colors cursor-pointer text-xs whitespace-nowrap min-h-[32px] ${
-                    isSelected
-                      ? 'bg-white text-slate-900 font-bold border border-slate-200/70'
-                      : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  <Icon className="w-3 h-3 flex-shrink-0" style={{ color: isSelected ? cfg.color : undefined }} />
-                  <span>{cfg.label}</span>
-                </button>
-              );
-            })}
-          </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* KPI Highlight Strip for selected metric */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-3 bg-slate-50/80 rounded-md border border-slate-200/70">
-          <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
-            {dailyTrends.length || 7}-Day Total
-          </span>
-          <span className="text-base sm:text-lg font-bold text-slate-900 block mt-0.5">
-            {activeConfig.format(stats.total)}
-          </span>
+      {/* Compact Inline Stats Strip */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 px-3 py-2 bg-slate-50/80 rounded-md border border-slate-200/60 text-xs">
+        <div className="flex items-center gap-1.5">
+          <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Total:</span>
+          <span className="font-bold text-slate-900">{activeConfig.format(stats.total)}</span>
         </div>
-
-        <div className="p-3 bg-slate-50/80 rounded-md border border-slate-200/70">
-          <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
-            Daily Average
-          </span>
-          <span className="text-base sm:text-lg font-bold text-slate-900 block mt-0.5">
-            {activeConfig.format(stats.avg)}
-          </span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Daily Avg:</span>
+          <span className="font-bold text-slate-900">{activeConfig.format(stats.avg)}</span>
         </div>
-
-        <div className="p-3 bg-slate-50/80 rounded-md border border-slate-200/70">
-          <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
-            Peak Day ({stats.peakLabel})
-          </span>
-          <span className="text-base sm:text-lg font-bold text-emerald-600 block mt-0.5">
-            {activeConfig.format(stats.peak)}
-          </span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Peak ({stats.peakLabel}):</span>
+          <span className="font-bold text-emerald-600">{activeConfig.format(stats.peak)}</span>
         </div>
-
-        <div className="p-3 bg-slate-50/80 rounded-md border border-slate-200/70">
-          <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
-            Selected Point
-          </span>
-          <span className="text-base sm:text-lg font-bold text-[#1E90FF] block mt-0.5">
-            {activePoint ? activeConfig.format(activePoint.val) : '--'}
-          </span>
+        <div className="flex items-center gap-1.5 sm:ml-auto">
+          <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Point:</span>
+          <span className="font-bold text-[#1E90FF]">{activePoint ? activeConfig.format(activePoint.val) : '--'}</span>
         </div>
       </div>
 
-      {/* Main Interactive Chart Display Area */}
+      {/* Main Interactive Curve Display Area */}
       <div
         ref={containerRef}
         onMouseMove={handleMouseMove}
@@ -360,65 +289,44 @@ export default function DynamicTrendChart({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        className="relative w-full overflow-hidden select-none cursor-crosshair pt-2 touch-pan-y"
+        className="relative w-full overflow-hidden select-none cursor-crosshair pt-1 touch-pan-y"
       >
         {/* Floating Tooltip Card */}
         {activePoint && hoveredIndex !== null && (
           <motion.div
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
-            className="absolute z-20 top-2 pointer-events-none bg-slate-900 text-white p-3 rounded-md border border-slate-800 text-xs min-w-[170px]"
+            className="absolute z-20 top-1 pointer-events-none bg-slate-900 text-white px-2.5 py-2 rounded-md border border-slate-800 text-[11px] min-w-[155px]"
             style={{ left: tooltipLeftPercent, transform: 'translateX(-50%)' }}
           >
-            <div className="flex items-center gap-1.5 text-slate-400 text-[11px] mb-1">
+            <div className="flex items-center gap-1.5 text-slate-400 text-[10px] mb-0.5">
               <FiCalendar className="w-3 h-3" />
               <span>{activePoint.data.label}</span>
             </div>
-            <div className="flex items-center justify-between gap-3 text-sm font-bold">
+            <div className="flex items-center justify-between gap-3 text-xs font-bold">
               <span className="text-white">{activeConfig.label}:</span>
               <span style={{ color: activeConfig.color }}>
                 {activeConfig.format(activePoint.val)}
               </span>
             </div>
-            {chartMode === 'dual' && activeSecondaryPoint && (
-              <div className="flex items-center justify-between gap-3 text-xs text-slate-300 mt-1 pt-1 border-t border-slate-800">
-                <span>{secondaryConfig.label}:</span>
-                <span style={{ color: secondaryConfig.color }} className="font-semibold">
-                  {secondaryConfig.format(activeSecondaryPoint.val)}
-                </span>
-              </div>
-            )}
-            <div className="text-[10px] text-slate-400 mt-1">
-              {activePoint.data.sales > 0 && activePoint.data.visits > 0
-                ? `Conversion: ${((activePoint.data.sales / activePoint.data.visits) * 100).toFixed(1)}%`
-                : 'Live telemetry point'}
-            </div>
           </motion.div>
         )}
 
-        {/* Dynamic SVG Canvas */}
+        {/* Dynamic Curve SVG Canvas */}
         {points.length > 0 ? (
           <svg
             viewBox={`0 0 ${width} ${height}`}
-            className="w-full h-auto overflow-visible"
-            style={{ minHeight: '190px' }}
+            className="w-full h-36 sm:h-40 overflow-visible"
           >
             <defs>
-              {/* Primary Metric Linear Gradient */}
               <linearGradient id="primaryAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={activeConfig.color} stopOpacity="0.28" />
-                <stop offset="90%" stopColor={activeConfig.color} stopOpacity="0.01" />
-              </linearGradient>
-
-              {/* Secondary Metric Linear Gradient */}
-              <linearGradient id="secondaryAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={secondaryConfig.color} stopOpacity="0.20" />
-                <stop offset="90%" stopColor={secondaryConfig.color} stopOpacity="0.0" />
+                <stop offset="0%" stopColor={activeConfig.color} stopOpacity="0.24" />
+                <stop offset="95%" stopColor={activeConfig.color} stopOpacity="0.01" />
               </linearGradient>
             </defs>
 
             {/* Horizontal Grid lines */}
-            {[0, 0.25, 0.5, 0.75, 1].map((pct, idx) => {
+            {[0, 0.33, 0.66, 1].map((pct, idx) => {
               const yPos = height - padY - pct * (height - 2 * padY);
               return (
                 <line
@@ -434,101 +342,35 @@ export default function DynamicTrendChart({
               );
             })}
 
-            {/* BAR MODE DISPLAY */}
-            {chartMode === 'bars' && (
-              <g>
-                {points.map((pt, idx) => {
-                  const barWidth = Math.min(36, ((width - 2 * padX) / points.length) * 0.55);
-                  const barHeight = Math.max(4, height - padY - pt.y);
-                  const isHovered = hoveredIndex === idx;
+            {/* Smooth Area Fill */}
+            <path d={areaPath} fill="url(#primaryAreaGrad)" />
 
-                  return (
-                    <g key={idx}>
-                      <rect
-                        x={pt.x - barWidth / 2}
-                        y={pt.y}
-                        width={barWidth}
-                        height={barHeight}
-                        rx="4"
-                        fill={isHovered ? activeConfig.color : '#cbd5e1'}
-                        className="transition-colors duration-150"
-                      />
-                      <text
-                        x={pt.x}
-                        y={pt.y - 6}
-                        textAnchor="middle"
-                        fontSize="11"
-                        fontWeight="bold"
-                        fill={isHovered ? activeConfig.color : '#64748b'}
-                      >
-                        {pt.val}
-                      </text>
-                    </g>
-                  );
-                })}
-              </g>
-            )}
+            {/* Smooth Spline Curve */}
+            <path
+              d={splinePath}
+              fill="none"
+              stroke={activeConfig.color}
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
 
-            {/* SPLINE / DUAL MODE DISPLAY */}
-            {chartMode !== 'bars' && (
-              <>
-                {/* Secondary Series in Dual Mode */}
-                {chartMode === 'dual' && secondaryPoints.length > 0 && (
-                  <>
-                    <path
-                      d={secondarySplinePath}
-                      fill="none"
-                      stroke={secondaryConfig.color}
-                      strokeWidth="2"
-                      strokeDasharray="5 5"
-                      strokeLinecap="round"
-                    />
-                    {secondaryPoints.map((pt, idx) => (
-                      <circle
-                        key={`sec-${idx}`}
-                        cx={pt.x}
-                        cy={pt.y}
-                        r="3.5"
-                        fill="#ffffff"
-                        stroke={secondaryConfig.color}
-                        strokeWidth="2"
-                      />
-                    ))}
-                  </>
-                )}
-
-                {/* Primary Metric Smooth Area Fill */}
-                <path d={areaPath} fill="url(#primaryAreaGrad)" />
-
-                {/* Primary Metric Smooth Spline Line */}
-                <path
-                  d={splinePath}
-                  fill="none"
+            {/* Data Points */}
+            {points.map((pt, idx) => {
+              const isHovered = hoveredIndex === idx;
+              return (
+                <circle
+                  key={idx}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={isHovered ? 5 : 3}
+                  fill="#ffffff"
                   stroke={activeConfig.color}
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                  strokeWidth={isHovered ? 2.5 : 1.75}
+                  className="transition-all duration-150"
                 />
-
-                {/* Data Points */}
-                {points.map((pt, idx) => {
-                  const isHovered = hoveredIndex === idx;
-                  return (
-                    <g key={idx}>
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={isHovered ? 6 : 4}
-                        fill="#ffffff"
-                        stroke={activeConfig.color}
-                        strokeWidth={isHovered ? 3 : 2}
-                        className="transition-all duration-150"
-                      />
-                    </g>
-                  );
-                })}
-              </>
-            )}
+              );
+            })}
 
             {/* Vertical Hover Scrubber Line */}
             {activePoint && hoveredIndex !== null && (
@@ -538,7 +380,7 @@ export default function DynamicTrendChart({
                 x2={activePoint.x}
                 y2={height - padY}
                 stroke={activeConfig.color}
-                strokeWidth="1.5"
+                strokeWidth="1.25"
                 strokeDasharray="3 3"
               />
             )}
@@ -559,9 +401,9 @@ export default function DynamicTrendChart({
                 <text
                   key={`label-${idx}`}
                   x={pt.x}
-                  y={height - 6}
+                  y={height - 3}
                   textAnchor="middle"
-                  fontSize="11"
+                  fontSize="10"
                   fontWeight={isHovered ? '700' : '500'}
                   fill={isHovered ? activeConfig.color : '#64748b'}
                   className="transition-colors duration-150"
@@ -572,35 +414,10 @@ export default function DynamicTrendChart({
             })}
           </svg>
         ) : (
-          <div className="py-12 text-center text-xs text-slate-400">
+          <div className="py-8 text-center text-xs text-slate-400">
             No daily telemetry events tracked yet.
           </div>
         )}
-      </div>
-
-      {/* Chart Legend / Footnote */}
-      <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-500 gap-2">
-        <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1.5 font-medium">
-            <span
-              className="w-2.5 h-2.5 rounded-sm"
-              style={{ backgroundColor: activeConfig.color }}
-            />
-            {activeConfig.label} ({chartMode === 'bars' ? 'Bar Chart' : 'Active Spline'})
-          </span>
-          {chartMode === 'dual' && (
-            <span className="flex items-center gap-1.5 font-medium text-slate-600">
-              <span
-                className="w-2.5 h-2.5 rounded-sm"
-                style={{ backgroundColor: secondaryConfig.color }}
-              />
-              {secondaryConfig.label} (Comparison)
-            </span>
-          )}
-        </div>
-        <span className="text-[11px] text-slate-400 hidden sm:block">
-          Hover or touch data points to scrub daily breakdowns
-        </span>
       </div>
     </div>
   );

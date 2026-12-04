@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   FiBook,
   FiPlus,
@@ -46,6 +46,12 @@ export default function AdminDashboard() {
 
   // Active Tab: 'overview' | 'books' | 'categories' | 'orders' | 'users'
   const [activeTab, setActiveTab] = useState('overview');
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Core Data & Derived Metrics (Decoupled Hook)
   const {
@@ -575,7 +581,7 @@ export default function AdminDashboard() {
     return (
       <div className="min-h-[75vh] bg-slate-50/50 flex flex-col items-center justify-center p-4">
         <div className="w-10 h-10 border-3 border-[#1E90FF] border-t-transparent rounded-full animate-spin mb-4" />
-        <p className="text-sm font-semibold text-slate-700">Connecting to Admin Portal...</p>
+        <p className="text-sm font-semibold text-slate-700">Loading dashboard...</p>
         <p className="text-xs text-slate-400 mt-1">Retrieving catalogue, orders, and platform metrics</p>
       </div>
     );
@@ -583,19 +589,27 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-slate-50/50 pb-20 pt-6">
-      <SEO title="Platform Administration | MidusaElibrary" noindex={true} />
+      <SEO title="Admin Dashboard | MidusaElibrary" noindex={true} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* ========================================================= */}
         {/* Header Section */}
         {/* ========================================================= */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 sm:p-8 rounded-xl border border-slate-200/80">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-blue-50 text-[#1E90FF] text-xs font-semibold mb-3">
-              <span className="w-2 h-2 rounded-full bg-[#1E90FF] animate-pulse" />
-              Admin Portal
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-black tracking-tight">
-              Platform Administration
+            <h1 className="text-2xl sm:text-3xl font-bold text-black tracking-tight tabular-nums">
+              {now.toLocaleDateString('en-US', {
+                weekday: 'long',
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric'
+              })}{' '}
+              <span className="text-[#1E90FF]">
+                {now.toLocaleTimeString('en-US', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit'
+                })}
+              </span>
             </h1>
             <p className="text-sm text-slate-500 mt-1">
               Manage eBook catalogue, orders, reader accounts, and live platform analytics.
