@@ -98,7 +98,15 @@ const getBooks = async (req, res) => {
     res.set('X-Cache', 'MISS');
     res.set('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
 
-    const skip  = (parseInt(page) - 1) * parseInt(limit);
+    const ALLOWED_SORT_FIELDS = new Set([
+      'created_at', 'updated_at', 'price', 'rating', 'title', 'clicks_count', 'featured', 'bestseller',
+    ]);
+    const safePage = Math.max(1, parseInt(page, 10) || 1);
+    const safeLimit = Math.min(1000, Math.max(1, parseInt(limit, 10) || 10));
+    const safeSortBy = ALLOWED_SORT_FIELDS.has(sortBy) ? sortBy : 'created_at';
+    const safeSortOrder = String(sortOrder).toLowerCase() === 'asc' ? 'asc' : 'desc';
+
+    const skip  = (safePage - 1) * safeLimit;
     const where = { is_published: true };
 
     // Category filter — look up by name
@@ -133,8 +141,8 @@ const getBooks = async (req, res) => {
         where,
         include:  bookInclude,
         skip,
-        take:    parseInt(limit),
-        orderBy: { [sortBy]: sortOrder },
+        take:    safeLimit,
+        orderBy: { [safeSortBy]: safeSortOrder },
       }),
     ]);
 
@@ -143,10 +151,10 @@ const getBooks = async (req, res) => {
     const result = {
       books: formattedBooks,
       pagination: {
-        page:       parseInt(page),
-        limit:      parseInt(limit),
+        page:       safePage,
+        limit:      safeLimit,
         total:      total,
-        totalPages: Math.max(1, Math.ceil(total / parseInt(limit))),
+        totalPages: Math.max(1, Math.ceil(total / safeLimit)),
       },
     };
 
