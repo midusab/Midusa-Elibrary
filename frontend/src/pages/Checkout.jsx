@@ -612,15 +612,9 @@ export default function Checkout() {
                       />
                     </div>
 
-                    {phoneError ? (
+                    {phoneError && (
                       <p className="text-[11px] text-red-500 mt-2 flex items-center gap-1 font-medium">
                         <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" /> {phoneError}
-                      </p>
-                    ) : (
-                      <p className="text-[11px] text-slate-400 mt-2">
-                        Accepts numbers starting with <strong className="text-slate-600">07</strong>,{' '}
-                        <strong className="text-slate-600">01</strong>, or{' '}
-                        <strong className="text-slate-600">254</strong>.
                       </p>
                     )}
                   </div>
