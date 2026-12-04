@@ -37,6 +37,90 @@ async function resolveDbUserId(user) {
   return null;
 }
 
+// Shared pricing resolver used by both quoteOrder and createOrder
+// Guarantees 100% synchronization between cart preview, order total, and M-Pesa STK charge.
+async function resolveOrderItemsPricing(items) {
+  let totalAmount = 0;
+  const resolvedItems = [];
+
+  for (const item of items) {
+    const bookId = item.bookId || item.book_id || item.id;
+    if (!bookId || !isUuid(bookId)) {
+      const err = new Error(`Invalid book id format: ${bookId}`);
+      err.status = 400;
+      throw err;
+    }
+
+    const book = await prisma.books.findUnique({ where: { id: bookId } });
+    if (!book) {
+      const err = new Error(`Book with id ${bookId} not found`);
+      err.status = 404;
+      throw err;
+    }
+
+    const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
+    const originalPrice = Math.max(0, Math.round(Number(book.price) || 0));
+
+    // Apply active Flash Sale discount on top of current DB selling price
+    let finalPrice = originalPrice;
+    const saleInfo = await getDiscountedPriceForBook(bookId);
+    if (saleInfo.inSale && saleInfo.discountPercent > 0) {
+      const discount = Math.round(originalPrice * (saleInfo.discountPercent / 100));
+      finalPrice = Math.max(1, originalPrice - discount);
+    }
+
+    const lineTotal = finalPrice * qty;
+    totalAmount += lineTotal;
+
+    resolvedItems.push({
+      bookId,
+      quantity: qty,
+      unitPrice: finalPrice,
+      basePrice: originalPrice,
+      bookDiscountPercent: Number(book.discount) || 0,
+      flashDiscountPercent: saleInfo.inSale ? saleInfo.discountPercent : 0,
+      lineTotal,
+      book,
+    });
+  }
+
+  return {
+    totalAmount: Math.round(totalAmount),
+    resolvedItems,
+  };
+}
+
+// Live cart quote endpoint — synchronizes cart totals with current DB & Flash Sale prices
+const quoteOrder = async (req, res) => {
+  try {
+    const { items } = req.body || {};
+    if (!items || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Cart must contain at least one item' });
+    }
+
+    const { totalAmount, resolvedItems } = await resolveOrderItemsPricing(items);
+    res.json({
+      success: true,
+      totalAmount,
+      currency: 'KES',
+      items: resolvedItems.map((it) => ({
+        bookId: it.bookId,
+        title: it.book.title,
+        quantity: it.quantity,
+        price: it.basePrice,
+        effectivePrice: it.unitPrice,
+        discount: it.bookDiscountPercent,
+        discountPercent: it.bookDiscountPercent,
+        flashDiscountPercent: it.flashDiscountPercent,
+        lineTotal: it.lineTotal,
+      })),
+    });
+  } catch (error) {
+    const status = error.status || 500;
+    res.status(status).json({ error: error.message || 'Failed to compute order quote' });
+  }
+};
+
 // Create new order and trigger M-Pesa STK push
 const createOrder = async (req, res) => {
   try {
@@ -53,43 +137,19 @@ const createOrder = async (req, res) => {
     // Resolve user ID in PostgreSQL database
     const dbUserId = await resolveDbUserId(req.user);
 
-    // Calculate total amount & prepare items
+    // Calculate authoritative total amount & prepare items using shared resolver
     let totalAmount = 0;
-    const orderItemsToCreate = [];
-
-    for (const item of items) {
-      const bookId = item.bookId || item.book_id;
-      if (!bookId || !isUuid(bookId)) {
-        return res.status(400).json({ error: `Invalid book id format: ${bookId}` });
-      }
-
-      const book = await prisma.books.findUnique({ where: { id: bookId } });
-
-      if (!book) {
-        return res.status(404).json({ error: `Book with id ${bookId} not found` });
-      }
-
-      const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
-      const originalPrice = Math.max(0, Number(book.price) || 0);
-
-      // ── Flash Sale: server-side discount check ──────────────────────────────
-      // We NEVER mutate books.price. Discount is applied only to the order_item.
-      let finalPrice = originalPrice;
-      const saleInfo = await getDiscountedPriceForBook(bookId);
-      if (saleInfo.inSale && saleInfo.discountPercent > 0) {
-        const discount = Math.round(originalPrice * (saleInfo.discountPercent / 100));
-        finalPrice = Math.max(1, originalPrice - discount);
-      }
-      // ───────────────────────────────────────────────────────────────────────
-
-      const itemTotal = finalPrice * qty;
-      totalAmount += itemTotal;
-
-      orderItemsToCreate.push({
-        book_id: bookId,
-        quantity: qty,
-        price: finalPrice        // stores the price actually charged (discounted if on sale)
-      });
+    let orderItemsToCreate = [];
+    try {
+      const pricingResult = await resolveOrderItemsPricing(items);
+      totalAmount = pricingResult.totalAmount;
+      orderItemsToCreate = pricingResult.resolvedItems.map((it) => ({
+        book_id: it.bookId,
+        quantity: it.quantity,
+        price: it.unitPrice,
+      }));
+    } catch (pricingErr) {
+      return res.status(pricingErr.status || 400).json({ error: pricingErr.message });
     }
 
     if (totalAmount < 1) {
@@ -507,6 +567,7 @@ const deleteUserOrder = async (req, res) => {
 };
 
 module.exports = {
+  quoteOrder,
   createOrder,
   getUserOrders,
   getUserPurchases,

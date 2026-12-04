@@ -20,7 +20,7 @@ import { useFlashSale } from '../context/FlashSaleContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatPrice } from '../utils/currency';
-import { createOrder } from '../services/api';
+import { createOrder, quoteOrder } from '../services/api';
 import { API_BASE_URL, authHeader } from '../services/api/client';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../utils/imageUrl';
 import SEO from '../components/seo/SEO';
@@ -141,18 +141,45 @@ function CheckoutProgress({ stage }) {
 
 // ── Main Checkout Component ────────────────────────────────────────────────────
 export default function Checkout() {
-  const { cart, clearCart } = useCart();
+  const { cart, clearCart, syncCartPrices } = useCart();
   const { getDiscountedPrice } = useFlashSale();
   const { user, openAuthModal } = useAuth();
   const { success, error } = useToast();
   const navigate = useNavigate();
+
+  const [syncedQuoteTotal, setSyncedQuoteTotal] = useState(null);
 
   // Live price per item — always uses the real DB price with current flash-sale overlay
   function getEffectivePrice(item) {
     const flash = getDiscountedPrice(item);
     return flash ? flash.salePrice : (item.price || 0);
   }
-  const liveTotal = cart.reduce((sum, item) => sum + getEffectivePrice(item) * (item.quantity || 1), 0);
+  const computedLiveTotal = cart.reduce((sum, item) => sum + getEffectivePrice(item) * (item.quantity || 1), 0);
+  const liveTotal = syncedQuoteTotal !== null ? syncedQuoteTotal : computedLiveTotal;
+
+  // Synchronize cart prices with live backend pricing & flash-sale rules on load
+  const checkoutCartKey = cart.map((i) => `${i.id}:${i.quantity || 1}`).join(',');
+  useEffect(() => {
+    if (!checkoutCartKey) {
+      setSyncedQuoteTotal(null);
+      return;
+    }
+    let active = true;
+    const items = checkoutCartKey.split(',').filter(Boolean).map((entry) => {
+      const [bookId, qty] = entry.split(':');
+      return { bookId, quantity: Number(qty) || 1 };
+    });
+    quoteOrder(items, user?.token)
+      .then((q) => {
+        if (!active) return;
+        if (q?.items) syncCartPrices(q.items);
+        if (typeof q?.totalAmount === 'number') setSyncedQuoteTotal(q.totalAmount);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [checkoutCartKey, user?.token, syncCartPrices]);
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [orderComplete, setOrderComplete] = useState(false);
@@ -253,6 +280,9 @@ export default function Checkout() {
         },
         user.token
       );
+      if (orderResult?.amount !== undefined) {
+        setSyncedQuoteTotal(Number(orderResult.amount));
+      }
       const books = (orderResult.items || []).map((it) => ({
         id: it.bookId || it.book_id,
         title: it.book?.title || it.title || 'Book',

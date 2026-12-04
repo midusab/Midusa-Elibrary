@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import {
   FiBook,
   FiPlus,
@@ -20,6 +20,7 @@ import {
   updateCategory,
   deleteCategory,
   syncBestsellers,
+  autoPriceBooks,
   resetOrders,
   uploadPdf,
   uploadImage
@@ -46,12 +47,6 @@ export default function AdminDashboard() {
 
   // Active Tab: 'overview' | 'books' | 'categories' | 'orders' | 'users'
   const [activeTab, setActiveTab] = useState('overview');
-  const [now, setNow] = useState(() => new Date());
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   // Core Data & Derived Metrics (Decoupled Hook)
   const {
@@ -114,6 +109,7 @@ export default function AdminDashboard() {
   });
 
   const [isSaving, setIsSaving] = useState(false);
+  const [isAutoPricing, setIsAutoPricing] = useState(false);
   const [uploadStage, setUploadStage] = useState('idle'); // 'idle' | 'cover' | 'pdf' | 'saving'
   const [deletingId, setDeletingId] = useState(null);
   const [bookModalError, setBookModalError] = useState(null);
@@ -134,6 +130,7 @@ export default function AdminDashboard() {
       pdfUrl: '',
       price: '',
       discount: 0,
+      autoPrice: true,
       rating: 5,
       featured: false,
       bestseller: false
@@ -156,6 +153,7 @@ export default function AdminDashboard() {
       pdfUrl: book.pdfUrl || '',
       price: book.price ?? '',
       discount: book.discount ?? book.discountPercent ?? 0,
+      autoPrice: false,
       rating: book.rating ?? 5,
       featured: Boolean(book.featured),
       bestseller: Boolean(book.bestseller)
@@ -191,9 +189,10 @@ export default function AdminDashboard() {
       return;
     }
 
-    const parsedPrice = parseFloat(bookForm.price);
-    if (isNaN(parsedPrice) || parsedPrice < 0) {
-      const msg = 'Please enter a valid price (greater than or equal to 0 KSH).';
+    const useAutoPrice = bookForm.autoPrice !== false;
+    const parsedPrice = useAutoPrice ? null : parseFloat(bookForm.price);
+    if (!useAutoPrice && (isNaN(parsedPrice) || parsedPrice < 0)) {
+      const msg = 'Please enter a valid price (greater than or equal to 0 KSH) or enable Auto-Price.';
       setBookModalError({ type: 'validation', field: 'price', message: msg });
       toastError(msg, 'Invalid Price');
       return;
@@ -325,8 +324,11 @@ export default function AdminDashboard() {
         ...bookForm,
         coverImage: coverImage?.trim() || defaultCover,
         pdfUrl: pdfUrl?.trim() || '',
-        price: parsedPrice,
-        discount: parseInt(bookForm.discount, 10) || 0,
+        autoPrice: useAutoPrice,
+        ...(useAutoPrice ? {} : {
+          price: parsedPrice,
+          discount: parseInt(bookForm.discount, 10) || 0,
+        }),
         rating: Math.min(5, Math.max(0, parseFloat(bookForm.rating || 5)))
       };
 
@@ -334,8 +336,11 @@ export default function AdminDashboard() {
         await updateBook(editingBook.id, payload, token);
         success(`"${payload.title}" updated successfully!`, 'Book Updated');
       } else {
-        await createBook(payload, token);
-        success(`"${payload.title}" is now published and available in the library!`, 'Book Published');
+        const created = await createBook(payload, token);
+        const priceNote = created?.autoPricing
+          ? ` Auto-priced at KSh ${created.price}${created.discount > 0 ? ` (${created.discount}% off)` : ''}.`
+          : '';
+        success(`"${payload.title}" is now published!${priceNote}`, 'Book Published');
       }
 
       // Reset and close
@@ -438,6 +443,22 @@ export default function AdminDashboard() {
       loadDashboardData(true);
     } catch (err) {
       toastError(err.message || 'Could not synchronize bestsellers.');
+    }
+  };
+
+  const handleAutoPriceBooks = async () => {
+    setIsAutoPricing(true);
+    try {
+      const res = await autoPriceBooks(token);
+      success(
+        res.message || `Updated prices & discounts on ${res.updatedCount || 0} books based on customer purchasing behavior.`,
+        'Auto-Pricing Complete'
+      );
+      loadDashboardData(true);
+    } catch (err) {
+      toastError(err.message || 'Could not run automatic pricing.');
+    } finally {
+      setIsAutoPricing(false);
     }
   };
 
@@ -596,24 +617,14 @@ export default function AdminDashboard() {
         {/* ========================================================= */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 sm:p-8 rounded-xl border border-slate-200/80">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-black tracking-tight tabular-nums">
-              {now.toLocaleDateString('en-US', {
+            <h1 className="text-2xl sm:text-3xl font-bold text-black tracking-tight">
+              {new Date().toLocaleDateString('en-US', {
                 weekday: 'long',
                 month: 'short',
                 day: 'numeric',
                 year: 'numeric'
-              })}{' '}
-              <span className="text-[#1E90FF]">
-                {now.toLocaleTimeString('en-US', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  second: '2-digit'
-                })}
-              </span>
+              })}
             </h1>
-            <p className="text-sm text-slate-500 mt-1">
-              Manage eBook catalogue, orders, reader accounts, and live platform analytics.
-            </p>
           </div>
 
           <div className="flex items-center gap-3">
@@ -691,6 +702,8 @@ export default function AdminDashboard() {
             bookCategoryFilter={bookCategoryFilter}
             setBookCategoryFilter={setBookCategoryFilter}
             handleSyncBestsellers={handleSyncBestsellers}
+            handleAutoPriceBooks={handleAutoPriceBooks}
+            isAutoPricing={isAutoPricing}
             handleOpenAddBook={handleOpenAddBook}
             handleOpenEditBook={handleOpenEditBook}
             handleDeleteBook={handleDeleteBook}
@@ -774,6 +787,7 @@ export default function AdminDashboard() {
           handleSaveBook={handleSaveBook}
           modalError={bookModalError}
           setModalError={setBookModalError}
+          token={token}
         />
 
         <CategoryModal

@@ -1,5 +1,6 @@
 const { prisma } = require('../config/database');
 const mpesa = require('./mpesa');
+const { repriceSingleBookFromBehavior } = require('../services/pricingEngine');
 
 /**
  * Payment Business Logic Service
@@ -220,6 +221,9 @@ async function handleMpesaCallback(callbackBody) {
 
             // Auto-mark book as bestseller after purchase
             await updateBookBestsellerStatus(item.book_id);
+
+            // Non-blocking: recalculate behavior-driven price/discount for future buyers
+            repriceSingleBookFromBehavior(item.book_id).catch(() => {});
           } catch (pErr) {
             console.warn(`Could not add purchase for book ${item.book_id}:`, pErr.message);
           }
@@ -364,6 +368,7 @@ async function checkPaymentStatus(identifier, user = null) {
               });
 
               await updateBookBestsellerStatus(item.book_id);
+              repriceSingleBookFromBehavior(item.book_id).catch(() => {});
             } catch (err) {}
           }
         }
@@ -928,6 +933,7 @@ async function validateReceiptCode({ userId, orderId, receiptCode, phoneNumber }
                   },
                 });
                 await updateBookBestsellerStatus(item.book_id);
+                repriceSingleBookFromBehavior(item.book_id).catch(() => {});
               } catch (e) {}
             }
           }

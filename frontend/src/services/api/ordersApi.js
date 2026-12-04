@@ -1,6 +1,25 @@
 import { API_BASE_URL, authHeader } from './client';
 
 /**
+ * Get live synchronized quote from backend before checkout
+ */
+export async function quoteOrder(items, token) {
+  const res = await fetch(`${API_BASE_URL}/orders/quote`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? authHeader(token) : {})
+    },
+    body: JSON.stringify({ items })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to synchronize cart prices');
+  }
+  return res.json();
+}
+
+/**
  * Create Order in backend database
  */
 export async function createOrder(orderData, token) {

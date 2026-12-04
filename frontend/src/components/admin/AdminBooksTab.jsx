@@ -8,7 +8,8 @@ import {
   FiEdit2,
   FiTrash2,
   FiMousePointer,
-  FiPlus
+  FiPlus,
+  FiCpu
 } from 'react-icons/fi';
 import Card from '../ui/Card';
 import { formatPrice } from '../../utils/currency';
@@ -23,6 +24,8 @@ export default function AdminBooksTab({
   bookCategoryFilter,
   setBookCategoryFilter,
   handleSyncBestsellers,
+  handleAutoPriceBooks,
+  isAutoPricing = false,
   handleOpenAddBook,
   handleOpenEditBook,
   handleDeleteBook,
@@ -68,6 +71,18 @@ export default function AdminBooksTab({
             <FiAward className="w-3.5 h-3.5 text-amber-600" />
             <span>Sync Bestsellers</span>
           </button>
+
+          {handleAutoPriceBooks && (
+            <button
+              onClick={handleAutoPriceBooks}
+              disabled={isAutoPricing}
+              className="inline-flex items-center gap-1.5 px-3 py-2 border border-blue-200 bg-blue-50/80 hover:bg-blue-100 text-[#1E90FF] text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
+              title="Automatically calculate book prices & discounts from customer purchasing behavior"
+            >
+              <FiCpu className={`w-3.5 h-3.5 ${isAutoPricing ? 'animate-spin' : ''}`} />
+              <span>{isAutoPricing ? 'Auto-Pricing...' : 'Auto-Price Catalog'}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -122,7 +137,14 @@ export default function AdminBooksTab({
                       </span>
                     </td>
                     <td className="py-3.5 px-4 font-bold text-slate-900">
-                      {formatPrice(b.price)}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span>{formatPrice(b.price)}</span>
+                        {Number(b.discount || b.discountPercent || 0) > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-50 text-[#F40009] text-[10px] font-bold border border-rose-100">
+                            -{b.discount || b.discountPercent}%
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3.5 px-4 text-center">
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1E90FF] text-xs font-bold border border-blue-100">

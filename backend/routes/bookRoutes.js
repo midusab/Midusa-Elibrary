@@ -13,6 +13,7 @@ router.get('/:id/access', auth, bookController.verifyBookAccess);
 router.post('/:id/click', bookController.recordBookClick);
 
 // Admin only routes
+router.post('/pricing-preview', adminAuth, bookController.getPricingPreview);
 router.post('/', adminAuth, bookController.createBook);
 router.put('/:id', adminAuth, bookController.updateBook);
 router.delete('/:id', adminAuth, bookController.deleteBook);

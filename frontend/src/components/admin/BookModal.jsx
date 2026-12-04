@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -5,10 +6,11 @@ import {
   FileText,
   Image as ImageIcon,
   CheckCircle2,
-  UploadCloud,
   Loader2,
-  HelpCircle
+  Sparkles
 } from 'lucide-react';
+import { previewBookPricing } from '../../services/api';
+import { formatPrice } from '../../utils/currency';
 
 export default function BookModal({
   isOpen,
@@ -29,9 +31,55 @@ export default function BookModal({
   uploadStage = 'idle',
   handleSaveBook,
   modalError,
-  setModalError
+  setModalError,
+  token
 }) {
   const isBusy = isSaving || isUploadingCover || isUploadingPdf;
+  const [autoPreview, setAutoPreview] = useState(null);
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+
+  const isAutoPrice = bookForm.autoPrice !== false;
+
+  useEffect(() => {
+    if (!isOpen || !isAutoPrice || !token) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      setIsPreviewLoading(true);
+      try {
+        const res = await previewBookPricing(
+          {
+            bookId: editingBook?.id || null,
+            category: bookForm.category || 'General',
+            author: bookForm.author || '',
+            rating: parseFloat(bookForm.rating) || 5,
+            featured: Boolean(bookForm.featured),
+            bestseller: Boolean(bookForm.bestseller),
+          },
+          token
+        );
+        if (active) setAutoPreview(res);
+      } catch {
+        if (active) setAutoPreview(null);
+      } finally {
+        if (active) setIsPreviewLoading(false);
+      }
+    }, 220);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [
+    isOpen,
+    isAutoPrice,
+    token,
+    editingBook?.id,
+    bookForm.category,
+    bookForm.author,
+    bookForm.rating,
+    bookForm.featured,
+    bookForm.bestseller
+  ]);
 
   const handleCoverSelect = (e) => {
     const file = e.target.files?.[0] || null;
@@ -316,50 +364,116 @@ export default function BookModal({
                   />
                 </div>
 
-                {/* 4. Pricing, Discount, Rating */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
-                      <span>Price (KSH) *</span>
-                      {modalError?.field === 'price' && (
-                        <span className="text-[11px] text-[#F40009] font-bold">Invalid</span>
-                      )}
+                {/* 4. Automated Behavior Pricing, Discount & Rating */}
+                <div className="p-3.5 rounded-xl border border-blue-200/80 bg-blue-50/40 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#1E90FF]" />
+                      <span className="font-bold text-slate-900 text-xs sm:text-sm">
+                        Automatic Behavior-Based Pricing
+                      </span>
+                    </div>
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        disabled={isBusy}
+                        checked={isAutoPrice}
+                        onChange={(e) =>
+                          setBookForm({ ...bookForm, autoPrice: e.target.checked })
+                        }
+                        className="w-4 h-4 rounded text-[#1E90FF] focus:ring-[#1E90FF]"
+                      />
+                      <span>{isAutoPrice ? 'Auto (Customer Behavior)' : 'Manual Price'}</span>
                     </label>
-                    <input
-                      type="number"
-                      step="1"
-                      min="0"
-                      required
-                      disabled={isBusy}
-                      placeholder="150"
-                      value={bookForm.price}
-                      onChange={(e) => {
-                        setBookForm({ ...bookForm, price: e.target.value });
-                        if (modalError?.field === 'price' && setModalError) setModalError(null);
-                      }}
-                      className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none disabled:bg-slate-100 ${
-                        modalError?.field === 'price'
-                          ? 'border-[#F40009] bg-red-50/20 ring-2 ring-[#F40009]/20'
-                          : 'border-slate-200 focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF]'
-                      }`}
-                    />
                   </div>
 
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Discount Offer (%)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="90"
-                      disabled={isBusy}
-                      placeholder="0"
-                      value={bookForm.discount ?? 0}
-                      onChange={(e) => setBookForm({ ...bookForm, discount: e.target.value })}
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] disabled:bg-slate-100"
-                    />
-                  </div>
+                  {isAutoPrice ? (
+                    <div className="p-3 rounded-lg bg-white border border-blue-100 space-y-2">
+                      {isPreviewLoading ? (
+                        <div className="flex items-center gap-2 text-xs text-slate-500">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1E90FF]" />
+                          <span>Calculating price &amp; discount from customer purchasing behavior...</span>
+                        </div>
+                      ) : autoPreview ? (
+                        <>
+                          <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <div className="flex items-baseline gap-2">
+                              <span className="text-lg font-extrabold text-slate-900">
+                                {formatPrice(autoPreview.price)}
+                              </span>
+                              {autoPreview.discount > 0 && (
+                                <span className="text-xs text-slate-400 line-through">
+                                  {formatPrice(autoPreview.originalPrice)}
+                                </span>
+                              )}
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                                autoPreview.discount > 0
+                                  ? 'bg-rose-50 text-[#F40009] border border-rose-200'
+                                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              }`}
+                            >
+                              {autoPreview.discount > 0
+                                ? `${autoPreview.discount}% Auto Discount`
+                                : 'Full Market Price (0% Off)'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 leading-snug">
+                            {autoPreview.reason}
+                          </p>
+                        </>
+                      ) : (
+                        <p className="text-xs text-slate-500">
+                          Price and discount will be automatically assigned from customer purchasing behavior on save.
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
+                          <span>Manual Price (KSH) *</span>
+                          {modalError?.field === 'price' && (
+                            <span className="text-[11px] text-[#F40009] font-bold">Invalid</span>
+                          )}
+                        </label>
+                        <input
+                          type="number"
+                          step="1"
+                          min="0"
+                          disabled={isBusy}
+                          placeholder="150"
+                          value={bookForm.price}
+                          onChange={(e) => {
+                            setBookForm({ ...bookForm, price: e.target.value });
+                            if (modalError?.field === 'price' && setModalError) setModalError(null);
+                          }}
+                          className={`w-full px-3.5 py-2 border rounded-xl bg-white focus:outline-none disabled:bg-slate-100 ${
+                            modalError?.field === 'price'
+                              ? 'border-[#F40009] bg-red-50/20 ring-2 ring-[#F40009]/20'
+                              : 'border-slate-200 focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF]'
+                          }`}
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Discount Offer (%)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="90"
+                          disabled={isBusy}
+                          placeholder="0"
+                          value={bookForm.discount ?? 0}
+                          onChange={(e) => setBookForm({ ...bookForm, discount: e.target.value })}
+                          className="w-full px-3.5 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] disabled:bg-slate-100"
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">
@@ -373,7 +487,7 @@ export default function BookModal({
                       disabled={isBusy}
                       value={bookForm.rating}
                       onChange={(e) => setBookForm({ ...bookForm, rating: e.target.value })}
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] disabled:bg-slate-100"
+                      className="w-full px-3.5 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] disabled:bg-slate-100"
                     />
                   </div>
                 </div>

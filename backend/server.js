@@ -227,6 +227,7 @@ process.on('unhandledRejection', (reason) => {
 // ─── Redis Async Background Workers ─────────────────────────────
 const { registerWorker, delCache } = require('./config/redis');
 const { db } = require('./config/database');
+const { calculateAndApplyCatalogPricing } = require('./services/pricingEngine');
 
 const isUuid = (str) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str || ''));
@@ -302,6 +303,15 @@ function scheduleDailyClickReset() {
       await db.book_clicks.deleteMany({
         where: { created_at: { lt: cutoff } }
       });
+
+      // Automatically refresh behavior-driven prices & discounts based on customer purchasing & click telemetry
+      const pricingSummary = await calculateAndApplyCatalogPricing().catch((pErr) => {
+        console.warn('[Daily Auto-Pricing] Notice:', pErr.message);
+        return null;
+      });
+      if (pricingSummary) {
+        console.log(`[Daily Auto-Pricing] Evaluated ${pricingSummary.totalBooks} books, updated ${pricingSummary.updatedCount}.`);
+      }
 
       console.log('[Daily Reset] Book clicks reset successfully at', new Date().toISOString());
     } catch (err) {

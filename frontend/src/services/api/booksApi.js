@@ -36,7 +36,9 @@ export function clearBooksCache() {
     Object.keys(sessionStorage).forEach((k) => {
       if (k.startsWith(STORAGE_PREFIX)) sessionStorage.removeItem(k);
     });
-  } catch {}
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 function getCacheKey(params = {}) {
@@ -235,6 +237,25 @@ export async function getBookById(id) {
 
   pendingRequests.set(cacheKey, reqPromise);
   return reqPromise;
+}
+
+/**
+ * Preview customer-behavior auto price & discount for a book (Admin)
+ */
+export async function previewBookPricing(bookData, token) {
+  const res = await fetch(`${API_BASE_URL}/books/pricing-preview`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeader(token)
+    },
+    body: JSON.stringify(bookData)
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to preview automatic pricing');
+  }
+  return res.json();
 }
 
 /**

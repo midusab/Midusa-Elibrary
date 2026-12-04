@@ -131,6 +131,31 @@ export const CartProvider = ({ children }) => {
     }
   }, [currentKey]);
 
+  const syncCartPrices = useCallback((quotedItems) => {
+    if (!Array.isArray(quotedItems) || quotedItems.length === 0) return;
+    setCart((prevCart) => {
+      let changed = false;
+      const nextCart = prevCart.map((item) => {
+        const match = quotedItems.find((q) => String(q.bookId || q.id) === String(item.id));
+        if (!match) return item;
+        const nextPrice = Number(match.price);
+        const nextDiscount = Number(match.discount ?? match.discountPercent ?? 0);
+        if (!Number.isNaN(nextPrice) && (Number(item.price) !== nextPrice || Number(item.discount || 0) !== nextDiscount)) {
+          changed = true;
+          return {
+            ...item,
+            price: nextPrice,
+            originalPrice: nextPrice,
+            discount: nextDiscount,
+            discountPercent: nextDiscount,
+          };
+        }
+        return item;
+      });
+      return changed ? nextCart : prevCart;
+    });
+  }, []);
+
   const cartTotal = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
   const cartCount = cart.reduce((count, item) => count + item.quantity, 0);
 
@@ -141,6 +166,7 @@ export const CartProvider = ({ children }) => {
       removeFromCart,
       updateQuantity,
       clearCart,
+      syncCartPrices,
       cartTotal,
       cartCount,
       accountKey: currentKey,

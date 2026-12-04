@@ -1,5 +1,6 @@
 const { prisma, supabase } = require('../config/database');
 const { getCache, setCache, delCachePattern, pushAsyncTask } = require('../config/redis');
+const { previewBookPricing } = require('../services/pricingEngine');
 
 /**
  * Map a raw DB book row to the shape the frontend expects.
@@ -283,6 +284,25 @@ const getAuthorByName = async (req, res) => {
   }
 };
 
+// ─── Preview Customer-Behavior Auto Pricing (Admin only) ──────────────────────
+const getPricingPreview = async (req, res) => {
+  try {
+    const { bookId, category, author, rating, featured, bestseller } = req.body || {};
+    const pricing = await previewBookPricing({
+      bookId,
+      category,
+      author,
+      rating,
+      featured,
+      bestseller,
+    });
+    res.json({ success: true, ...pricing });
+  } catch (error) {
+    console.error('Error generating pricing preview:', error);
+    res.status(500).json({ error: 'Failed to calculate automatic pricing preview' });
+  }
+};
+
 // ─── Create new book (Admin only) ─────────────────────────────────────────────
 const createBook = async (req, res) => {
   try {
@@ -296,13 +316,14 @@ const createBook = async (req, res) => {
       pdfUrl      = '',
       price,
       discount    = 0,
+      autoPrice   = true,
       rating      = 0,
       featured    = false,
       bestseller  = false,
     } = req.body;
 
-    if (!title || !author || price === undefined || price === null || price === '') {
-      return res.status(400).json({ error: 'Title, author, and price are required.' });
+    if (!title || !author) {
+      return res.status(400).json({ error: 'Title and author are required.' });
     }
 
     const cleanTitle = title.trim();
@@ -331,6 +352,26 @@ const createBook = async (req, res) => {
       categoryId = cat.id;
     }
 
+    const shouldAutoPrice = Boolean(autoPrice) || price === undefined || price === null || price === '';
+    let finalPrice;
+    let finalDiscount;
+    let autoPricingMeta = null;
+
+    if (shouldAutoPrice) {
+      autoPricingMeta = await previewBookPricing({
+        category,
+        author,
+        rating,
+        featured,
+        bestseller,
+      });
+      finalPrice = autoPricingMeta.price;
+      finalDiscount = autoPricingMeta.discount;
+    } else {
+      finalPrice = Math.max(0, parseInt(price, 10) || 0);
+      finalDiscount = Math.min(100, Math.max(0, parseInt(discount, 10) || 0));
+    }
+
     const defaultCover = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=800';
     const finalCover = (coverImage && coverImage.trim()) ? coverImage.trim() : defaultCover;
     const finalPdf = (pdfUrl && pdfUrl.trim()) ? pdfUrl.trim() : '';
@@ -346,8 +387,8 @@ const createBook = async (req, res) => {
         category_id: categoryId,
         cover_url:   finalCover,
         pdf_url:     finalPdf,
-        price:       Math.max(0, parseInt(price) || 0),
-        discount:    Math.min(100, Math.max(0, parseInt(discount) || 0)),
+        price:       finalPrice,
+        discount:    finalDiscount,
         rating:      Math.min(5, Math.max(0, parseFloat(rating) || 5)),
         featured:    Boolean(featured),
         bestseller:  Boolean(bestseller),
@@ -372,7 +413,10 @@ const createBook = async (req, res) => {
     // Invalidate book caches
     await delCachePattern('books:*');
 
-    res.status(201).json(formatBook(book, true));
+    res.status(201).json({
+      ...formatBook(book, true),
+      ...(autoPricingMeta ? { autoPricing: autoPricingMeta } : {}),
+    });
   } catch (error) {
     console.error('Error creating book:', error);
     res.status(500).json({ error: error.message || 'Failed to create book' });
@@ -393,6 +437,7 @@ const updateBook = async (req, res) => {
       pdfUrl,
       price,
       discount,
+      autoPrice,
       rating,
       featured,
       bestseller,
@@ -422,8 +467,21 @@ const updateBook = async (req, res) => {
       data.cover_url = coverImage.trim() || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=800';
     }
     if (pdfUrl      !== undefined) data.pdf_url     = pdfUrl.trim();
-    if (price       !== undefined) data.price       = Math.max(0, parseInt(price) || 0);
-    if (discount    !== undefined) data.discount    = Math.min(100, Math.max(0, parseInt(discount) || 0));
+    if (autoPrice === true || price === '') {
+      const autoPricing = await previewBookPricing({
+        bookId: id,
+        category,
+        author,
+        rating,
+        featured,
+        bestseller,
+      });
+      data.price = autoPricing.price;
+      data.discount = autoPricing.discount;
+    } else {
+      if (price       !== undefined) data.price       = Math.max(0, parseInt(price) || 0);
+      if (discount    !== undefined) data.discount    = Math.min(100, Math.max(0, parseInt(discount) || 0));
+    }
     if (rating      !== undefined) data.rating      = Math.min(5, Math.max(0, parseFloat(rating) || 5));
     if (featured    !== undefined) data.featured    = Boolean(featured);
     if (bestseller  !== undefined) data.bestseller  = Boolean(bestseller);
@@ -689,6 +747,7 @@ module.exports = {
   getBookById,
   getAuthorByName,
   verifyBookAccess,
+  getPricingPreview,
   createBook,
   updateBook,
   deleteBook,

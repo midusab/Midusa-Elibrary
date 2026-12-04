@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { FiShoppingCart, FiTrash2, FiPlus, FiMinus, FiArrowLeft, FiShield } from 'react-icons/fi';
 import Button from '../components/ui/Button';
@@ -5,12 +6,32 @@ import Breadcrumb from '../components/common/Breadcrumb';
 import SEO from '../components/seo/SEO';
 import { useCart } from '../context/CartContext';
 import { useFlashSale } from '../context/FlashSaleContext';
+import { quoteOrder } from '../services/api';
 import { formatPrice } from '../utils/currency';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../utils/imageUrl';
 
 export default function Cart() {
-  const { cart, removeFromCart, updateQuantity, clearCart, cartCount } = useCart();
+  const { cart, removeFromCart, updateQuantity, clearCart, syncCartPrices, cartCount } = useCart();
   const { getDiscountedPrice } = useFlashSale();
+
+  // Keep cart prices synchronized with backend behavior-based pricing
+  const cartBookKey = cart.map((i) => `${i.id}:${i.quantity || 1}`).join(',');
+  useEffect(() => {
+    if (!cartBookKey) return;
+    let active = true;
+    const items = cartBookKey.split(',').filter(Boolean).map((entry) => {
+      const [bookId, qty] = entry.split(':');
+      return { bookId, quantity: Number(qty) || 1 };
+    });
+    quoteOrder(items)
+      .then((q) => {
+        if (active && q?.items) syncCartPrices(q.items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [cartBookKey, syncCartPrices]);
 
   // Compute effective price per item using live flash-sale data (not stale stored price)
   function getEffectivePrice(item) {

@@ -4,6 +4,7 @@ const orderController = require('../controllers/orderController');
 const { auth, adminAuth, optionalAuth } = require('../middleware/auth');
 
 // Protected / Optional auth routes
+router.post('/quote', optionalAuth, orderController.quoteOrder);
 router.post('/', optionalAuth, orderController.createOrder);
 router.get('/my-orders', auth, orderController.getUserOrders);
 router.get('/my-purchases', auth, orderController.getUserPurchases);

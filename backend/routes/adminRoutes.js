@@ -14,6 +14,7 @@ router.get('/authors', adminAuth, adminController.getAuthors);
 router.post('/authors', adminAuth, adminController.updateAuthor);
 router.put('/authors', adminAuth, adminController.updateAuthor);
 router.post('/sync-bestsellers', adminAuth, adminController.autoMarkBestsellers);
+router.post('/auto-price-books', adminAuth, adminController.autoPriceBooks);
 router.post('/reset-revenue', adminAuth, adminController.resetRevenue);
 router.post('/reset-orders', adminAuth, adminController.resetOrders);
 router.post('/reset-clicks', adminAuth, adminController.resetBookClicks);

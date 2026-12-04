@@ -80,6 +80,24 @@ export async function syncBestsellers(token) {
 }
 
 /**
+ * Automatically calculate and issue book prices & discounts from customer behavior (Admin)
+ */
+export async function autoPriceBooks(token) {
+  const res = await fetch(`${API_BASE_URL}/admin/auto-price-books`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeader(token)
+    }
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to auto-price books');
+  }
+  return res.json();
+}
+
+/**
  * Record a page visit (Analytics)
  */
 export async function recordSiteVisit(visitData = {}) {

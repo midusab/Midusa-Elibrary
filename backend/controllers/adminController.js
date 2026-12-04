@@ -1,5 +1,6 @@
 const { prisma, supabase } = require('../config/database');
 const { pushAsyncTask, getCache, setCache, delCachePattern } = require('../config/redis');
+const { calculateAndApplyCatalogPricing } = require('../services/pricingEngine');
 
 const isUuid = (str) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str || ''));
@@ -945,12 +946,31 @@ const getDailyClicks = async (req, res) => {
   }
 };
 
+/**
+ * Automatically price & discount all books based on customer purchasing behavior (Admin only)
+ * POST /api/admin/auto-price-books
+ */
+const autoPriceBooks = async (req, res) => {
+  try {
+    const result = await calculateAndApplyCatalogPricing();
+    res.json({
+      success: true,
+      message: `Updated automatic pricing & discounts on ${result.updatedCount} of ${result.totalBooks} books based on customer purchasing behavior.`,
+      ...result,
+    });
+  } catch (error) {
+    console.error('Error auto-pricing catalog:', error);
+    res.status(500).json({ error: 'Failed to auto-price books', details: error.message });
+  }
+};
+
 module.exports = {
   recordSiteVisit,
   getUsers,
   getAnalytics,
   getDailyClicks,
   autoMarkBestsellers,
+  autoPriceBooks,
   resetRevenue,
   resetOrders,
   resetBookClicks,
