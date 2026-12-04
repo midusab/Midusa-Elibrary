@@ -269,11 +269,18 @@ export default function BookDetails() {
         {/* Navigation Breadcrumb */}
         <div className="mb-6 flex items-center justify-between flex-wrap gap-2">
           <Breadcrumb
-            items={[
-              { label: 'Library', to: '/library' },
-              ...(book?.category ? [{ label: book.category, to: getCategoryPath(book.category, book.categorySlug) }] : []),
-              { label: book?.title || 'Book Details' }
-            ]}
+            items={
+              book?.category
+                ? [
+                    { label: 'Categories', to: '/categories' },
+                    { label: book.category, to: getCategoryPath(book.category, book.categorySlug) },
+                    { label: book?.title || 'Book Details' }
+                  ]
+                : [
+                    { label: 'Library', to: '/library' },
+                    { label: book?.title || 'Book Details' }
+                  ]
+            }
           />
           <Link
             to="/library"
@@ -367,14 +374,26 @@ export default function BookDetails() {
 
               {/* Rating */}
               <div className="flex items-center gap-3 py-3 border-y border-slate-100/80 mb-6">
-                <div className="flex items-center text-amber-500 font-bold text-sm">
-                  <FiStar className="fill-amber-400 text-amber-400 w-4 h-4 mr-1.5" />
-                  <span>{book.rating || 4.8}</span>
-                </div>
-                <span className="text-slate-300">|</span>
-                <span className="text-xs text-slate-600 font-medium">
-                  {reviewsList.length} verified reader {reviewsList.length === 1 ? 'review' : 'reviews'}
-                </span>
+                {Number(book.rating) > 0 || reviewsList.length > 0 ? (
+                  <>
+                    <div className="flex items-center text-amber-500 font-bold text-sm">
+                      <FiStar className="fill-amber-400 text-amber-400 w-4 h-4 mr-1.5" />
+                      <span>
+                        {Number(book.rating) > 0
+                          ? Number(book.rating).toFixed(1)
+                          : (reviewsList.reduce((s, r) => s + (Number(r.rating) || 0), 0) / reviewsList.length).toFixed(1)}
+                      </span>
+                    </div>
+                    <span className="text-slate-300">|</span>
+                    <span className="text-xs text-slate-600 font-medium">
+                      {reviewsList.length} reader {reviewsList.length === 1 ? 'review' : 'reviews'}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-xs text-slate-500 font-medium">
+                    No reader reviews yet
+                  </span>
+                )}
                 <span className="text-slate-300">|</span>
                 <span className="text-xs text-[#00A651] font-semibold flex items-center">
                   <FiCheck className="mr-1" /> Instant Digital Delivery

@@ -187,13 +187,15 @@ export default function BookCard({ book, onAddToCart }) {
           by {book.author}
         </p>
 
-        {/* Stars */}
-        <div className="pt-0.5">
-          <StarRating
-            rating={book.rating ? parseFloat(book.rating) : 5}
-            count={book.clicks ? `${book.clicks} reads` : undefined}
-          />
-        </div>
+        {/* Stars (only rendered when real rating exists) */}
+        {Number(book.rating) > 0 && (
+          <div className="pt-0.5">
+            <StarRating
+              rating={parseFloat(book.rating)}
+              count={book.clicks ? `${book.clicks} reads` : undefined}
+            />
+          </div>
+        )}
 
         {/* Price block */}
         <div className="mt-auto pt-2">

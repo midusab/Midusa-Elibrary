@@ -8,7 +8,7 @@ import { BookCardSkeleton } from '../components/ui/LoadingSkeleton';
 import SEO from '../components/seo/SEO';
 import { getCategoryBySlug, getCategories } from '../services/api';
 import { useCart } from '../context/CartContext';
-import { SITE_ORIGIN, getBookPath, getCategoryPath, slugify } from '../utils/seo';
+import { SITE_ORIGIN, getBookPath, getCategoryPath, slugify, buildSiteIdentityNodes } from '../utils/seo';
 
 export default function CategoryLanding() {
   const { slug } = useParams();
@@ -107,11 +107,13 @@ export default function CategoryLanding() {
   const schema = {
     '@context': 'https://schema.org',
     '@graph': [
+      ...buildSiteIdentityNodes(),
       {
         '@type': 'CollectionPage',
         name: `${category.name} eBooks`,
         description: seoDesc,
         url: canonicalUrl,
+        isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
         mainEntity: {
           '@type': 'ItemList',
           numberOfItems: books.length,

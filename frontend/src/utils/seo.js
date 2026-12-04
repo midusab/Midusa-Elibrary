@@ -33,8 +33,49 @@ export function getCategoryPath(categoryOrName, explicitSlug = '') {
   return `/categories/${slug}`;
 }
 
+export function truncateAtWord(text, maxLength = 160) {
+  const normalized = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!normalized) return '';
+  if (normalized.length <= maxLength) return normalized;
+  const sliced = normalized.slice(0, maxLength - 3);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const base = lastSpace > Math.floor(maxLength * 0.5) ? sliced.slice(0, lastSpace) : sliced;
+  return `${base.replace(/[,;:\-.\s]+$/, '')}...`;
+}
+
+export function buildSiteIdentityNodes() {
+  return [
+    {
+      '@type': 'Organization',
+      '@id': `${SITE_ORIGIN}/#organization`,
+      name: 'MidusaElibrary',
+      url: SITE_ORIGIN,
+      logo: {
+        '@type': 'ImageObject',
+        url: `${SITE_ORIGIN}/logo.png`,
+        width: 1024,
+        height: 1024,
+        caption: 'MidusaElibrary Logo',
+      },
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_ORIGIN}/#website`,
+      url: SITE_ORIGIN,
+      name: 'MidusaElibrary',
+      alternateName: 'Midusa Elibrary',
+      publisher: { '@id': `${SITE_ORIGIN}/#organization` },
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${SITE_ORIGIN}/library?search={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    },
+  ];
+}
+
 /**
- * Build Google Product/Book JSON-LD & dynamic SEO metadata for a book page.
+ * Build Google Product/Book, BreadcrumbList, and WebSite JSON-LD & dynamic SEO metadata for a book page.
  * Strictly uses real database attributes — never invents ISBNs, ratings, or reviews.
  */
 export function buildBookSeo(book, effectivePrice, reviewsList = []) {
@@ -43,31 +84,32 @@ export function buildBookSeo(book, effectivePrice, reviewsList = []) {
   const slug = book.slug || book.id;
   const canonical = `${SITE_ORIGIN}/books/${slug}`;
   const author = (book.author || '').trim();
+  const price = Math.max(0, Number(effectivePrice ?? book.price) || 0);
 
   const title = book.seoTitle?.trim() || (
     author
-      ? `${book.title} by ${author} | MidusaElibrary`
-      : `${book.title} | MidusaElibrary`
+      ? `${book.title} by ${author} | Buy Ebook Online - MidusaElibrary`
+      : `${book.title} | Buy Ebook Online - MidusaElibrary`
   );
 
-  const fallbackDesc = author
-    ? `Discover ${book.title} by ${author}. Explore book details, pricing and purchase your ebook online at MidusaElibrary.`
-    : `Discover ${book.title}. Explore book details, pricing and purchase your ebook online at MidusaElibrary.`;
+  const pricePhrase = price > 0 ? ` for KES ${price}` : '';
+  const lead = author
+    ? `Buy ${book.title} by ${author} eBook online${pricePhrase} at MidusaElibrary. Instant digital download via M-PESA.`
+    : `Buy ${book.title} eBook online${pricePhrase} at MidusaElibrary. Instant digital download via M-PESA.`;
 
   const rawDesc = (book.seoDescription || '').trim();
-  const description = (rawDesc || (book.description
-    ? `${fallbackDesc} ${book.description.replace(/\s+/g, ' ').trim()}`
-    : fallbackDesc)).slice(0, 160);
+  const cleanBookDesc = (book.description || '').replace(/\s+/g, ' ').trim();
+  const combinedDesc = cleanBookDesc ? `${lead} ${cleanBookDesc}` : lead;
+  const description = truncateAtWord(rawDesc || combinedDesc, 160);
 
   const image = resolveCoverUrl(book.coverImage);
-  const price = Math.max(0, Number(effectivePrice ?? book.price) || 0);
   const realReviews = Array.isArray(reviewsList) ? reviewsList : [];
 
-  const schema = {
-    '@context': 'https://schema.org',
+  const productSchema = {
     '@type': ['Product', 'Book'],
+    '@id': `${canonical}#book`,
     name: book.title,
-    description: (book.description || description).trim(),
+    description: cleanBookDesc || description,
     image,
     url: canonical,
     bookFormat: 'https://schema.org/EBook',
@@ -88,9 +130,7 @@ export function buildBookSeo(book, effectivePrice, reviewsList = []) {
       availability: 'https://schema.org/InStock',
       itemCondition: 'https://schema.org/NewCondition',
       seller: {
-        '@type': 'Organization',
-        name: 'MidusaElibrary',
-        url: SITE_ORIGIN,
+        '@id': `${SITE_ORIGIN}/#organization`,
       },
     },
   };
@@ -99,13 +139,41 @@ export function buildBookSeo(book, effectivePrice, reviewsList = []) {
   if (realReviews.length > 0) {
     const avg = realReviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / realReviews.length;
     if (avg > 0) {
-      schema.aggregateRating = {
+      productSchema.aggregateRating = {
         '@type': 'AggregateRating',
         ratingValue: Number(avg.toFixed(1)),
         reviewCount: realReviews.length,
       };
     }
   }
+
+  const categoryName = (book.category || '').trim();
+  const categorySlug = (book.categorySlug || (categoryName ? slugify(categoryName, 60) : '')).trim();
+  const breadcrumbItems = categoryName && categorySlug
+    ? [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_ORIGIN },
+        { '@type': 'ListItem', position: 2, name: 'Categories', item: `${SITE_ORIGIN}/categories` },
+        { '@type': 'ListItem', position: 3, name: categoryName, item: `${SITE_ORIGIN}/categories/${categorySlug}` },
+        { '@type': 'ListItem', position: 4, name: book.title, item: canonical },
+      ]
+    : [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_ORIGIN },
+        { '@type': 'ListItem', position: 2, name: 'Library', item: `${SITE_ORIGIN}/library` },
+        { '@type': 'ListItem', position: 3, name: book.title, item: canonical },
+      ];
+
+  const schema = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      ...buildSiteIdentityNodes(),
+      productSchema,
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${canonical}#breadcrumb`,
+        itemListElement: breadcrumbItems,
+      },
+    ],
+  };
 
   return {
     title,

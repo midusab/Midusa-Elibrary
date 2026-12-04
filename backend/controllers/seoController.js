@@ -11,6 +11,7 @@ const {
   slugify,
   escapeHtml,
   toAbsoluteUrl,
+  buildSiteIdentityNodes,
   buildBookSeoPayload,
   buildCategorySeoPayload,
 } = require('../utils/seo');
@@ -76,7 +77,7 @@ const getSeoPageData = async (req, res) => {
         });
       } else {
         book = await prisma.books.findFirst({
-          where: { slug: identifier },
+          where: { slug: identifier.toLowerCase() },
           include: {
             categories: true,
             reviews: { select: { rating: true } },
@@ -133,20 +134,28 @@ const getSeoPageData = async (req, res) => {
         take: 6,
       });
 
+      const breadcrumbHtml = formatted.category && formatted.categorySlug
+        ? `<nav aria-label="Breadcrumb"><a href="/">Home</a> &gt; <a href="/categories">Categories</a> &gt; <a href="/categories/${escapeHtml(formatted.categorySlug)}">${escapeHtml(formatted.category)}</a> &gt; <span>${escapeHtml(formatted.title)}</span></nav>`
+        : `<nav aria-label="Breadcrumb"><a href="/">Home</a> &gt; <a href="/library">Library</a> &gt; <span>${escapeHtml(formatted.title)}</span></nav>`;
+
       const ssrHtml = `<main>
-        <nav aria-label="Breadcrumb"><a href="/">Home</a> &gt; <a href="/categories/${escapeHtml(formatted.categorySlug)}">${escapeHtml(formatted.category)}</a> &gt; <span>${escapeHtml(formatted.title)}</span></nav>
+        ${breadcrumbHtml}
         <h1>${escapeHtml(formatted.title)}</h1>
-        <p>By <a href="/author/${encodeURIComponent(formatted.author)}">${escapeHtml(formatted.author)}</a> in <a href="/categories/${escapeHtml(formatted.categorySlug)}">${escapeHtml(formatted.category)}</a></p>
+        <p>By <a href="/author/${encodeURIComponent(formatted.author)}">${escapeHtml(formatted.author)}</a>${formatted.category ? ` in <a href="/categories/${escapeHtml(formatted.categorySlug)}">${escapeHtml(formatted.category)}</a>` : ''}</p>
         <img src="${escapeHtml(toAbsoluteUrl(formatted.coverImage))}" alt="${escapeHtml(formatted.title)} by ${escapeHtml(formatted.author)} eBook cover" />
-        <p>Price: KES ${effectivePrice}</p>
+        <p>Price: KES ${effectivePrice} — Instant digital download via M-PESA</p>
         <p>${escapeHtml(formatted.description || seoPayload.description)}</p>
         ${related.length > 0 ? `<section><h2>Related Books</h2><ul>${related.map((r) => `<li><a href="/books/${escapeHtml(r.slug || r.id)}">${escapeHtml(r.title)} by ${escapeHtml(r.author)}</a></li>`).join('')}</ul></section>` : ''}
       </main>`;
 
+      const needsCanonicalRedirect = Boolean(
+        book.slug && (legacyBookMatch || identifier !== book.slug)
+      );
+
       return res.json({
         statusCode: 200,
         noindex: false,
-        redirectUrl: legacyBookMatch && book.slug ? `${SITE_ORIGIN}/books/${book.slug}` : null,
+        redirectUrl: needsCanonicalRedirect ? `${SITE_ORIGIN}/books/${book.slug}` : null,
         ...seoPayload,
         ssrHtml,
       });
@@ -219,9 +228,22 @@ const getSeoPageData = async (req, res) => {
         ogImage: DEFAULT_OG_IMAGE,
         schema: {
           '@context': 'https://schema.org',
-          '@type': 'CollectionPage',
-          name: 'eBook Categories',
-          url: `${SITE_ORIGIN}/categories`,
+          '@graph': [
+            ...buildSiteIdentityNodes(),
+            {
+              '@type': 'CollectionPage',
+              name: 'eBook Categories',
+              url: `${SITE_ORIGIN}/categories`,
+              isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_ORIGIN },
+                { '@type': 'ListItem', position: 2, name: 'Categories', item: `${SITE_ORIGIN}/categories` },
+              ],
+            },
+          ],
         },
         ssrHtml: `<main><h1>Book Categories</h1><ul>${categories.map((c) => `<li><a href="/categories/${escapeHtml(c.slug || slugify(c.name, 60))}">${escapeHtml(c.name)}</a></li>`).join('')}</ul></main>`,
       });
@@ -245,9 +267,22 @@ const getSeoPageData = async (req, res) => {
         ogImage: DEFAULT_OG_IMAGE,
         schema: {
           '@context': 'https://schema.org',
-          '@type': 'CollectionPage',
-          name: 'MidusaElibrary Digital Catalog',
-          url: `${SITE_ORIGIN}/library`,
+          '@graph': [
+            ...buildSiteIdentityNodes(),
+            {
+              '@type': 'CollectionPage',
+              name: 'MidusaElibrary Digital Catalog',
+              url: `${SITE_ORIGIN}/library`,
+              isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_ORIGIN },
+                { '@type': 'ListItem', position: 2, name: 'Library', item: `${SITE_ORIGIN}/library` },
+              ],
+            },
+          ],
         },
         ssrHtml: `<main><h1>MidusaElibrary Digital Book Catalog</h1><ul>${recentBooks.map((b) => `<li><a href="/books/${escapeHtml(b.slug || b.id)}">${escapeHtml(b.title)} by ${escapeHtml(b.author)} — KES ${b.price}</a></li>`).join('')}</ul></main>`,
       });
@@ -272,10 +307,24 @@ const getSeoPageData = async (req, res) => {
         ogImage: DEFAULT_OG_IMAGE,
         schema: {
           '@context': 'https://schema.org',
-          '@type': 'ProfilePage',
-          name: `${authorName} Author Profile`,
-          url: canonicalUrl,
-          mainEntity: { '@type': 'Person', name: authorName },
+          '@graph': [
+            ...buildSiteIdentityNodes(),
+            {
+              '@type': 'ProfilePage',
+              name: `${authorName} Author Profile`,
+              url: canonicalUrl,
+              isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
+              mainEntity: { '@type': 'Person', name: authorName },
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_ORIGIN },
+                { '@type': 'ListItem', position: 2, name: 'Library', item: `${SITE_ORIGIN}/library` },
+                { '@type': 'ListItem', position: 3, name: authorName, item: canonicalUrl },
+              ],
+            },
+          ],
         },
         ssrHtml: `<main><h1>Books by ${escapeHtml(authorName)}</h1><ul>${authorBooks.map((b) => `<li><a href="/books/${escapeHtml(b.slug || b.id)}">${escapeHtml(b.title)} — KES ${b.price}</a></li>`).join('')}</ul></main>`,
       });
@@ -319,17 +368,7 @@ const getSeoPageData = async (req, res) => {
         schema: {
           '@context': 'https://schema.org',
           '@graph': [
-            {
-              '@type': 'WebSite',
-              '@id': `${SITE_ORIGIN}/#website`,
-              url: SITE_ORIGIN,
-              name: 'MidusaElibrary',
-              potentialAction: {
-                '@type': 'SearchAction',
-                target: `${SITE_ORIGIN}/library?search={search_term_string}`,
-                'query-input': 'required name=search_term_string',
-              },
-            },
+            ...buildSiteIdentityNodes(),
             {
               '@type': 'BookStore',
               '@id': `${SITE_ORIGIN}/#bookstore`,
