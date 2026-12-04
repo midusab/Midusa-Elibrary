@@ -149,16 +149,19 @@ export default function Checkout() {
 
   const [syncedQuoteTotal, setSyncedQuoteTotal] = useState(null);
 
-  // Live price per item — always uses the real DB price with current flash-sale overlay
+  // Live price per item — always uses the real DB price (or bundle price) with flash-sale overlay for single books
   function getEffectivePrice(item) {
+    if (item.isBundle) return item.price || 0;
     const flash = getDiscountedPrice(item);
     return flash ? flash.salePrice : (item.price || 0);
   }
   const computedLiveTotal = cart.reduce((sum, item) => sum + getEffectivePrice(item) * (item.quantity || 1), 0);
   const liveTotal = syncedQuoteTotal !== null ? syncedQuoteTotal : computedLiveTotal;
 
-  // Synchronize cart prices with live backend pricing & flash-sale rules on load
-  const checkoutCartKey = cart.map((i) => `${i.id}:${i.quantity || 1}`).join(',');
+  // Synchronize cart prices with live backend pricing, bundles & flash-sale rules on load
+  const checkoutCartKey = cart
+    .map((i) => `${i.isBundle ? 'B' : 'K'}:${i.bundleId || i.id}:${i.quantity || 1}`)
+    .join(',');
   useEffect(() => {
     if (!checkoutCartKey) {
       setSyncedQuoteTotal(null);
@@ -166,8 +169,10 @@ export default function Checkout() {
     }
     let active = true;
     const items = checkoutCartKey.split(',').filter(Boolean).map((entry) => {
-      const [bookId, qty] = entry.split(':');
-      return { bookId, quantity: Number(qty) || 1 };
+      const [kind, id, qty] = entry.split(':');
+      return kind === 'B'
+        ? { bundleId: id, isBundle: true, quantity: Number(qty) || 1 }
+        : { bookId: id, quantity: Number(qty) || 1 };
     });
     quoteOrder(items, user?.token)
       .then((q) => {
@@ -274,7 +279,11 @@ export default function Checkout() {
     try {
       const orderResult = await createOrder(
         {
-          items: cart.map((item) => ({ bookId: item.id, quantity: item.quantity || 1 })),
+          items: cart.map((item) =>
+            item.isBundle
+              ? { bundleId: item.bundleId || item.id, isBundle: true, quantity: item.quantity || 1 }
+              : { bookId: item.id, quantity: item.quantity || 1 }
+          ),
           phoneNumber: val.clean,
           paymentMethod: 'mpesa',
         },
@@ -689,7 +698,9 @@ export default function Checkout() {
                     />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-slate-800 line-clamp-2 break-words leading-tight">{item.title}</p>
-                      <p className="text-[11px] text-slate-400 truncate mt-0.5">by {item.author}</p>
+                      <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                        {item.isBundle ? `Bundle Pack · ${item.books?.length || 0} Books` : `by ${item.author}`}
+                      </p>
                       <p className="text-xs font-extrabold text-slate-900 mt-1">{formatPrice(getEffectivePrice(item))}</p>
                     </div>
                   </div>

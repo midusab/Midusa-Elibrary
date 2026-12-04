@@ -38,12 +38,85 @@ async function resolveDbUserId(user) {
 }
 
 // Shared pricing resolver used by both quoteOrder and createOrder
-// Guarantees 100% synchronization between cart preview, order total, and M-Pesa STK charge.
+// Supports both single eBooks and Bundle Packs — guarantees 100% synchronization
+// between cart preview, order total, and M-Pesa STK charge.
 async function resolveOrderItemsPricing(items) {
   let totalAmount = 0;
-  const resolvedItems = [];
+  const orderItemsToCreate = [];
+  const quoteItems = [];
 
   for (const item of items) {
+    const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
+    const isBundle = Boolean(item.isBundle || item.bundleId || item.bundle_id);
+    const bundleId = item.bundleId || item.bundle_id || (item.isBundle ? item.id : null);
+
+    if (isBundle) {
+      if (!bundleId || !isUuid(bundleId)) {
+        const err = new Error(`Invalid bundle id format: ${bundleId}`);
+        err.status = 400;
+        throw err;
+      }
+
+      const bundle = await prisma.bundles.findUnique({
+        where: { id: bundleId },
+        include: {
+          bundle_books: {
+            include: { books: true },
+          },
+        },
+      });
+
+      if (!bundle || !bundle.is_active) {
+        const err = new Error('Selected bundle pack is no longer available');
+        err.status = 404;
+        throw err;
+      }
+
+      const bundleBooks = (bundle.bundle_books || []).map((bb) => bb.books).filter(Boolean);
+      if (bundleBooks.length === 0) {
+        const err = new Error(`Bundle "${bundle.title}" contains no books`);
+        err.status = 400;
+        throw err;
+      }
+
+      const bundleUnitPrice = Math.max(1, Math.round(Number(bundle.bundle_price) || 0));
+      const bundleLineTotal = bundleUnitPrice * qty;
+      totalAmount += bundleLineTotal;
+
+      // Proportionally allocate bundle price across included books so order_items sum === bundleUnitPrice
+      const sumIndividual = bundleBooks.reduce((s, b) => s + Math.max(1, Number(b.price) || 1), 0);
+      let allocatedSum = 0;
+
+      bundleBooks.forEach((b, idx) => {
+        const isLast = idx === bundleBooks.length - 1;
+        const share = isLast
+          ? Math.max(1, bundleUnitPrice - allocatedSum)
+          : Math.max(1, Math.round((Math.max(1, Number(b.price) || 1) / sumIndividual) * bundleUnitPrice));
+        allocatedSum += share;
+
+        orderItemsToCreate.push({
+          book_id: b.id,
+          quantity: qty,
+          price: share,
+        });
+      });
+
+      quoteItems.push({
+        id: bundle.id,
+        bundleId: bundle.id,
+        isBundle: true,
+        title: bundle.title,
+        quantity: qty,
+        price: bundleUnitPrice,
+        effectivePrice: bundleUnitPrice,
+        discount: Number(bundle.discount_percent) || 0,
+        discountPercent: Number(bundle.discount_percent) || 0,
+        flashDiscountPercent: 0,
+        lineTotal: bundleLineTotal,
+      });
+      continue;
+    }
+
     const bookId = item.bookId || item.book_id || item.id;
     if (!bookId || !isUuid(bookId)) {
       const err = new Error(`Invalid book id format: ${bookId}`);
@@ -58,7 +131,6 @@ async function resolveOrderItemsPricing(items) {
       throw err;
     }
 
-    const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
     const originalPrice = Math.max(0, Math.round(Number(book.price) || 0));
 
     // Apply active Flash Sale discount on top of current DB selling price
@@ -72,25 +144,35 @@ async function resolveOrderItemsPricing(items) {
     const lineTotal = finalPrice * qty;
     totalAmount += lineTotal;
 
-    resolvedItems.push({
-      bookId,
+    orderItemsToCreate.push({
+      book_id: bookId,
       quantity: qty,
-      unitPrice: finalPrice,
-      basePrice: originalPrice,
-      bookDiscountPercent: Number(book.discount) || 0,
+      price: finalPrice,
+    });
+
+    quoteItems.push({
+      id: bookId,
+      bookId,
+      isBundle: false,
+      title: book.title,
+      quantity: qty,
+      price: originalPrice,
+      effectivePrice: finalPrice,
+      discount: Number(book.discount) || 0,
+      discountPercent: Number(book.discount) || 0,
       flashDiscountPercent: saleInfo.inSale ? saleInfo.discountPercent : 0,
       lineTotal,
-      book,
     });
   }
 
   return {
     totalAmount: Math.round(totalAmount),
-    resolvedItems,
+    orderItemsToCreate,
+    quoteItems,
   };
 }
 
-// Live cart quote endpoint — synchronizes cart totals with current DB & Flash Sale prices
+// Live cart quote endpoint — synchronizes cart totals with current DB, Bundles & Flash Sale prices
 const quoteOrder = async (req, res) => {
   try {
     const { items } = req.body || {};
@@ -98,22 +180,12 @@ const quoteOrder = async (req, res) => {
       return res.status(400).json({ error: 'Cart must contain at least one item' });
     }
 
-    const { totalAmount, resolvedItems } = await resolveOrderItemsPricing(items);
+    const { totalAmount, quoteItems } = await resolveOrderItemsPricing(items);
     res.json({
       success: true,
       totalAmount,
       currency: 'KES',
-      items: resolvedItems.map((it) => ({
-        bookId: it.bookId,
-        title: it.book.title,
-        quantity: it.quantity,
-        price: it.basePrice,
-        effectivePrice: it.unitPrice,
-        discount: it.bookDiscountPercent,
-        discountPercent: it.bookDiscountPercent,
-        flashDiscountPercent: it.flashDiscountPercent,
-        lineTotal: it.lineTotal,
-      })),
+      items: quoteItems,
     });
   } catch (error) {
     const status = error.status || 500;
@@ -143,11 +215,7 @@ const createOrder = async (req, res) => {
     try {
       const pricingResult = await resolveOrderItemsPricing(items);
       totalAmount = pricingResult.totalAmount;
-      orderItemsToCreate = pricingResult.resolvedItems.map((it) => ({
-        book_id: it.bookId,
-        quantity: it.quantity,
-        price: it.unitPrice,
-      }));
+      orderItemsToCreate = pricingResult.orderItemsToCreate;
     } catch (pricingErr) {
       return res.status(pricingErr.status || 400).json({ error: pricingErr.message });
     }

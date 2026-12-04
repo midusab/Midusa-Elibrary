@@ -14,14 +14,18 @@ export default function Cart() {
   const { cart, removeFromCart, updateQuantity, clearCart, syncCartPrices, cartCount } = useCart();
   const { getDiscountedPrice } = useFlashSale();
 
-  // Keep cart prices synchronized with backend behavior-based pricing
-  const cartBookKey = cart.map((i) => `${i.id}:${i.quantity || 1}`).join(',');
+  // Keep cart prices synchronized with backend behavior-based & bundle pricing
+  const cartBookKey = cart
+    .map((i) => `${i.isBundle ? 'B' : 'K'}:${i.bundleId || i.id}:${i.quantity || 1}`)
+    .join(',');
   useEffect(() => {
     if (!cartBookKey) return;
     let active = true;
     const items = cartBookKey.split(',').filter(Boolean).map((entry) => {
-      const [bookId, qty] = entry.split(':');
-      return { bookId, quantity: Number(qty) || 1 };
+      const [kind, id, qty] = entry.split(':');
+      return kind === 'B'
+        ? { bundleId: id, isBundle: true, quantity: Number(qty) || 1 }
+        : { bookId: id, quantity: Number(qty) || 1 };
     });
     quoteOrder(items)
       .then((q) => {
@@ -33,8 +37,9 @@ export default function Cart() {
     };
   }, [cartBookKey, syncCartPrices]);
 
-  // Compute effective price per item using live flash-sale data (not stale stored price)
+  // Compute effective price per item using live flash-sale data (not applied to already-discounted bundles)
   function getEffectivePrice(item) {
+    if (item.isBundle) return item.price || 0;
     const flash = getDiscountedPrice(item);
     return flash ? flash.salePrice : (item.price || 0);
   }
@@ -114,30 +119,60 @@ export default function Cart() {
                 className="p-3.5 sm:p-5 bg-white border border-slate-200/80 rounded-2xl shadow-sm flex flex-col sm:flex-row gap-3.5 sm:gap-4 items-start sm:items-center justify-between w-full overflow-hidden"
               >
                 <div className="flex gap-3 sm:gap-3.5 items-start sm:items-center min-w-0 w-full flex-1">
-                  <Link to={`/book/${item.id}`} className="flex-shrink-0">
-                    <img
-                      src={resolveCoverUrl(item.coverImage)}
-                      alt={`${item.title} eBook cover`}
-                      width="80"
-                      height="112"
-                      loading="lazy"
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = DEFAULT_BOOK_COVER;
-                      }}
-                      className="w-16 h-22 sm:w-20 sm:h-28 object-cover rounded-xl bg-slate-100 border border-slate-100 flex-shrink-0"
-                    />
-                  </Link>
+                  {item.isBundle ? (
+                    <div className="flex-shrink-0">
+                      <img
+                        src={resolveCoverUrl(item.coverImage)}
+                        alt={`${item.title} bundle cover`}
+                        width="80"
+                        height="112"
+                        loading="lazy"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = DEFAULT_BOOK_COVER;
+                        }}
+                        className="w-16 h-22 sm:w-20 sm:h-28 object-cover rounded-xl bg-slate-100 border border-slate-100 flex-shrink-0"
+                      />
+                    </div>
+                  ) : (
+                    <Link to={`/book/${item.id}`} className="flex-shrink-0">
+                      <img
+                        src={resolveCoverUrl(item.coverImage)}
+                        alt={`${item.title} eBook cover`}
+                        width="80"
+                        height="112"
+                        loading="lazy"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = DEFAULT_BOOK_COVER;
+                        }}
+                        className="w-16 h-22 sm:w-20 sm:h-28 object-cover rounded-xl bg-slate-100 border border-slate-100 flex-shrink-0"
+                      />
+                    </Link>
+                  )}
 
                   <div className="min-w-0 flex-1">
-                    <span className="text-[10px] font-semibold text-primary block truncate mb-0.5">
-                      {item.category}
-                    </span>
-                    <Link to={`/book/${item.id}`} className="block min-w-0 group">
-                      <h3 className="font-bold text-xs sm:text-sm text-slate-900 line-clamp-2 break-words leading-snug group-hover:text-primary transition-colors mb-1">
+                    <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
+                      <span className="text-[10px] font-semibold text-primary truncate">
+                        {item.category}
+                      </span>
+                      {item.isBundle && (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-50 text-[#F40009] text-[9px] font-black uppercase tracking-wider border border-rose-100">
+                          Bundle Pack · {item.books?.length || 0} Books
+                        </span>
+                      )}
+                    </div>
+                    {item.isBundle ? (
+                      <h3 className="font-bold text-xs sm:text-sm text-slate-900 line-clamp-2 break-words leading-snug mb-1">
                         {item.title}
                       </h3>
-                    </Link>
+                    ) : (
+                      <Link to={`/book/${item.id}`} className="block min-w-0 group">
+                        <h3 className="font-bold text-xs sm:text-sm text-slate-900 line-clamp-2 break-words leading-snug group-hover:text-primary transition-colors mb-1">
+                          {item.title}
+                        </h3>
+                      </Link>
+                    )}
                     <p className="text-[11px] text-slate-500 mb-1.5 truncate">By {item.author}</p>
                     <span className="text-xs sm:text-sm font-bold text-slate-900">
                       {formatPrice(getEffectivePrice(item))}

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import HeroCarousel from '../components/layout/HeroCarousel';
 import FlashSaleBanner from '../components/layout/FlashSaleBanner';
+import BundlePacksSection from '../components/bundles/BundlePacksSection';
 import LoadingSkeleton from '../components/ui/LoadingSkeleton';
 import BookCard from '../components/books/BookCard';
 import SEO from '../components/seo/SEO';
@@ -208,6 +209,9 @@ export default function Hero() {
       <div className="max-w-[1500px] mx-auto px-3 sm:px-6 py-6 space-y-6">
         {/* ── Active Flash Sale Promotional Banner ── */}
         <FlashSaleBanner books={allBooks} />
+
+        {/* ── Value Bundle Packs ── */}
+        <BundlePacksSection />
 
         {/* ── Shelf 1: Trending Bestsellers ── */}
         {(loading || bestsellers.length > 0) && (

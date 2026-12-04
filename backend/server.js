@@ -188,6 +188,7 @@ const routes = [
   { path: '/api/admin',      module: './routes/adminRoutes' },
   { path: '/api/upload',     module: './routes/uploadRoutes' },
   { path: '/api/flashsale',  module: './routes/flashSaleRoutes' },
+  { path: '/api/bundles',    module: './routes/bundleRoutes' },
   { path: '/api/reviews',    module: './routes/reviewRoutes' },
   { path: '/api/authors',    module: './routes/authorRoutes' },
 ];

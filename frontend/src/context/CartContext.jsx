@@ -136,7 +136,9 @@ export const CartProvider = ({ children }) => {
     setCart((prevCart) => {
       let changed = false;
       const nextCart = prevCart.map((item) => {
-        const match = quotedItems.find((q) => String(q.bookId || q.id) === String(item.id));
+        const match = quotedItems.find(
+          (q) => String(q.id || q.bookId || q.bundleId) === String(item.id)
+        );
         if (!match) return item;
         const nextPrice = Number(match.price);
         const nextDiscount = Number(match.discount ?? match.discountPercent ?? 0);
@@ -145,7 +147,7 @@ export const CartProvider = ({ children }) => {
           return {
             ...item,
             price: nextPrice,
-            originalPrice: nextPrice,
+            originalPrice: item.isBundle ? item.originalPrice : nextPrice,
             discount: nextDiscount,
             discountPercent: nextDiscount,
           };

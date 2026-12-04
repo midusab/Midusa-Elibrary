@@ -2,11 +2,11 @@
  * Customer-Behavior Dynamic Pricing & Discount Engine
  *
  * Computes book base prices, behavioral discounts, and selling prices (in KES)
- * using real customer purchasing, click-through, and rating telemetry:
- *  - Completed order item prices (what customers actually pay)
+ * using real customer purchasing, click-through, category performance, and rating telemetry:
+ *  - Completed order item prices & sales volume per book and per category
+ *  - Category performance ranking (top-selling categories vs emerging categories)
  *  - Book & category click-to-purchase conversion rates
  *  - Author sales velocity and average ratings
- *  - Review depth & quality signals
  *
  * books.price stores the effective selling price (KES).
  * books.discount stores the integer discount percentage (0..40) so
@@ -19,8 +19,8 @@ const { delCachePattern, delCache } = require('../config/redis');
 
 const MIN_BASE_PRICE = 50;
 const MAX_BASE_PRICE = 2500;
-const MIN_SELLING_PRICE = 20;
-const DEFAULT_MARKET_PRICE = 150;
+const MIN_SELLING_PRICE = 30;
+const DEFAULT_MARKET_PRICE = 120;
 
 function roundToNearestFive(value) {
   return Math.max(MIN_BASE_PRICE, Math.min(MAX_BASE_PRICE, Math.round(value / 5) * 5));
@@ -121,7 +121,7 @@ async function collectBehaviorSignals() {
     }
   }
 
-  // Incorporate catalog-wide clicks, ratings, and baseline prices
+  // Incorporate catalog-wide clicks, ratings, and implied list prices
   let catalogPriceSum = 0;
   let catalogPriceCount = 0;
 
@@ -134,10 +134,16 @@ async function collectBehaviorSignals() {
     const totalClicks = Math.max(b.clicks_count || 0, clickEventsByBook.get(b.id) || 0);
     cStat.clicks += totalClicks;
 
-    if (Number(b.price) > 0) {
-      cStat.catalogSum += Number(b.price);
+    const currentP = Number(b.price) || 0;
+    const currentD = Math.min(80, Math.max(0, Number(b.discount) || 0));
+    const impliedListPrice = currentP > 0 && currentD > 0
+      ? Math.round(currentP / (1 - currentD / 100))
+      : currentP;
+
+    if (impliedListPrice > 0) {
+      cStat.catalogSum += impliedListPrice;
       cStat.catalogCount += 1;
-      catalogPriceSum += Number(b.price);
+      catalogPriceSum += impliedListPrice;
       catalogPriceCount += 1;
     }
 
@@ -152,9 +158,33 @@ async function collectBehaviorSignals() {
     }
   }
 
-  const storeWeightedSoldPrice = storeSoldUnits > 0
-    ? storeSoldRevenue / storeSoldUnits
-    : (catalogPriceCount > 0 ? catalogPriceSum / catalogPriceCount : DEFAULT_MARKET_PRICE);
+  const catalogAvgPrice = catalogPriceCount > 0 ? catalogPriceSum / catalogPriceCount : DEFAULT_MARKET_PRICE;
+  const rawSoldAvg = storeSoldUnits > 0 ? storeSoldRevenue / storeSoldUnits : catalogAvgPrice;
+  // Bayesian blend so small promotional sales don't crash storewide benchmark
+  const storeSalesWeight = storeSoldUnits / (storeSoldUnits + 12);
+  const storeBenchmarkPrice = rawSoldAvg * storeSalesWeight + catalogAvgPrice * (1 - storeSalesWeight);
+
+  // Score each category's performance (sales volume + conversion rate)
+  const categoryCount = Math.max(1, categoryBehavior.size);
+  const avgCategorySales = storeSoldUnits / categoryCount;
+  const avgCategoryRevenue = storeSoldRevenue / categoryCount;
+
+  for (const [, cStat] of categoryBehavior.entries()) {
+    const conv = cStat.clicks > 0 ? cStat.soldUnits / cStat.clicks : 0;
+    cStat.conversionRate = conv;
+    cStat.catalogAvg = cStat.catalogCount > 0 ? cStat.catalogSum / cStat.catalogCount : storeBenchmarkPrice;
+
+    if (cStat.soldUnits >= Math.max(2, avgCategorySales * 1.35) || cStat.soldRevenue > avgCategoryRevenue * 1.4) {
+      cStat.performanceTier = 'top';
+      cStat.tierLabel = 'Top-Performing Category';
+    } else if (cStat.soldUnits > 0) {
+      cStat.performanceTier = 'steady';
+      cStat.tierLabel = 'Active Selling Category';
+    } else {
+      cStat.performanceTier = 'emerging';
+      cStat.tierLabel = 'Emerging / Growth Category';
+    }
+  }
 
   const avgBookSales = books.length > 0 ? storeSoldUnits / books.length : 0;
 
@@ -165,9 +195,11 @@ async function collectBehaviorSignals() {
     reviewsByBook,
     categoryBehavior,
     authorBehavior,
-    storeWeightedSoldPrice,
+    storeBenchmarkPrice,
+    catalogAvgPrice,
     avgBookSales,
     totalCompletedOrders: completedOrders.length,
+    totalSoldUnits: storeSoldUnits,
   };
 }
 
@@ -183,6 +215,8 @@ function computeBookPricing(bookInput, signals) {
     featured = false,
     bestseller = false,
     clicks_count = 0,
+    price: existingPrice = 0,
+    discount: existingDiscount = 0,
   } = bookInput || {};
 
   const catKey = String(category || 'General').trim().toLowerCase();
@@ -200,79 +234,104 @@ function computeBookPricing(bookInput, signals) {
   const reviewCount = reviewInfo?.count || 0;
   const conversionRate = bookClicks > 0 ? bookSales / bookClicks : 0;
 
-  // 1. Determine behavioral category price anchor
-  let anchorPrice = signals.storeWeightedSoldPrice || DEFAULT_MARKET_PRICE;
-  let anchorSource = 'storewide purchasing average';
+  // 1. Category Bayesian price anchor (guards against outlier cheap promos crashing prices)
+  const catCatalogAvg = catStat?.catalogAvg || signals.storeBenchmarkPrice || DEFAULT_MARKET_PRICE;
+  let categoryAnchor = catCatalogAvg * 0.75 + signals.storeBenchmarkPrice * 0.25;
+  let anchorSource = `${category || 'Category'} market benchmark`;
 
   if (catStat && catStat.soldUnits > 0) {
     const catSoldAvg = catStat.soldRevenue / catStat.soldUnits;
-    anchorPrice = catSoldAvg * 0.7 + signals.storeWeightedSoldPrice * 0.3;
-    anchorSource = `${category || 'Category'} completed purchases (${catStat.soldUnits} sold)`;
-  } else if (catStat && catStat.catalogCount > 0) {
-    const catCatalogAvg = catStat.catalogSum / catStat.catalogCount;
-    anchorPrice = catCatalogAvg * 0.65 + signals.storeWeightedSoldPrice * 0.35;
-    anchorSource = `${category || 'Category'} market benchmark`;
+    // Clamp outlier low averages to at least 60% of the category catalog average
+    const boundedCatSoldAvg = Math.max(catCatalogAvg * 0.6, catSoldAvg);
+    const catWeight = catStat.soldUnits / (catStat.soldUnits + 6);
+    const blendedCat = boundedCatSoldAvg * catWeight + catCatalogAvg * (1 - catWeight);
+    categoryAnchor = blendedCat * 0.75 + signals.storeBenchmarkPrice * 0.25;
+    anchorSource = `${category || 'Category'} (${catStat.soldUnits} sold, ${catStat.tierLabel})`;
   }
 
-  // 2. Adjust base list price using quality, author velocity, and demand elasticity
+  // Respect existing book price tier when updating an existing book (72% book tier + 28% category anchor)
+  const numExistingPrice = Number(existingPrice) || 0;
+  const numExistingDiscount = Math.min(80, Math.max(0, Number(existingDiscount) || 0));
+  const existingImpliedBase = numExistingPrice > 0 && numExistingDiscount > 0
+    ? Math.round(numExistingPrice / (1 - numExistingDiscount / 100))
+    : numExistingPrice;
+
+  const startingAnchor = existingImpliedBase > 0
+    ? existingImpliedBase * 0.72 + categoryAnchor * 0.28
+    : categoryAnchor;
+
+  // 2. Adjust base list price using category performance, book sales, author velocity, and quality
   let multiplier = 1.0;
+  const catTier = catStat?.performanceTier || 'emerging';
 
-  if (effectiveRating >= 4.7) multiplier += 0.08;
-  else if (effectiveRating >= 4.3) multiplier += 0.04;
-  else if (effectiveRating > 0 && effectiveRating < 3.5) multiplier -= 0.1;
+  // Category doing well -> higher pricing power; emerging category -> competitive entry pricing
+  if (catTier === 'top') multiplier += 0.08;
+  else if (catTier === 'steady') multiplier += 0.03;
+  else multiplier -= 0.04;
 
-  if (reviewCount >= 5) multiplier += 0.05;
-
-  if (authorStat && authorStat.soldUnits >= 3) {
-    multiplier += Math.min(0.15, authorStat.soldUnits * 0.02);
-  }
-
-  if (bestseller || (bookSales >= 3 && bookSales >= signals.avgBookSales * 1.4)) {
-    multiplier += 0.1;
-  } else if (featured) {
+  // Book-level sales performance
+  if (bookSales >= 3 || (bookSales >= 2 && bookSales >= signals.avgBookSales * 2)) {
+    multiplier += 0.12;
+  } else if (bookSales >= 1) {
     multiplier += 0.05;
   }
 
-  const basePrice = roundToNearestFive(anchorPrice * multiplier);
+  // Quality & social proof
+  if (effectiveRating >= 4.7) multiplier += 0.06;
+  else if (effectiveRating >= 4.3) multiplier += 0.03;
+  else if (effectiveRating > 0 && effectiveRating < 3.5) multiplier -= 0.08;
 
-  // 3. Determine behavioral discount % based on customer conversion & curiosity
-  let discountPercent = 0;
-  let behaviorTier = 'Steady Market Demand';
+  if (reviewCount >= 5) multiplier += 0.04;
 
-  if (bookSales >= 3 && conversionRate >= 0.12) {
-    // High conversion & proven demand — keep full value or minimal loyalty discount
-    discountPercent = 0;
-    behaviorTier = 'High Demand & Strong Conversion';
-  } else if (bookClicks >= 8 && conversionRate < 0.05) {
-    // Many customers click & inspect, few buy -> price sensitivity detected
-    discountPercent = bookSales === 0 ? 25 : 20;
-    behaviorTier = 'High Curiosity / Price-Sensitivity Boost';
-  } else if (bookClicks >= 4 && bookSales === 0) {
-    // Moderate views without a first purchase -> conversion nudge
-    discountPercent = 15;
-    behaviorTier = 'Discovery Conversion Nudge';
-  } else if (bookSales === 0) {
-    // Brand new or undiscovered title -> introductory launch discount
-    discountPercent = 10;
-    behaviorTier = 'New Release Introductory Offer';
-  } else if (conversionRate >= 0.06) {
-    discountPercent = 5;
-    behaviorTier = 'Healthy Steady Conversion';
-  } else {
-    discountPercent = 10;
-    behaviorTier = 'Balanced Engagement Discount';
+  if (authorStat && authorStat.soldUnits >= 2) {
+    multiplier += Math.min(0.12, authorStat.soldUnits * 0.025);
   }
 
-  // Clamp discount between 0% and 40%
+  if (bestseller) multiplier += 0.06;
+  else if (featured) multiplier += 0.03;
+
+  const basePrice = roundToNearestFive(startingAnchor * multiplier);
+
+  // 3. Determine behavioral discount % based on sales made, click conversion, & category tier
+  let discountPercent = 0;
+  let behaviorTier = 'Balanced Market Demand';
+
+  if (bookSales >= 2 && (conversionRate >= 0.1 || bookClicks === 0)) {
+    // Proven top seller — strong demand, minimal/zero discount needed
+    discountPercent = catTier === 'top' ? 0 : 5;
+    behaviorTier = `Proven Seller (${bookSales} sold)`;
+  } else if (bookSales === 1) {
+    // Active seller — light incentive to sustain velocity
+    discountPercent = catTier === 'top' ? 5 : 10;
+    behaviorTier = 'Active Seller Momentum';
+  } else if (bookClicks >= 8 && conversionRate < 0.05) {
+    // High curiosity, low conversion -> targeted price-sensitivity boost
+    discountPercent = catTier === 'emerging' ? 25 : 20;
+    behaviorTier = 'High Curiosity / Price-Sensitivity Boost';
+  } else if (bookClicks >= 3 && bookSales === 0) {
+    // Moderate views without a purchase -> conversion nudge
+    discountPercent = catTier === 'emerging' ? 20 : 15;
+    behaviorTier = 'Click-to-Purchase Conversion Nudge';
+  } else if (catTier === 'top') {
+    // Unsold title inside a high-performing category
+    discountPercent = 10;
+    behaviorTier = 'High-Demand Category Discovery';
+  } else if (catTier === 'steady') {
+    discountPercent = 12;
+    behaviorTier = 'Steady Category Discovery';
+  } else {
+    // Unsold title in an emerging category -> stronger promo to spark first sales
+    discountPercent = 15;
+    behaviorTier = 'Emerging Category Growth Promo';
+  }
+
   discountPercent = Math.max(0, Math.min(40, Math.round(discountPercent)));
 
-  // Calculate effective selling price stored in books.price
   const sellingPrice = Math.max(
     MIN_SELLING_PRICE,
     Math.round(basePrice * (1 - discountPercent / 100))
   );
 
-  // Recompute implied original price for display consistency with formatBook()
   const displayOriginalPrice = discountPercent > 0
     ? Math.round(sellingPrice / (1 - discountPercent / 100))
     : sellingPrice;
@@ -288,6 +347,8 @@ function computeBookPricing(bookInput, signals) {
     metrics: {
       salesCount: bookSales,
       clicks: bookClicks,
+      categoryTier: catTier,
+      categorySales: catStat?.soldUnits || 0,
       conversionRate: Number((conversionRate * 100).toFixed(1)),
       effectiveRating: Number(effectiveRating.toFixed(1)),
     },
@@ -314,9 +375,39 @@ async function previewBookPricing(bookInput = {}) {
       featured: bookInput.featured ?? matchedBook?.featured ?? false,
       bestseller: bookInput.bestseller ?? matchedBook?.bestseller ?? false,
       clicks_count: matchedBook?.clicks_count ?? 0,
+      price: matchedBook?.price ?? 0,
+      discount: matchedBook?.discount ?? 0,
     },
     signals
   );
+}
+
+/**
+ * Sync active Bundle Pack prices after book prices change so bundle deals stay consistent.
+ */
+async function syncBundlePricesWithCatalog() {
+  try {
+    const bundles = await prisma.$queryRawUnsafe(`
+      SELECT id, discount_percent FROM public.bundles WHERE is_active = true
+    `);
+    for (const b of bundles || []) {
+      const items = await prisma.$queryRawUnsafe(`
+        SELECT bk.price
+        FROM public.bundle_books bb
+        JOIN public.books bk ON bk.id = bb.book_id
+        WHERE bb.bundle_id = $1::uuid
+      `, b.id);
+      if (!items || items.length === 0) continue;
+      const sumPrice = items.reduce((s, row) => s + (Number(row.price) || 0), 0);
+      const disc = Math.min(70, Math.max(5, Number(b.discount_percent) || 25));
+      const newBundlePrice = Math.max(30, Math.round(sumPrice * (1 - disc / 100)));
+      await prisma.$executeRawUnsafe(`
+        UPDATE public.bundles SET bundle_price = $1, updated_at = NOW() WHERE id = $2::uuid
+      `, newBundlePrice, b.id);
+    }
+  } catch {
+    // Bundles table may not exist yet during initial setup
+  }
 }
 
 /**
@@ -336,6 +427,8 @@ async function calculateAndApplyCatalogPricing() {
         featured: book.featured,
         bestseller: book.bestseller,
         clicks_count: book.clicks_count,
+        price: book.price,
+        discount: book.discount,
       },
       signals
     );
@@ -355,22 +448,26 @@ async function calculateAndApplyCatalogPricing() {
     updates.push({
       id: book.id,
       title: book.title,
+      category: book.categories?.name || 'General',
       previousPrice: Number(book.price) || 0,
       newPrice: pricing.price,
       previousDiscount: Number(book.discount) || 0,
       newDiscount: pricing.discount,
       changed,
       reason: pricing.reason,
+      metrics: pricing.metrics,
     });
   }
 
+  await syncBundlePricesWithCatalog();
   await delCachePattern('books:*');
+  await delCachePattern('bundles:*');
   await delCache('admin:analytics');
 
   return {
     totalBooks: signals.books.length,
     updatedCount: updates.filter((u) => u.changed).length,
-    storeBaselinePrice: Math.round(signals.storeWeightedSoldPrice),
+    storeBaselinePrice: Math.round(signals.storeBenchmarkPrice),
     completedOrdersAnalyzed: signals.totalCompletedOrders,
     books: updates,
   };
@@ -394,6 +491,8 @@ async function repriceSingleBookFromBehavior(bookId) {
       featured: book.featured,
       bestseller: book.bestseller,
       clicks_count: book.clicks_count,
+      price: book.price,
+      discount: book.discount,
     },
     signals
   );
@@ -407,6 +506,7 @@ async function repriceSingleBookFromBehavior(bookId) {
         updated_at: new Date(),
       },
     });
+    await syncBundlePricesWithCatalog();
     await delCachePattern('books:*');
     await delCache('admin:analytics');
   }
@@ -420,4 +520,5 @@ module.exports = {
   previewBookPricing,
   calculateAndApplyCatalogPricing,
   repriceSingleBookFromBehavior,
+  syncBundlePricesWithCatalog,
 };

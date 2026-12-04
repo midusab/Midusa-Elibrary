@@ -7,7 +7,8 @@ import {
   FiLayers,
   FiTrendingUp,
   FiRefreshCw,
-  FiFeather
+  FiFeather,
+  FiPackage
 } from 'react-icons/fi';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -34,6 +35,7 @@ import AdminAuthorsTab from '../components/admin/AdminAuthorsTab';
 import AdminOrdersTab from '../components/admin/AdminOrdersTab';
 import AdminUsersTab from '../components/admin/AdminUsersTab';
 import AdminFlashSaleTab from '../components/admin/AdminFlashSaleTab';
+import AdminBundlesTab from '../components/admin/AdminBundlesTab';
 import SEO from '../components/seo/SEO';
 import BookModal from '../components/admin/BookModal';
 import CategoryModal from '../components/admin/CategoryModal';
@@ -654,6 +656,7 @@ export default function AdminDashboard() {
           {[
             { id: 'overview', label: 'Overview & Trends', icon: FiTrendingUp },
             { id: 'flashsale', label: 'Flash Sale', icon: Flame },
+            { id: 'bundles', label: 'Bundle Packs', icon: FiPackage },
             { id: 'users', label: `Registered Customers (${usersList.length})`, icon: FiUsers },
             { id: 'books', label: `Books (${books.length})`, icon: FiBook },
             { id: 'authors', label: 'Authors & Bios', icon: FiFeather },
@@ -756,6 +759,13 @@ export default function AdminDashboard() {
 
         {activeTab === 'flashsale' && (
           <AdminFlashSaleTab
+            token={token}
+            books={books}
+          />
+        )}
+
+        {activeTab === 'bundles' && (
+          <AdminBundlesTab
             token={token}
             books={books}
           />
