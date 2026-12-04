@@ -3,6 +3,7 @@ import { FiShield, FiPlus } from 'react-icons/fi';
 import Card from '../ui/Card';
 import Button from '../ui/Button';
 import { formatPrice } from '../../utils/currency';
+import { getBookPath } from '../../utils/seo';
 
 export default function UserAdminTab({
   handleCreateBook,
@@ -204,7 +205,7 @@ export default function UserAdminTab({
                     <td className="p-3 text-slate-600 whitespace-nowrap">{b.category}</td>
                     <td className="p-3 font-semibold text-slate-900 whitespace-nowrap">{formatPrice(b.price)}</td>
                     <td className="p-3 text-right">
-                      <Link to={`/book/${b.id}`} className="text-[#1E90FF] hover:underline font-medium">View</Link>
+                      <Link to={getBookPath(b)} className="text-[#1E90FF] hover:underline font-medium">View</Link>
                     </td>
                   </tr>
                 ))

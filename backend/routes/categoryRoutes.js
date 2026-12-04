@@ -5,6 +5,7 @@ const { adminAuth } = require('../middleware/auth');
 
 // Public routes
 router.get('/', categoryController.getCategories);
+router.get('/slug/:slug', categoryController.getCategoryBySlug);
 router.get('/:id', categoryController.getCategoryById);
 // Admin only routes
 router.post('/', adminAuth, categoryController.createCategory);

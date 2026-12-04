@@ -16,9 +16,10 @@ const isUuid = (str) =>
 function formatBundle(bundle) {
   const books = (bundle.bundle_books || [])
     .map((bb) => bb.books)
-    .filter(Boolean)
+    .filter((b) => Boolean(b) && b.is_published !== false)
     .map((b) => ({
       id: b.id,
+      slug: b.slug || b.id,
       title: b.title,
       author: b.author,
       category: b.categories?.name || '',

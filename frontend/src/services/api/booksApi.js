@@ -240,6 +240,21 @@ export async function getBookById(id) {
 }
 
 /**
+ * Get ALL books including unpublished drafts (Admin)
+ */
+export async function getAdminBooks(token) {
+  const res = await fetch(`${API_BASE_URL}/books/admin/all`, {
+    headers: {
+      ...authHeader(token)
+    }
+  });
+  if (!res.ok) {
+    throw new Error('Failed to fetch admin catalog');
+  }
+  return res.json();
+}
+
+/**
  * Preview customer-behavior auto price & discount for a book (Admin)
  */
 export async function previewBookPricing(bookData, token) {

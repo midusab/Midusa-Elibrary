@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { formatPrice } from '../../utils/currency';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
+import { getBookPath } from '../../utils/seo';
 import { HeroCarouselSkeleton } from '../ui/LoadingSkeleton';
 
 export default function HeroCarousel({ books = [], loading = false, onAddToCart }) {
@@ -197,7 +198,7 @@ export default function HeroCarousel({ books = [], loading = false, onAddToCart 
                   </button>
 
                   <Link
-                    to={`/book/${currentBook.id}`}
+                    to={getBookPath(currentBook)}
                     className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white hover:bg-slate-100 text-black text-xs sm:text-sm font-extrabold transition-all cursor-pointer shadow-lg active:scale-95"
                   >
                     <BookOpen className="w-4 h-4 text-black" />
@@ -220,7 +221,7 @@ export default function HeroCarousel({ books = [], loading = false, onAddToCart 
                 className="relative"
               >
                 <Link
-                  to={`/book/${currentBook.id}`}
+                  to={getBookPath(currentBook)}
                   className="relative group block cursor-pointer transition-transform duration-500 hover:scale-105"
                 >
                   {/* Soft Ambient Radial Behind-Image Blend */}

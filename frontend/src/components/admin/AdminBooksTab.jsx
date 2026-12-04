@@ -14,6 +14,7 @@ import {
 import Card from '../ui/Card';
 import { formatPrice } from '../../utils/currency';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
+import { getBookPath } from '../../utils/seo';
 
 export default function AdminBooksTab({
   books,
@@ -126,7 +127,14 @@ export default function AdminBooksTab({
                           )}
                         </div>
                         <div className="min-w-0 max-w-xs">
-                          <h4 className="font-bold text-slate-900 truncate">{b.title}</h4>
+                          <div className="flex items-center gap-1.5">
+                            <h4 className="font-bold text-slate-900 truncate">{b.title}</h4>
+                            {b.isPublished === false && (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wide flex-shrink-0">
+                                Draft
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs text-slate-500 truncate">by {b.author}</p>
                         </div>
                       </div>
@@ -189,7 +197,7 @@ export default function AdminBooksTab({
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <Link
-                          to={`/book/${b.id}`}
+                          to={getBookPath(b)}
                           className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
                           title="View public page"
                         >

@@ -6,6 +6,7 @@ import { formatPrice } from '../../utils/currency';
 import { useWishlist } from '../../context/WishlistContext';
 import { useCart } from '../../context/CartContext';
 import { resolveCoverUrl } from '../../utils/imageUrl';
+import { getBookPath } from '../../utils/seo';
 
 export default function UserFavoritesTab({
   isLoadingBooks,
@@ -65,7 +66,7 @@ export default function UserFavoritesTab({
 
               <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Link to={`/book/${book.id}`}>
+                  <Link to={getBookPath(book)}>
                     <button className="px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-50 transition-colors cursor-pointer">
                       Details
                     </button>

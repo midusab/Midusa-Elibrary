@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useLocation, useNavigate, Link } from 'react-router-dom';
 import { 
   FiStar, 
   FiShoppingCart, 
@@ -21,16 +21,20 @@ import Breadcrumb from '../components/common/Breadcrumb';
 import { getBookById, getBooks, getAuthorByName, recordBookClick, getBookReviews, createReview, deleteReview } from '../services/api';
 import { formatPrice } from '../utils/currency';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../utils/imageUrl';
+import { buildBookSeo, getCategoryPath } from '../utils/seo';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useFlashSale } from '../context/FlashSaleContext';
-import { Flame, Clock } from 'lucide-react';
+import { Flame } from 'lucide-react';
 import BookCard from '../components/books/BookCard';
 import SEO from '../components/seo/SEO';
 
 export default function BookDetails() {
-  const { id } = useParams();
+  const { slug, id } = useParams();
+  const bookIdentifier = slug || id;
+  const location = useLocation();
+  const navigate = useNavigate();
   const [book, setBook] = useState(null);
   const [relatedBooks, setRelatedBooks] = useState([]);
   const [authorBooks, setAuthorBooks] = useState([]);
@@ -63,11 +67,16 @@ export default function BookDetails() {
     async function load() {
       setIsLoading(true);
       try {
-        const item = await getBookById(id);
+        const item = await getBookById(bookIdentifier);
         if (!isMounted) return;
         setBook(item || null);
 
         if (item) {
+          // Redirect legacy /book/:id URLs to the canonical SEO /books/:slug URL
+          if (item.slug && location.pathname.startsWith('/book/')) {
+            navigate(`/books/${item.slug}`, { replace: true });
+          }
+
           // Record book click/view
           recordBookClick(item.id);
 
@@ -118,107 +127,14 @@ export default function BookDetails() {
     return () => {
       isMounted = false;
     };
-  }, [id]);
+  }, [bookIdentifier, location.pathname, navigate]);
 
   useEffect(() => {
     if (user && !reviewName) {
       const defaultName = user.fullname || user.name || (user.email ? user.email.split('@')[0] : '');
       if (defaultName) setReviewName(defaultName);
     }
-  }, [user]);
-
-  // Dynamic SEO & Schema.org Structured Data for Google/Bing Indexing
-  useEffect(() => {
-    if (!book) return;
-
-    const previousTitle = document.title;
-    const pageTitle = `${book.title} by ${book.author} | MidusaElibrary`;
-    document.title = pageTitle;
-
-    const metaDescriptionText = `Buy "${book.title}" by ${book.author} online in Kenya at MidusaElibrary. Instant digital delivery with M-Pesa. ${book.description ? book.description.substring(0, 140).replace(/"/g, "'") : ''}...`;
-
-    // Helper to safely set or create meta tags
-    const setMetaTag = (attribute, attrValue, content) => {
-      let element = document.querySelector(`meta[${attribute}="${attrValue}"]`);
-      if (!element) {
-        element = document.createElement('meta');
-        element.setAttribute(attribute, attrValue);
-        document.head.appendChild(element);
-      }
-      element.setAttribute('content', content);
-    };
-
-    const canonicalBookUrl = `https://midusaelibrary.co.ke/book/${book.id}`;
-    let canonicalLink = document.querySelector('link[rel="canonical"]');
-    if (!canonicalLink) {
-      canonicalLink = document.createElement('link');
-      canonicalLink.setAttribute('rel', 'canonical');
-      document.head.appendChild(canonicalLink);
-    }
-    canonicalLink.setAttribute('href', canonicalBookUrl);
-
-    setMetaTag('name', 'description', metaDescriptionText);
-    setMetaTag('property', 'og:title', pageTitle);
-    setMetaTag('property', 'og:description', metaDescriptionText);
-    setMetaTag('property', 'og:type', 'book');
-    setMetaTag('property', 'og:url', canonicalBookUrl);
-    if (book.coverImage) {
-      setMetaTag('property', 'og:image', book.coverImage);
-      setMetaTag('name', 'twitter:image', book.coverImage);
-    }
-    setMetaTag('property', 'product:price:amount', String(book.price || 0));
-    setMetaTag('property', 'product:price:currency', 'KES');
-    setMetaTag('name', 'twitter:title', pageTitle);
-    setMetaTag('name', 'twitter:description', metaDescriptionText);
-
-    // Schema.org JSON-LD structured data for Google Search rich snippets
-    const structuredData = {
-      '@context': 'https://schema.org',
-      '@type': 'Book',
-      name: book.title,
-      author: {
-        '@type': 'Person',
-        name: book.author || 'Author'
-      },
-      description: book.description || '',
-      image: book.coverImage || undefined,
-      genre: book.category || 'General',
-      offers: {
-        '@type': 'Offer',
-        price: book.price || 0,
-        priceCurrency: 'KES',
-        availability: 'https://schema.org/InStock',
-        url: window.location.href,
-        seller: {
-          '@type': 'Organization',
-          name: 'MidusaElibrary'
-        }
-      }
-    };
-
-    if (book.rating && Number(book.rating) > 0) {
-      structuredData.aggregateRating = {
-        '@type': 'AggregateRating',
-        ratingValue: Number(book.rating),
-        reviewCount: Math.max(1, reviewsList?.length || 1)
-      };
-    }
-
-    let scriptTag = document.getElementById('book-schema-ldjson');
-    if (!scriptTag) {
-      scriptTag = document.createElement('script');
-      scriptTag.id = 'book-schema-ldjson';
-      scriptTag.type = 'application/ld+json';
-      document.head.appendChild(scriptTag);
-    }
-    scriptTag.textContent = JSON.stringify(structuredData);
-
-    return () => {
-      document.title = previousTitle;
-      const tag = document.getElementById('book-schema-ldjson');
-      if (tag) tag.remove();
-    };
-  }, [book, reviewsList]);
+  }, [user, reviewName]);
 
   if (isLoading) {
     return (
@@ -343,46 +259,11 @@ export default function BookDetails() {
 
   const authorBio = book.authorBio || book.authorInfo || (book.author ? `${book.author} is an accomplished specialist and writer known for delivering research-driven insights and timeless guidance in the field of ${book.category || 'literature'}.` : '');
 
+  const bookSeo = buildBookSeo(book, effectivePrice, reviewsList);
+
   return (
     <div className="min-h-screen py-6 sm:py-10">
-      <SEO
-        title={`${book.title} by ${book.author} — eBook | MidusaElibrary`}
-        description={book.description?.slice(0, 155) || `Buy ${book.title} by ${book.author} on MidusaElibrary. Instant download with M-PESA checkout.`}
-        canonical={`https://midusaelibrary.co.ke/book/${book.id}`}
-        ogImage={resolveCoverUrl(book.coverImage)}
-        ogType="book"
-        schema={{
-          "@context": "https://schema.org",
-          "@type": "Book",
-          "name": book.title,
-          "author": {
-            "@type": "Person",
-            "name": book.author
-          },
-          "bookFormat": "https://schema.org/EBook",
-          "inLanguage": "en",
-          "description": book.description,
-          "image": resolveCoverUrl(book.coverImage),
-          "offers": {
-            "@type": "Offer",
-            "price": book.price,
-            "priceCurrency": "KES",
-            "availability": "https://schema.org/InStock",
-            "url": `https://midusaelibrary.co.ke/book/${book.id}`,
-            "seller": {
-              "@type": "Organization",
-              "name": "MidusaElibrary"
-            }
-          },
-          ...(book.rating ? {
-            "aggregateRating": {
-              "@type": "AggregateRating",
-              "ratingValue": book.rating,
-              "reviewCount": Math.max(reviewsList.length, 1)
-            }
-          } : {})
-        }}
-      />
+      <SEO {...bookSeo} />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Navigation Breadcrumb */}
@@ -390,7 +271,7 @@ export default function BookDetails() {
           <Breadcrumb
             items={[
               { label: 'Library', to: '/library' },
-              ...(book?.category ? [{ label: book.category, to: `/library?category=${encodeURIComponent(book.category)}` }] : []),
+              ...(book?.category ? [{ label: book.category, to: getCategoryPath(book.category, book.categorySlug) }] : []),
               { label: book?.title || 'Book Details' }
             ]}
           />
@@ -461,9 +342,12 @@ export default function BookDetails() {
           <div className="md:col-span-7 lg:col-span-7 flex flex-col justify-between">
             <div>
               {/* Category Pill */}
-              <div className="inline-block text-xs font-bold text-[#1E90FF] uppercase tracking-wider liquid-glass-pill px-3 py-1 rounded-xl mb-3 border border-white/80">
+              <Link
+                to={getCategoryPath(book.category, book.categorySlug)}
+                className="inline-block text-xs font-bold text-[#1E90FF] hover:underline uppercase tracking-wider liquid-glass-pill px-3 py-1 rounded-xl mb-3 border border-white/80"
+              >
                 {book.category}
-              </div>
+              </Link>
 
               {/* Title */}
               <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-black tracking-tight leading-tight mb-2">
@@ -473,7 +357,12 @@ export default function BookDetails() {
               {/* Author */}
               <div className="flex items-center gap-2 mb-4">
                 <span className="text-sm sm:text-base text-slate-600">By</span>
-                <span className="text-sm sm:text-base font-bold text-black">{book.author}</span>
+                <Link
+                  to={`/author/${encodeURIComponent(book.author)}`}
+                  className="text-sm sm:text-base font-bold text-black hover:text-[#1E90FF] hover:underline transition-colors"
+                >
+                  {book.author}
+                </Link>
               </div>
 
               {/* Rating */}

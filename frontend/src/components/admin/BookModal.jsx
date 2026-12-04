@@ -7,10 +7,14 @@ import {
   Image as ImageIcon,
   CheckCircle2,
   Loader2,
-  Sparkles
+  Sparkles,
+  Globe,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { previewBookPricing } from '../../services/api';
 import { formatPrice } from '../../utils/currency';
+import { slugify } from '../../utils/seo';
 
 export default function BookModal({
   isOpen,
@@ -37,6 +41,7 @@ export default function BookModal({
   const isBusy = isSaving || isUploadingCover || isUploadingPdf;
   const [autoPreview, setAutoPreview] = useState(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+  const [showSeoPanel, setShowSeoPanel] = useState(false);
 
   const isAutoPrice = bookForm.autoPrice !== false;
 
@@ -684,6 +689,124 @@ export default function BookModal({
                     />
                     <span className="font-semibold text-slate-700 text-xs sm:text-sm">Mark as Best Seller</span>
                   </label>
+                </div>
+
+                {/* 9. Automatic SEO & Publishing Settings */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowSeoPanel((prev) => !prev)}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-100/70 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Globe className="w-4 h-4 text-[#1E90FF] flex-shrink-0" />
+                      <div className="min-w-0">
+                        <span className="font-bold text-slate-800 text-xs sm:text-sm block">
+                          SEO &amp; Publishing Settings (Auto-Generated)
+                        </span>
+                        <span className="text-[11px] text-slate-500 truncate block">
+                          URL: https://midusaelibrary.co.ke/books/
+                          {(bookForm.slug && slugify(bookForm.slug, 90)) ||
+                            (bookForm.title ? slugify(bookForm.title, 90) : 'book-title')}
+                        </span>
+                      </div>
+                    </div>
+                    {showSeoPanel ? (
+                      <ChevronUp className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                    )}
+                  </button>
+
+                  {showSeoPanel && (
+                    <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-200/80 space-y-3 bg-white">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-bold text-slate-800">Published &amp; Search Indexable</p>
+                          <p className="text-[11px] text-slate-500">
+                            Uncheck to save as Draft (excluded from store catalog, sitemap, and Google index).
+                          </p>
+                        </div>
+                        <label className="inline-flex items-center gap-2 cursor-pointer flex-shrink-0">
+                          <input
+                            type="checkbox"
+                            disabled={isBusy}
+                            checked={bookForm.isPublished !== false}
+                            onChange={(e) => setBookForm({ ...bookForm, isPublished: e.target.checked })}
+                            className="w-4 h-4 rounded text-[#1E90FF] focus:ring-[#1E90FF]"
+                          />
+                          <span className="text-xs font-semibold text-slate-700">
+                            {bookForm.isPublished !== false ? 'Published' : 'Draft'}
+                          </span>
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">
+                            URL Slug Override (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            disabled={isBusy}
+                            placeholder={bookForm.title ? slugify(bookForm.title, 90) : 'auto-generated-from-title'}
+                            value={bookForm.slug || ''}
+                            onChange={(e) => setBookForm({ ...bookForm, slug: e.target.value })}
+                            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] disabled:bg-slate-100"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">
+                            ISBN (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            disabled={isBusy}
+                            placeholder="e.g. 978-0735211292"
+                            value={bookForm.isbn || ''}
+                            onChange={(e) => setBookForm({ ...bookForm, isbn: e.target.value })}
+                            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] disabled:bg-slate-100"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Custom SEO Title (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          disabled={isBusy}
+                          placeholder={
+                            bookForm.title
+                              ? `${bookForm.title}${bookForm.author ? ` by ${bookForm.author}` : ''} | MidusaElibrary`
+                              : 'Auto-generated from title & author'
+                          }
+                          value={bookForm.seoTitle || ''}
+                          onChange={(e) => setBookForm({ ...bookForm, seoTitle: e.target.value })}
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] disabled:bg-slate-100"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Custom Meta Description (Optional)
+                        </label>
+                        <textarea
+                          rows={2}
+                          disabled={isBusy}
+                          placeholder={
+                            bookForm.title
+                              ? `Discover ${bookForm.title}${bookForm.author ? ` by ${bookForm.author}` : ''}. Explore book details, pricing and purchase your ebook online at MidusaElibrary.`
+                              : 'Auto-generated from book title, author, and description'
+                          }
+                          value={bookForm.seoDescription || ''}
+                          onChange={(e) => setBookForm({ ...bookForm, seoDescription: e.target.value })}
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] resize-none disabled:bg-slate-100"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               </form>
             </div>

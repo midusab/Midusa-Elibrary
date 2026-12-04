@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  getBooks,
+  getAdminBooks,
   getCategories,
   getAllOrders,
   getAdminUsers,
@@ -27,7 +27,7 @@ export function useAdminData(token) {
 
     try {
       const [booksRes, catsRes, ordersRes, usersRes, analyticsRes] = await Promise.all([
-        getBooks({ limit: 1000 }),
+        getAdminBooks(token),
         getCategories(),
         getAllOrders(token),
         getAdminUsers(token),

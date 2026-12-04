@@ -22,7 +22,7 @@ export function clearCategoriesCache() {
   pendingCategoriesPromise = null;
   try {
     sessionStorage.removeItem(STORAGE_KEY);
-  } catch {}
+  } catch { /* ignore */ }
 }
 
 async function fetchFromNetwork() {
@@ -34,7 +34,7 @@ async function fetchFromNetwork() {
       categoriesCacheTime = Date.now();
       try {
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ data, timestamp: categoriesCacheTime }));
-      } catch {}
+      } catch { /* ignore */ }
       return data;
     }
   }
@@ -56,7 +56,7 @@ export async function getCategories() {
         categoriesCache = parsed.data;
         categoriesCacheTime = parsed.timestamp;
       }
-    } catch {}
+    } catch { /* ignore */ }
   }
 
   if (categoriesCache) {
@@ -91,6 +91,16 @@ export async function getCategories() {
     });
 
   return pendingCategoriesPromise;
+}
+
+/**
+ * Fetch single category + published books by SEO slug
+ */
+export async function getCategoryBySlug(slug) {
+  if (!slug) return null;
+  const res = await fetch(`${API_BASE_URL}/categories/slug/${encodeURIComponent(slug)}`);
+  if (!res.ok) return null;
+  return res.json();
 }
 
 /**

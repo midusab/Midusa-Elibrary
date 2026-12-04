@@ -87,6 +87,8 @@ app.get('/robots.txt', (req, res) => {
 Allow: /
 Allow: /library
 Allow: /categories
+Allow: /categories/
+Allow: /books/
 Allow: /book/
 Allow: /author/
 Allow: /legal
@@ -116,22 +118,36 @@ Sitemap: https://midusaelibrary.co.ke/sitemap.xml
 });
 
 // Dynamic XML Sitemap for Search Engines (Google, Bing, Yahoo)
-// Automatically includes every book added by admin for immediate browser/search discovery
+// Automatically includes every published book & category from PostgreSQL
 app.get('/sitemap.xml', async (req, res) => {
   try {
     const { db } = require('./config/database');
+    const { slugify, toAbsoluteUrl, escapeHtml } = require('./utils/seo');
     const baseUrl = 'https://midusaelibrary.co.ke';
 
-    // Fetch all books ordered by most recently updated
-    const books = await db.books.findMany({
-      select: {
-        id: true,
-        title: true,
-        updated_at: true,
-        created_at: true,
-      },
-      orderBy: { updated_at: 'desc' }
-    });
+    const [books, categories] = await Promise.all([
+      db.books.findMany({
+        where: { is_published: true },
+        select: {
+          id: true,
+          slug: true,
+          title: true,
+          cover_url: true,
+          updated_at: true,
+          created_at: true,
+        },
+        orderBy: { updated_at: 'desc' },
+      }),
+      db.categories.findMany({
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          created_at: true,
+        },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
 
     const staticPages = [
       { loc: `${baseUrl}/`, changefreq: 'daily', priority: '1.0' },
@@ -139,6 +155,8 @@ app.get('/sitemap.xml', async (req, res) => {
       { loc: `${baseUrl}/categories`, changefreq: 'weekly', priority: '0.8' },
       { loc: `${baseUrl}/legal`, changefreq: 'monthly', priority: '0.3' },
       { loc: `${baseUrl}/privacy`, changefreq: 'monthly', priority: '0.3' },
+      { loc: `${baseUrl}/terms`, changefreq: 'monthly', priority: '0.3' },
+      { loc: `${baseUrl}/refund-policy`, changefreq: 'monthly', priority: '0.3' },
     ];
 
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
@@ -153,22 +171,46 @@ app.get('/sitemap.xml', async (req, res) => {
       xml += `  </url>\n`;
     }
 
-    // Dynamic book detail pages for every book in database
-    for (const book of books) {
-      const dateVal = book.updated_at || book.created_at || new Date();
-      const lastMod = new Date(dateVal).toISOString().split('T')[0];
+    // Public category landing pages
+    for (const cat of categories) {
+      const catSlug = cat.slug || slugify(cat.name, 60);
       xml += `  <url>\n`;
-      xml += `    <loc>${baseUrl}/book/${book.id}</loc>\n`;
-      xml += `    <lastmod>${lastMod}</lastmod>\n`;
+      xml += `    <loc>${baseUrl}/categories/${escapeHtml(catSlug)}</loc>\n`;
       xml += `    <changefreq>weekly</changefreq>\n`;
       xml += `    <priority>0.8</priority>\n`;
       xml += `  </url>\n`;
     }
 
+    // Published book detail pages (/books/:slug) — excludes unpublished books & duplicates
+    const seenLocs = new Set();
+    for (const book of books) {
+      const bookSlug = book.slug || book.id;
+      const loc = `${baseUrl}/books/${escapeHtml(bookSlug)}`;
+      if (seenLocs.has(loc)) continue;
+      seenLocs.add(loc);
+
+      const dateVal = book.updated_at || book.created_at || new Date();
+      const lastMod = new Date(dateVal).toISOString().split('T')[0];
+      const coverAbs = book.cover_url ? escapeHtml(toAbsoluteUrl(book.cover_url)) : '';
+
+      xml += `  <url>\n`;
+      xml += `    <loc>${loc}</loc>\n`;
+      xml += `    <lastmod>${lastMod}</lastmod>\n`;
+      xml += `    <changefreq>weekly</changefreq>\n`;
+      xml += `    <priority>0.8</priority>\n`;
+      if (coverAbs) {
+        xml += `    <image:image>\n`;
+        xml += `      <image:loc>${coverAbs}</image:loc>\n`;
+        xml += `      <image:title>${escapeHtml(book.title)}</image:title>\n`;
+        xml += `    </image:image>\n`;
+      }
+      xml += `  </url>\n`;
+    }
+
     xml += `</urlset>`;
 
-    res.header('Content-Type', 'application/xml');
-    res.header('Cache-Control', 'public, max-age=1800, s-maxage=3600');
+    res.header('Content-Type', 'application/xml; charset=utf-8');
+    res.header('Cache-Control', 'public, max-age=900, s-maxage=1800');
     return res.send(xml);
   } catch (error) {
     console.error('Error generating dynamic sitemap:', error);
@@ -191,6 +233,7 @@ const routes = [
   { path: '/api/bundles',    module: './routes/bundleRoutes' },
   { path: '/api/reviews',    module: './routes/reviewRoutes' },
   { path: '/api/authors',    module: './routes/authorRoutes' },
+  { path: '/api/seo',        module: './routes/seoRoutes' },
 ];
 
 routes.forEach(({ path, module }) => {

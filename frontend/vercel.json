@@ -32,10 +32,59 @@
       ]
     }
   ],
+  "functions": {
+    "api/seo-render.js": {
+      "includeFiles": "dist/index.html"
+    }
+  },
   "rewrites": [
+    {
+      "source": "/robots.txt",
+      "destination": "https://midusa-elibrary-api.onrender.com/robots.txt"
+    },
     {
       "source": "/sitemap.xml",
       "destination": "https://midusa-elibrary-api.onrender.com/sitemap.xml"
+    },
+    {
+      "source": "/books/:slug",
+      "destination": "/api/seo-render?path=/books/:slug"
+    },
+    {
+      "source": "/book/:id",
+      "destination": "/api/seo-render?path=/book/:id"
+    },
+    {
+      "source": "/categories",
+      "destination": "/api/seo-render?path=/categories"
+    },
+    {
+      "source": "/categories/:slug",
+      "destination": "/api/seo-render?path=/categories/:slug"
+    },
+    {
+      "source": "/library",
+      "destination": "/api/seo-render?path=/library"
+    },
+    {
+      "source": "/author/:name",
+      "destination": "/api/seo-render?path=/author/:name"
+    },
+    {
+      "source": "/legal",
+      "destination": "/api/seo-render?path=/legal"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/api/seo-render?path=/privacy"
+    },
+    {
+      "source": "/terms",
+      "destination": "/api/seo-render?path=/terms"
+    },
+    {
+      "source": "/refund-policy",
+      "destination": "/api/seo-render?path=/refund-policy"
     },
     {
       "source": "/(.*)",

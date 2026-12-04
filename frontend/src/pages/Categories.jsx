@@ -6,6 +6,7 @@ import Card from '../components/ui/Card';
 import CategoryIcon from '../components/ui/CategoryIcon';
 import SEO from '../components/seo/SEO';
 import { getCategories } from '../services/api';
+import { getCategoryPath } from '../utils/seo';
 
 export default function Categories() {
   const [categories, setCategories] = useState([]);
@@ -82,7 +83,7 @@ export default function Categories() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3, delay: idx * 0.08 }}
               >
-                <Link to={`/library?category=${encodeURIComponent(cat.name)}`}>
+                <Link to={getCategoryPath(cat)}>
                   <Card className="h-full border border-slate-200/80 hover:border-primary/50 hover:shadow-md rounded-2xl bg-white transition-all cursor-pointer group flex flex-col overflow-hidden">
                     {/* Image banner */}
                     {cat.image_url ? (

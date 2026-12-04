@@ -1,6 +1,7 @@
 const { prisma, supabase } = require('../config/database');
 const { getCache, setCache, delCachePattern, pushAsyncTask } = require('../config/redis');
 const { previewBookPricing } = require('../services/pricingEngine');
+const { slugify, generateUniqueBookSlug } = require('../utils/seo');
 
 /**
  * Map a raw DB book row to the shape the frontend expects.
@@ -12,26 +13,34 @@ function formatBook(book, includePdf = false) {
   const originalPrice = discountPercent > 0
     ? Math.round(currentPrice / (1 - discountPercent / 100))
     : currentPrice;
+  const slug = book.slug || book.id;
 
   return {
-    id:          book.id,
-    title:       book.title,
-    author:      book.author,
-    authorBio:   book.author_bio || '',
-    description: book.description || '',
-    category:    book.categories?.name || '',
-    coverImage:  book.cover_url || '',
-    pdfUrl:      includePdf ? (book.pdf_url || '') : '',
-    hasPdf:      Boolean(book.pdf_url),
-    price:       currentPrice,
+    id:             book.id,
+    slug,
+    bookUrl:        `https://midusaelibrary.co.ke/books/${slug}`,
+    title:          book.title,
+    author:         book.author,
+    authorBio:      book.author_bio || '',
+    description:    book.description || '',
+    isbn:           book.isbn || '',
+    seoTitle:       book.seo_title || '',
+    seoDescription: book.seo_description || '',
+    isPublished:    book.is_published !== false,
+    category:       book.categories?.name || '',
+    categorySlug:   book.categories?.slug || (book.categories?.name ? slugify(book.categories.name, 60) : ''),
+    coverImage:     book.cover_url || '',
+    pdfUrl:         includePdf ? (book.pdf_url || '') : '',
+    hasPdf:         Boolean(book.pdf_url),
+    price:          currentPrice,
     originalPrice,
     discountPercent,
-    discount:    discountPercent,
-    rating:      book.rating ? parseFloat(book.rating) : 0,
-    featured:    book.featured || false,
-    bestseller:  book.bestseller || false,
-    clicks:      book.clicks_count || 0,
-    reviews:     Array.isArray(book.reviews)
+    discount:       discountPercent,
+    rating:         book.rating ? parseFloat(book.rating) : 0,
+    featured:       book.featured || false,
+    bestseller:     book.bestseller || false,
+    clicks:         book.clicks_count || 0,
+    reviews:        Array.isArray(book.reviews)
       ? book.reviews.map((r) => ({
           id: r.id,
           user: r.reviewer_name,
@@ -49,8 +58,8 @@ function formatBook(book, includePdf = false) {
           createdAt: r.created_at,
         }))
       : [],
-    createdAt:   book.created_at,
-    updatedAt:   book.updated_at,
+    createdAt:      book.created_at,
+    updatedAt:      book.updated_at,
   };
 }
 
@@ -90,7 +99,7 @@ const getBooks = async (req, res) => {
     res.set('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
 
     const skip  = (parseInt(page) - 1) * parseInt(limit);
-    const where = {};
+    const where = { is_published: true };
 
     // Category filter — look up by name
     if (category) {
@@ -155,10 +164,27 @@ const getBooks = async (req, res) => {
   }
 };
 
-// ─── Get single book by ID ─────────────────────────────────────────────────────
+// ─── Get ALL books including unpublished drafts (Admin only) ─────────────────
+const getAdminBooks = async (req, res) => {
+  try {
+    const books = await prisma.books.findMany({
+      include: bookInclude,
+      orderBy: { created_at: 'desc' },
+    });
+    res.json({
+      books: books.map((b) => formatBook(b, true)),
+      pagination: { page: 1, limit: books.length, total: books.length, totalPages: 1 },
+    });
+  } catch (error) {
+    console.error('Error fetching admin books:', error);
+    res.status(500).json({ books: [], error: 'Failed to fetch books' });
+  }
+};
+
+// ─── Get single book by ID or Slug ─────────────────────────────────────────────
 const getBookById = async (req, res) => {
   try {
-    const rawId = req.params.id;
+    const rawId = decodeURIComponent(req.params.id || '').trim();
     const cacheKey = `books:detail:${rawId}`;
     const cachedBook = await getCache(cacheKey);
     if (cachedBook) {
@@ -180,16 +206,25 @@ const getBookById = async (req, res) => {
     } else {
       book = await prisma.books.findFirst({
         where: {
-          OR: [
-            { title: { equals: rawId, mode: 'insensitive' } },
-            { title: { contains: rawId.replace(/-/g, ' '), mode: 'insensitive' } },
-          ]
+          slug: rawId.toLowerCase(),
         },
         include: bookInclude,
       });
+
+      if (!book) {
+        book = await prisma.books.findFirst({
+          where: {
+            OR: [
+              { title: { equals: rawId, mode: 'insensitive' } },
+              { title: { contains: rawId.replace(/-/g, ' '), mode: 'insensitive' } },
+            ]
+          },
+          include: bookInclude,
+        });
+      }
     }
 
-    if (!book) {
+    if (!book || book.is_published === false) {
       return res.status(404).json({ error: 'Book not found' });
     }
 
@@ -250,6 +285,7 @@ const getAuthorByName = async (req, res) => {
     // Get all books written by this author
     const authorBooks = await prisma.books.findMany({
       where: {
+        is_published: true,
         author: { equals: authorName, mode: 'insensitive' }
       },
       include: bookInclude,
@@ -308,18 +344,23 @@ const createBook = async (req, res) => {
   try {
     const {
       title,
+      slug,
       author,
-      authorBio   = '',
-      description = '',
+      authorBio      = '',
+      description    = '',
+      isbn           = '',
+      seoTitle       = '',
+      seoDescription = '',
+      isPublished    = true,
       category,
-      coverImage  = '',
-      pdfUrl      = '',
+      coverImage     = '',
+      pdfUrl         = '',
       price,
-      discount    = 0,
-      autoPrice   = true,
-      rating      = 0,
-      featured    = false,
-      bestseller  = false,
+      discount       = 0,
+      autoPrice      = true,
+      rating         = 0,
+      featured       = false,
+      bestseller     = false,
     } = req.body;
 
     if (!title || !author) {
@@ -341,16 +382,24 @@ const createBook = async (req, res) => {
       });
     }
 
-    // Resolve category name → UUID (upsert so new categories are created on the fly)
+    // Resolve category name → UUID (upsert with slug so new categories are SEO-ready on the fly)
     let categoryId = null;
     if (category && category.trim()) {
+      const catName = category.trim();
       const cat = await prisma.categories.upsert({
-        where:  { name: category.trim() },
+        where:  { name: catName },
         update: {},
-        create: { name: category.trim() },
+        create: {
+          name: catName,
+          slug: slugify(catName, 60),
+          description: `Explore curated ${catName} eBooks at MidusaElibrary. Instant digital download in Kenya with automated M-PESA checkout.`
+        },
       });
       categoryId = cat.id;
     }
+
+    // Generate unique SEO slug automatically (or honor custom admin slug override)
+    const finalSlug = await generateUniqueBookSlug(prisma, slug && String(slug).trim() ? slug : cleanTitle);
 
     const shouldAutoPrice = Boolean(autoPrice) || price === undefined || price === null || price === '';
     let finalPrice;
@@ -380,18 +429,23 @@ const createBook = async (req, res) => {
 
     const book = await prisma.books.create({
       data: {
-        title:       title.trim(),
-        author:      cleanAuthor,
-        author_bio:  cleanAuthorBio,
-        description: (description || '').trim(),
-        category_id: categoryId,
-        cover_url:   finalCover,
-        pdf_url:     finalPdf,
-        price:       finalPrice,
-        discount:    finalDiscount,
-        rating:      Math.min(5, Math.max(0, parseFloat(rating) || 5)),
-        featured:    Boolean(featured),
-        bestseller:  Boolean(bestseller),
+        title:           cleanTitle,
+        slug:            finalSlug,
+        author:          cleanAuthor,
+        author_bio:      cleanAuthorBio,
+        description:     (description || '').trim(),
+        isbn:            String(isbn || '').trim(),
+        seo_title:       String(seoTitle || '').trim(),
+        seo_description: String(seoDescription || '').trim(),
+        is_published:    isPublished !== false,
+        category_id:     categoryId,
+        cover_url:       finalCover,
+        pdf_url:         finalPdf,
+        price:           finalPrice,
+        discount:        finalDiscount,
+        rating:          Math.min(5, Math.max(0, parseFloat(rating) || 5)),
+        featured:        Boolean(featured),
+        bestseller:      Boolean(bestseller),
       },
       include: bookInclude,
     });
@@ -412,6 +466,7 @@ const createBook = async (req, res) => {
 
     // Invalidate book caches
     await delCachePattern('books:*');
+    await delCachePattern('categories:*');
 
     res.status(201).json({
       ...formatBook(book, true),
@@ -429,9 +484,14 @@ const updateBook = async (req, res) => {
     const { id } = req.params;
     const {
       title,
+      slug,
       author,
       authorBio,
       description,
+      isbn,
+      seoTitle,
+      seoDescription,
+      isPublished,
       category,
       coverImage,
       pdfUrl,
@@ -460,10 +520,17 @@ const updateBook = async (req, res) => {
       }
       data.title = cleanTitle;
     }
-    if (author      !== undefined) data.author      = author.trim();
-    if (authorBio   !== undefined) data.author_bio  = String(authorBio).trim();
-    if (description !== undefined) data.description = description.trim();
-    if (coverImage  !== undefined) {
+    if (slug !== undefined && String(slug).trim()) {
+      data.slug = await generateUniqueBookSlug(prisma, String(slug).trim(), id);
+    }
+    if (author         !== undefined) data.author          = author.trim();
+    if (authorBio      !== undefined) data.author_bio      = String(authorBio).trim();
+    if (description    !== undefined) data.description     = description.trim();
+    if (isbn           !== undefined) data.isbn            = String(isbn || '').trim();
+    if (seoTitle       !== undefined) data.seo_title       = String(seoTitle || '').trim();
+    if (seoDescription !== undefined) data.seo_description = String(seoDescription || '').trim();
+    if (isPublished    !== undefined) data.is_published    = Boolean(isPublished);
+    if (coverImage     !== undefined) {
       data.cover_url = coverImage.trim() || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=800';
     }
     if (pdfUrl      !== undefined) data.pdf_url     = pdfUrl.trim();
@@ -489,10 +556,15 @@ const updateBook = async (req, res) => {
     // Resolve updated category name → UUID
     if (category !== undefined) {
       if (category && category.trim()) {
+        const catName = category.trim();
         const cat = await prisma.categories.upsert({
-          where:  { name: category.trim() },
+          where:  { name: catName },
           update: {},
-          create: { name: category.trim() },
+          create: {
+            name: catName,
+            slug: slugify(catName, 60),
+            description: `Explore curated ${catName} eBooks at MidusaElibrary. Instant digital download in Kenya with automated M-PESA checkout.`
+          },
         });
         data.category_id = cat.id;
       } else {
@@ -524,6 +596,7 @@ const updateBook = async (req, res) => {
 
     // Invalidate book caches
     await delCachePattern('books:*');
+    await delCachePattern('categories:*');
 
     res.json(formatBook(book, true));
   } catch (error) {
@@ -544,6 +617,7 @@ const deleteBook = async (req, res) => {
 
     // Invalidate book caches
     await delCachePattern('books:*');
+    await delCachePattern('categories:*');
 
     res.json({ message: 'Book deleted successfully' });
   } catch (error) {
@@ -566,7 +640,7 @@ const getFeaturedBooks = async (req, res) => {
     res.set('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
 
     const books = await prisma.books.findMany({
-      where:   { featured: true },
+      where:   { featured: true, is_published: true },
       include: bookInclude,
       take:    6,
       orderBy: { created_at: 'desc' },
@@ -576,6 +650,7 @@ const getFeaturedBooks = async (req, res) => {
     if (result.length === 0) {
       // If no books are explicitly marked featured, show the latest real library books
       const recent = await prisma.books.findMany({
+        where:   { is_published: true },
         include: bookInclude,
         take: 6,
         orderBy: { created_at: 'desc' },
@@ -605,7 +680,7 @@ const getBestsellerBooks = async (req, res) => {
     res.set('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
 
     const books = await prisma.books.findMany({
-      where:   { bestseller: true },
+      where:   { bestseller: true, is_published: true },
       include: bookInclude,
       take:    8,
       orderBy: { created_at: 'desc' },
@@ -615,6 +690,7 @@ const getBestsellerBooks = async (req, res) => {
     if (result.length === 0) {
       // If no books are explicitly marked bestseller, show the top books by clicks
       const topBooks = await prisma.books.findMany({
+        where:   { is_published: true },
         include: bookInclude,
         take: 8,
         orderBy: { clicks_count: 'desc' },
@@ -744,6 +820,7 @@ const verifyBookAccess = async (req, res) => {
 
 module.exports = {
   getBooks,
+  getAdminBooks,
   getBookById,
   getAuthorByName,
   verifyBookAccess,

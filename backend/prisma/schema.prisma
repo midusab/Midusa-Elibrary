@@ -8,34 +8,41 @@ datasource db {
 }
 
 model books {
-  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  title        String
-  author       String
-  author_bio   String?       @default("")
-  category_id  String?       @db.Uuid
-  description  String?
-  price        Int           @default(60)
-  discount     Int?          @default(0)
-  rating       Decimal?      @default(0) @db.Decimal(2, 1)
-  cover_url    String
-  pdf_url      String
-  featured     Boolean?      @default(false)
-  bestseller   Boolean?      @default(false)
-  created_at   DateTime?     @default(now()) @db.Timestamptz(6)
-  updated_at   DateTime?     @default(now()) @db.Timestamptz(6)
-  clicks_count Int?          @default(0)
-  book_clicks  book_clicks[]
-  categories   categories?   @relation(fields: [category_id], references: [id], onUpdate: NoAction)
-  order_items  order_items[]
-  purchases    purchases[]
-  sale_books   sale_books[]
-  bundle_books bundle_books[]
-  reviews      reviews[]
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title           String
+  slug            String?        @unique
+  author          String
+  author_bio      String?        @default("")
+  category_id     String?        @db.Uuid
+  description     String?
+  isbn            String?        @default("")
+  seo_title       String?        @default("")
+  seo_description String?        @default("")
+  is_published    Boolean        @default(true)
+  price           Int            @default(60)
+  discount        Int?           @default(0)
+  rating          Decimal?       @default(0) @db.Decimal(2, 1)
+  cover_url       String
+  pdf_url         String
+  featured        Boolean?       @default(false)
+  bestseller      Boolean?       @default(false)
+  created_at      DateTime?      @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime?      @default(now()) @db.Timestamptz(6)
+  clicks_count    Int?           @default(0)
+  book_clicks     book_clicks[]
+  categories      categories?    @relation(fields: [category_id], references: [id], onUpdate: NoAction)
+  order_items     order_items[]
+  purchases       purchases[]
+  sale_books      sale_books[]
+  bundle_books    bundle_books[]
+  reviews         reviews[]
 
   @@index([author], map: "idx_books_author")
   @@index([bestseller], map: "idx_books_bestseller")
   @@index([category_id], map: "idx_books_category")
   @@index([featured], map: "idx_books_featured")
+  @@index([is_published], map: "idx_books_published")
+  @@index([slug], map: "idx_books_slug")
   @@index([title], map: "idx_books_title")
 }
 
@@ -122,11 +129,17 @@ model author_follows {
 }
 
 model categories {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name       String    @unique
-  image_url  String?
-  created_at DateTime? @default(now()) @db.Timestamptz(6)
-  books      books[]
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name            String    @unique
+  slug            String?   @unique
+  description     String?   @default("")
+  seo_title       String?   @default("")
+  seo_description String?   @default("")
+  image_url       String?
+  created_at      DateTime? @default(now()) @db.Timestamptz(6)
+  books           books[]
+
+  @@index([slug], map: "idx_categories_slug")
 }
 
 model users {

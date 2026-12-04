@@ -17,6 +17,7 @@ import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useAuth } from '../context/AuthContext';
 import { resolveCoverUrl } from '../utils/imageUrl';
+import { getBookPath } from '../utils/seo';
 
 
 import { getBooks } from '../services/api';
@@ -156,10 +157,13 @@ export default function Navigation() {
     }
   };
 
-  const handleSelectBook = (bookId) => {
+  const handleSelectBook = (bookOrId) => {
     setIsSuggestionsOpen(false);
     setIsMobileMenuOpen(false);
-    navigate(`/book/${bookId}`);
+    const targetPath = typeof bookOrId === 'object' && bookOrId !== null
+      ? getBookPath(bookOrId)
+      : `/book/${bookOrId}`;
+    navigate(targetPath);
   };
 
   const handleLogout = async () => {
@@ -282,7 +286,7 @@ export default function Navigation() {
                       <button
                         key={book.id}
                         type="button"
-                        onClick={() => handleSelectBook(book.id)}
+                        onClick={() => handleSelectBook(book)}
                         className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-blue-50/70 text-left transition-colors group cursor-pointer"
                       >
                         <img

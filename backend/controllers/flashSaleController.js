@@ -34,6 +34,7 @@ function formatSale(sale) {
     .filter(Boolean)
     .map((b) => ({
       id: b.id,
+      slug: b.slug || b.id,
       title: b.title,
       author: b.author,
       authorBio: b.author_bio || '',

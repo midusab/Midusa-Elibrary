@@ -6,6 +6,7 @@ import { getBundles } from '../../services/api';
 import { useCart } from '../../context/CartContext';
 import { formatPrice } from '../../utils/currency';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
+import { getBookPath } from '../../utils/seo';
 
 export default function BundlePacksSection({ className = '' }) {
   const [bundles, setBundles] = useState([]);
@@ -110,7 +111,7 @@ export default function BundlePacksSection({ className = '' }) {
                     {previewBooks.map((bk, i) => (
                       <Link
                         key={bk.id || i}
-                        to={`/book/${bk.id}`}
+                        to={getBookPath(bk)}
                         title={bk.title}
                         className="relative h-24 aspect-[3/4] rounded-lg overflow-hidden shadow-lg ring-1 ring-white/25 transition-transform duration-300 hover:scale-105 hover:-translate-y-1 flex-shrink-0"
                         style={{
@@ -156,7 +157,7 @@ export default function BundlePacksSection({ className = '' }) {
                   <ul className="space-y-1 mb-3.5 bg-slate-50/80 rounded-xl p-2.5 border border-slate-100">
                     {bundle.books.slice(0, 4).map((bk) => (
                       <li key={bk.id} className="text-[11px] text-slate-700 flex items-center justify-between gap-2">
-                        <Link to={`/book/${bk.id}`} className="truncate hover:text-[#1E90FF] font-medium">
+                        <Link to={getBookPath(bk)} className="truncate hover:text-[#1E90FF] font-medium">
                           • {bk.title}
                         </Link>
                         <span className="text-[10px] text-slate-400 flex-shrink-0">{formatPrice(bk.price)}</span>

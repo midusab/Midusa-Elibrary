@@ -23,6 +23,7 @@ import Hero from './pages/Hero';
 
 // Secondary views are lazily code-split to dramatically shrink initial bundle download
 const Categories = lazy(() => import('./pages/Categories'));
+const CategoryLanding = lazy(() => import('./pages/CategoryLanding'));
 const Library = lazy(() => import('./pages/Library'));
 const BookDetails = lazy(() => import('./pages/BookDetails'));
 const Cart = lazy(() => import('./pages/Cart'));
@@ -31,6 +32,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const Legal = lazy(() => import('./pages/Legal'));
 const AuthorPage = lazy(() => import('./pages/AuthorPage'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 import { useAuth } from './context/AuthContext';
 import { useToast } from './context/ToastContext';
@@ -130,21 +132,6 @@ function AppLifecycleHandlers() {
     });
   }, [location.pathname, user?.id]);
 
-  // Synchronize dynamic canonical URL across all pages for Google Search Console
-  useEffect(() => {
-    const baseUrl = 'https://midusaelibrary.co.ke';
-    const cleanPath = location.pathname === '/' ? '' : location.pathname.replace(/\/+$/, '');
-    const canonicalUrl = `${baseUrl}${cleanPath}`;
-
-    let canonicalLink = document.querySelector('link[rel="canonical"]');
-    if (!canonicalLink) {
-      canonicalLink = document.createElement('link');
-      canonicalLink.setAttribute('rel', 'canonical');
-      document.head.appendChild(canonicalLink);
-    }
-    canonicalLink.setAttribute('href', canonicalUrl);
-  }, [location.pathname]);
-
   // Handle post-redirect OAuth welcome toast and navigation.
   // This only runs after a full-page Google OAuth redirect (not popup).
   // The 'pending_login_toast' key is set by AuthContext after getRedirectResult() resolves.
@@ -236,7 +223,9 @@ export default function App() {
                           <Routes>
                             <Route path="/" element={<Hero />} />
                             <Route path="/categories" element={<Categories />} />
+                            <Route path="/categories/:slug" element={<CategoryLanding />} />
                             <Route path="/library" element={<Library />} />
+                            <Route path="/books/:slug" element={<BookDetails />} />
                             <Route path="/book/:id" element={<BookDetails />} />
                             <Route path="/cart" element={<Cart />} />
                             <Route
@@ -279,6 +268,7 @@ export default function App() {
                             <Route path="/refund-policy" element={<Legal />} />
                             <Route path="/privacy" element={<Legal />} />
                             <Route path="/terms" element={<Legal />} />
+                            <Route path="*" element={<NotFound />} />
                           </Routes>
                         </Suspense>
                       </main>

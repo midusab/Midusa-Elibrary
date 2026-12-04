@@ -7,6 +7,7 @@ import { useWishlist } from '../../context/WishlistContext';
 import { useFlashSale } from '../../context/FlashSaleContext';
 import { recordBookClick } from '../../services/api';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
+import { getBookPath } from '../../utils/seo';
 
 /**
  * Reusable StarRating component
@@ -101,7 +102,7 @@ export default function BookCard({ book, onAddToCart }) {
 
   return (
     <Link
-      to={`/book/${book.id}`}
+      to={getBookPath(book)}
       onClick={() => {
         if (book.id) recordBookClick(book.id);
       }}

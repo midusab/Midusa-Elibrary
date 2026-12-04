@@ -85,7 +85,12 @@ export default function AdminDashboard() {
     price: '',
     rating: 5,
     featured: false,
-    bestseller: false
+    bestseller: false,
+    slug: '',
+    isbn: '',
+    seoTitle: '',
+    seoDescription: '',
+    isPublished: true
   });
   const [pdfFile, setPdfFile] = useState(null);
   const [isUploadingPdf, setIsUploadingPdf] = useState(false);
@@ -135,7 +140,12 @@ export default function AdminDashboard() {
       autoPrice: true,
       rating: 5,
       featured: false,
-      bestseller: false
+      bestseller: false,
+      slug: '',
+      isbn: '',
+      seoTitle: '',
+      seoDescription: '',
+      isPublished: true
     });
     setPdfFile(null);
     setCoverFile(null);
@@ -158,7 +168,12 @@ export default function AdminDashboard() {
       autoPrice: false,
       rating: book.rating ?? 5,
       featured: Boolean(book.featured),
-      bestseller: Boolean(book.bestseller)
+      bestseller: Boolean(book.bestseller),
+      slug: book.slug || '',
+      isbn: book.isbn || '',
+      seoTitle: book.seoTitle || '',
+      seoDescription: book.seoDescription || '',
+      isPublished: book.isPublished !== false
     });
     setPdfFile(null);
     setCoverFile(null);
@@ -326,6 +341,11 @@ export default function AdminDashboard() {
         ...bookForm,
         coverImage: coverImage?.trim() || defaultCover,
         pdfUrl: pdfUrl?.trim() || '',
+        slug: (bookForm.slug || '').trim(),
+        isbn: (bookForm.isbn || '').trim(),
+        seoTitle: (bookForm.seoTitle || '').trim(),
+        seoDescription: (bookForm.seoDescription || '').trim(),
+        isPublished: bookForm.isPublished !== false,
         autoPrice: useAutoPrice,
         ...(useAutoPrice ? {} : {
           price: parsedPrice,
@@ -342,7 +362,8 @@ export default function AdminDashboard() {
         const priceNote = created?.autoPricing
           ? ` Auto-priced at KSh ${created.price}${created.discount > 0 ? ` (${created.discount}% off)` : ''}.`
           : '';
-        success(`"${payload.title}" is now published!${priceNote}`, 'Book Published');
+        const urlNote = created?.slug ? ` URL: /books/${created.slug}` : '';
+        success(`"${payload.title}" is now published!${priceNote}${urlNote}`, 'Book Published');
       }
 
       // Reset and close

@@ -2,6 +2,8 @@ User-agent: *
 Allow: /
 Allow: /library
 Allow: /categories
+Allow: /categories/
+Allow: /books/
 Allow: /book/
 Allow: /author/
 Allow: /legal

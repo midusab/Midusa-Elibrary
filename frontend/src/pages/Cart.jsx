@@ -9,6 +9,7 @@ import { useFlashSale } from '../context/FlashSaleContext';
 import { quoteOrder } from '../services/api';
 import { formatPrice } from '../utils/currency';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../utils/imageUrl';
+import { getBookPath } from '../utils/seo';
 
 export default function Cart() {
   const { cart, removeFromCart, updateQuantity, clearCart, syncCartPrices, cartCount } = useCart();
@@ -135,7 +136,7 @@ export default function Cart() {
                       />
                     </div>
                   ) : (
-                    <Link to={`/book/${item.id}`} className="flex-shrink-0">
+                    <Link to={getBookPath(item)} className="flex-shrink-0">
                       <img
                         src={resolveCoverUrl(item.coverImage)}
                         alt={`${item.title} eBook cover`}
@@ -167,7 +168,7 @@ export default function Cart() {
                         {item.title}
                       </h3>
                     ) : (
-                      <Link to={`/book/${item.id}`} className="block min-w-0 group">
+                      <Link to={getBookPath(item)} className="block min-w-0 group">
                         <h3 className="font-bold text-xs sm:text-sm text-slate-900 line-clamp-2 break-words leading-snug group-hover:text-primary transition-colors mb-1">
                           {item.title}
                         </h3>

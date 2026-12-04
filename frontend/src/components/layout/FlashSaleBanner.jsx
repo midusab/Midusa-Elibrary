@@ -9,6 +9,7 @@ import {
 import { useFlashSale } from '../../context/FlashSaleContext';
 import { recordBookClick } from '../../services/api';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
+import { getBookPath } from '../../utils/seo';
 
 export default function FlashSaleBanner({ books = [] }) {
   const { isLive, flashSale, countdown, isBookInFlashSale } = useFlashSale();
@@ -153,7 +154,7 @@ export default function FlashSaleBanner({ books = [] }) {
               {marqueeBooks.map((book, idx) => (
                 <Link
                   key={`${book.id}-${idx}`}
-                  to={`/book/${book.id}`}
+                  to={getBookPath(book)}
                   onClick={() => book.id && recordBookClick(book.id)}
                   aria-label={`${book.title} by ${book.author}`}
                   title={`${book.title} — ${flashSale.discountPercent}% OFF`}
@@ -192,7 +193,7 @@ export default function FlashSaleBanner({ books = [] }) {
                 }}
               >
                 <Link
-                  to={`/book/${book.id}`}
+                  to={getBookPath(book)}
                   onClick={() => book.id && recordBookClick(book.id)}
                   aria-label={`${book.title} by ${book.author}`}
                   title={`${book.title} — ${flashSale.discountPercent}% OFF`}
