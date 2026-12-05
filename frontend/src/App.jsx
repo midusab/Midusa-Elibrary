@@ -18,14 +18,14 @@ import FloatingCartButton from './components/common/FloatingCartButton';
 import CookieConsentModal from './components/common/CookieConsentModal';
 import { PageSkeleton } from './components/ui/LoadingSkeleton';
 
-// Primary landing is eager for instant First Contentful Paint
+// Primary landing & book detail views are eager for instant rendering without lazy chunk flash
 import Hero from './pages/Hero';
+import BookDetails from './pages/BookDetails';
 
 // Secondary views are lazily code-split to dramatically shrink initial bundle download
 const Categories = lazy(() => import('./pages/Categories'));
 const CategoryLanding = lazy(() => import('./pages/CategoryLanding'));
 const Library = lazy(() => import('./pages/Library'));
-const BookDetails = lazy(() => import('./pages/BookDetails'));
 const Cart = lazy(() => import('./pages/Cart'));
 const Checkout = lazy(() => import('./pages/Checkout'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));

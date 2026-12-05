@@ -207,9 +207,23 @@ export function injectSeoIntoHtml(templateHtml, seoData) {
     );
   }
 
-  // Inject semantic HTML inside #root for search crawlers (replaced by React createRoot on client load)
+const SSR_SHELL_STYLE = `<style id="ssr-shell-css">
+  body{margin:0;background:#fafbfe;color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  #root>main{max-width:72rem;margin:0 auto;padding:2.5rem 1.25rem 3.5rem;line-height:1.6}
+  #root>main nav{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;font-size:.75rem;color:#64748b;margin-bottom:1rem}
+  #root>main a{color:#1e90ff;text-decoration:none;font-weight:600}
+  #root>main a:hover{text-decoration:underline}
+  #root>main h1{font-size:clamp(1.5rem,3vw,2.25rem);font-weight:800;line-height:1.2;color:#0f172a;margin:0 0 .75rem;letter-spacing:-.02em}
+  #root>main h2{font-size:1.25rem;font-weight:700;color:#0f172a;margin:2rem 0 .75rem}
+  #root>main img{display:block;width:240px;max-width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:1rem;background:#f1f5f9;box-shadow:0 10px 25px rgba(15,23,42,.12);margin:1.25rem 0}
+  #root>main p{margin:.75rem 0;color:#334155;font-size:.95rem;max-width:48rem}
+  #root>main ul{list-style:none;padding:0;margin:.75rem 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:.75rem}
+  #root>main li{background:#fff;border:1px solid #e2e8f0;border-radius:.75rem;padding:.75rem 1rem;font-size:.875rem;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+</style>`;
+
+  // Inject styled semantic HTML inside #root for crawlers and clean first paint (replaced by React createRoot on hydration)
   if (seoData.ssrHtml) {
-    html = html.replace('<div id="root"></div>', `<div id="root">${seoData.ssrHtml}</div>`);
+    html = html.replace('<div id="root"></div>', `<div id="root">${SSR_SHELL_STYLE}${seoData.ssrHtml}</div>`);
   }
 
   return html;
