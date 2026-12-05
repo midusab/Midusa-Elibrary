@@ -19,12 +19,14 @@ export default function CategoryLanding() {
   const [otherCategories, setOtherCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let mounted = true;
     async function load() {
       setLoading(true);
       setNotFound(false);
+      setLoadError(false);
       try {
         const [catData, allCats] = await Promise.all([
           getCategoryBySlug(slug),
@@ -48,7 +50,7 @@ export default function CategoryLanding() {
           )
         );
       } catch {
-        if (mounted) setNotFound(true);
+        if (mounted) setLoadError(true);
       } finally {
         if (mounted) setLoading(false);
       }
@@ -63,12 +65,36 @@ export default function CategoryLanding() {
   if (loading) {
     return (
       <div className="min-h-screen py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <SEO title="Categories | MidusaElibrary" noindex={false} />
         <div className="h-8 w-56 bg-slate-200/70 rounded-lg animate-pulse mb-4" />
         <div className="h-4 w-96 max-w-full bg-slate-200/60 rounded-lg animate-pulse mb-8" />
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
           {Array.from({ length: 10 }).map((_, i) => (
             <BookCardSkeleton key={i} />
           ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError && !category) {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center p-4">
+        <SEO title="eBook Categories | MidusaElibrary" noindex={false} />
+        <div className="max-w-md w-full text-center bg-white border border-slate-200 rounded-2xl p-8 shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#1E90FF] flex items-center justify-center mx-auto mb-3">
+            <FiBookOpen className="w-6 h-6" />
+          </div>
+          <h1 className="text-xl font-bold text-slate-900 mb-2">Unable to Load Category</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mb-5">
+            Our catalog is taking a moment to respond. Please browse all categories or refresh.
+          </p>
+          <Link
+            to="/categories"
+            className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#1E90FF] text-white text-xs sm:text-sm font-bold hover:bg-[#167CD9] transition-colors"
+          >
+            Browse All Categories
+          </Link>
         </div>
       </div>
     );

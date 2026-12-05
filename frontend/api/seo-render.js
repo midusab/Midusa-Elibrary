@@ -3,11 +3,17 @@ import path from 'node:path';
 import process from 'node:process';
 
 const SITE_ORIGIN = 'https://midusaelibrary.co.ke';
+const PRIVATE_PREFIXES = ['/admin', '/dashboard', '/checkout', '/cart', '/wishlist', '/login', '/register'];
 const API_ORIGIN = (
   process.env.SEO_API_ORIGIN ||
   process.env.VITE_API_ORIGIN ||
   'https://midusa-elibrary-api.onrender.com'
 ).replace(/\/+$/, '');
+
+function isPrivatePath(pathname) {
+  const clean = String(pathname || '/').split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
+  return PRIVATE_PREFIXES.some((p) => clean === p || clean.startsWith(`${p}/`));
+}
 
 let cachedTemplate = null;
 
@@ -91,104 +97,113 @@ export function injectSeoIntoHtml(templateHtml, seoData) {
     : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1';
   const googlebotValue = seoData.noindex ? 'noindex, nofollow' : 'index, follow';
 
-  html = replaceOrInsertTag(html, /<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+  html = replaceOrInsertTag(html, /<title[^>]*>[\s\S]*?<\/title>/i, `<title data-rh="true">${safeTitle}</title>`);
   html = replaceOrInsertTag(
     html,
-    /<meta\s+name=["']title["'][^>]*>/i,
-    `<meta name="title" content="${safeTitleAttr}" />`
+    /<meta[^>]*name=["']title["'][^>]*>/i,
+    `<meta data-rh="true" name="title" content="${safeTitleAttr}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<meta\s+name=["']description["'][^>]*>/i,
-    `<meta name="description" content="${safeDescAttr}" />`
+    /<meta[^>]*name=["']description["'][^>]*>/i,
+    `<meta data-rh="true" name="description" content="${safeDescAttr}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<meta\s+name=["']robots["'][^>]*>/i,
-    `<meta name="robots" content="${robotsValue}" />`
+    /<meta[^>]*name=["']robots["'][^>]*>/i,
+    `<meta data-rh="true" name="robots" content="${robotsValue}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<meta\s+name=["']googlebot["'][^>]*>/i,
-    `<meta name="googlebot" content="${googlebotValue}" />`
+    /<meta[^>]*name=["']googlebot["'][^>]*>/i,
+    `<meta data-rh="true" name="googlebot" content="${googlebotValue}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<link\s+rel=["']canonical["'][^>]*>/i,
-    `<link rel="canonical" href="${safeCanonical}" />`
+    /<link[^>]*rel=["']canonical["'][^>]*>/i,
+    `<link data-rh="true" rel="canonical" href="${safeCanonical}" />`
   );
 
   // Open Graph
   html = replaceOrInsertTag(
     html,
-    /<meta\s+property=["']og:type["'][^>]*>/i,
-    `<meta property="og:type" content="${safeOgType}" />`
+    /<meta[^>]*property=["']og:type["'][^>]*>/i,
+    `<meta data-rh="true" property="og:type" content="${safeOgType}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<meta\s+property=["']og:url["'][^>]*>/i,
-    `<meta property="og:url" content="${safeCanonical}" />`
+    /<meta[^>]*property=["']og:url["'][^>]*>/i,
+    `<meta data-rh="true" property="og:url" content="${safeCanonical}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<meta\s+property=["']og:title["'][^>]*>/i,
-    `<meta property="og:title" content="${safeTitleAttr}" />`
+    /<meta[^>]*property=["']og:title["'][^>]*>/i,
+    `<meta data-rh="true" property="og:title" content="${safeTitleAttr}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<meta\s+property=["']og:description["'][^>]*>/i,
-    `<meta property="og:description" content="${safeDescAttr}" />`
+    /<meta[^>]*property=["']og:description["'][^>]*>/i,
+    `<meta data-rh="true" property="og:description" content="${safeDescAttr}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<meta\s+property=["']og:image["'][^>]*>/i,
-    `<meta property="og:image" content="${safeOgImage}" />`
+    /<meta[^>]*property=["']og:image["'][^>]*>/i,
+    `<meta data-rh="true" property="og:image" content="${safeOgImage}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<meta\s+property=["']og:image:secure_url["'][^>]*>/i,
-    `<meta property="og:image:secure_url" content="${safeOgImage}" />`
+    /<meta[^>]*property=["']og:image:secure_url["'][^>]*>/i,
+    `<meta data-rh="true" property="og:image:secure_url" content="${safeOgImage}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<meta\s+property=["']og:image:alt["'][^>]*>/i,
-    `<meta property="og:image:alt" content="${safeTitleAttr}" />`
+    /<meta[^>]*property=["']og:image:alt["'][^>]*>/i,
+    `<meta data-rh="true" property="og:image:alt" content="${safeTitleAttr}" />`
   );
 
   // Twitter
   html = replaceOrInsertTag(
     html,
-    /<meta\s+name=["']twitter:url["'][^>]*>/i,
-    `<meta name="twitter:url" content="${safeCanonical}" />`
+    /<meta[^>]*name=["']twitter:url["'][^>]*>/i,
+    `<meta data-rh="true" name="twitter:url" content="${safeCanonical}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<meta\s+name=["']twitter:title["'][^>]*>/i,
-    `<meta name="twitter:title" content="${safeTitleAttr}" />`
+    /<meta[^>]*name=["']twitter:title["'][^>]*>/i,
+    `<meta data-rh="true" name="twitter:title" content="${safeTitleAttr}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<meta\s+name=["']twitter:description["'][^>]*>/i,
-    `<meta name="twitter:description" content="${safeDescAttr}" />`
+    /<meta[^>]*name=["']twitter:description["'][^>]*>/i,
+    `<meta data-rh="true" name="twitter:description" content="${safeDescAttr}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<meta\s+name=["']twitter:image["'][^>]*>/i,
-    `<meta name="twitter:image" content="${safeOgImage}" />`
+    /<meta[^>]*name=["']twitter:image["'][^>]*>/i,
+    `<meta data-rh="true" name="twitter:image" content="${safeOgImage}" />`
   );
   html = replaceOrInsertTag(
     html,
-    /<meta\s+name=["']twitter:image:alt["'][^>]*>/i,
-    `<meta name="twitter:image:alt" content="${safeTitleAttr}" />`
+    /<meta[^>]*name=["']twitter:image:alt["'][^>]*>/i,
+    `<meta data-rh="true" name="twitter:image:alt" content="${safeTitleAttr}" />`
   );
 
   // Replace existing static JSON-LD script in <head> with route-specific Schema.org JSON-LD
-  html = html.replace(/<script\s+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi, '');
+  html = html.replace(/<script[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi, '');
   if (seoData.schema) {
     const safeJsonLd = JSON.stringify(seoData.schema).replace(/<\/script>/gi, '<\\/script>');
     html = html.replace(
       '</head>',
-      `  <script type="application/ld+json">${safeJsonLd}</script>\n  </head>`
+      `  <script data-rh="true" type="application/ld+json">${safeJsonLd}</script>\n  </head>`
+    );
+  }
+
+  // Embed serialized book bootstrap payload for instant React hydration when available
+  if (seoData.book && !seoData.noindex) {
+    const safeBookJson = JSON.stringify(seoData.book).replace(/</g, '\\u003c');
+    html = html.replace(
+      '</head>',
+      `  <script id="__MIDUSA_BOOK_DATA__" type="application/json">${safeBookJson}</script>\n  </head>`
     );
   }
 
@@ -219,19 +234,45 @@ export default async function handler(req, res) {
   }
 
   const templateHtml = await loadIndexTemplate(host);
+  const cleanTargetPath = targetPath.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
+
+  // Fast-path private/restricted routes directly without waiting on backend cold starts
+  if (isPrivatePath(cleanTargetPath)) {
+    const privateHtml = injectSeoIntoHtml(templateHtml, {
+      noindex: true,
+      title: 'MidusaElibrary',
+      description: 'Private account and checkout area on MidusaElibrary.',
+      canonicalUrl: `${SITE_ORIGIN}${cleanTargetPath}`,
+      ogType: 'website',
+      ogImage: `${SITE_ORIGIN}/og-image.jpg`,
+      schema: null,
+      ssrHtml: '',
+    });
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).send(privateHtml);
+  }
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
+    const timeout = setTimeout(() => controller.abort(), 8500);
     const seoRes = await fetch(
-      `${API_ORIGIN}/api/seo/page?path=${encodeURIComponent(targetPath)}`,
+      `${API_ORIGIN}/api/seo/page?path=${encodeURIComponent(cleanTargetPath)}`,
       { signal: controller.signal }
     );
     clearTimeout(timeout);
 
     if (!seoRes.ok) {
+      const fallbackHtml = replaceOrInsertTag(
+        templateHtml,
+        /<link[^>]*rel=["']canonical["'][^>]*>/i,
+        `<link data-rh="true" rel="canonical" href="${escapeHtmlAttr(`${SITE_ORIGIN}${cleanTargetPath === '/' ? '' : cleanTargetPath}`)}" />`
+      );
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      return res.status(200).send(templateHtml);
+      res.setHeader('X-Robots-Tag', 'index, follow');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).send(fallbackHtml);
     }
 
     const seoData = await seoRes.json();
@@ -247,7 +288,11 @@ export default async function handler(req, res) {
     const renderedHtml = injectSeoIntoHtml(templateHtml, seoData);
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    if (statusCode === 200 && !seoData.noindex) {
+    if (seoData.noindex) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      res.setHeader('Cache-Control', 'no-store');
+    } else if (statusCode === 200) {
+      res.setHeader('X-Robots-Tag', 'index, follow');
       res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
     } else {
       res.setHeader('Cache-Control', 'no-store');
@@ -255,9 +300,15 @@ export default async function handler(req, res) {
 
     return res.status(statusCode).send(renderedHtml);
   } catch {
-    // Graceful fallback to SPA HTML if API is temporarily waking up
+    // Graceful fallback to SPA HTML if API is temporarily waking up (never inject noindex on public routes)
+    const fallbackHtml = replaceOrInsertTag(
+      templateHtml,
+      /<link[^>]*rel=["']canonical["'][^>]*>/i,
+      `<link data-rh="true" rel="canonical" href="${escapeHtmlAttr(`${SITE_ORIGIN}${cleanTargetPath === '/' ? '' : cleanTargetPath}`)}" />`
+    );
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('X-Robots-Tag', 'index, follow');
     res.setHeader('Cache-Control', 'no-store');
-    return res.status(200).send(templateHtml);
+    return res.status(200).send(fallbackHtml);
   }
 }

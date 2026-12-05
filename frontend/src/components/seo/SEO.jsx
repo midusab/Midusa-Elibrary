@@ -26,10 +26,12 @@ export default function SEO({
   const canonicalUrl = canonical || (cleanPath === '/' ? siteUrl : `${siteUrl}${cleanPath}`);
 
   // Resolve absolute image URL
-  let fullImageUrl = ogImage;
+  let fullImageUrl = ogImage || DEFAULT_OG_IMAGE;
   if (!fullImageUrl.startsWith('http://') && !fullImageUrl.startsWith('https://')) {
     fullImageUrl = `${siteUrl}${fullImageUrl.startsWith('/') ? '' : '/'}${fullImageUrl}`;
   }
+
+  const isNoindex = Boolean(noindex);
 
   return (
     <Helmet>
@@ -43,9 +45,9 @@ export default function SEO({
       {/* Crawl Directives */}
       <meta
         name="robots"
-        content={noindex ? 'noindex, nofollow' : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'}
+        content={isNoindex ? 'noindex, nofollow' : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'}
       />
-      <meta name="googlebot" content={noindex ? 'noindex, nofollow' : 'index, follow'} />
+      <meta name="googlebot" content={isNoindex ? 'noindex, nofollow' : 'index, follow'} />
 
       {/* Open Graph / Facebook */}
       <meta property="og:type" content={ogType} />

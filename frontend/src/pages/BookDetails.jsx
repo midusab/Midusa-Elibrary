@@ -18,10 +18,10 @@ import {
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Breadcrumb from '../components/common/Breadcrumb';
-import { getBookById, getBooks, getAuthorByName, recordBookClick, getBookReviews, createReview, deleteReview } from '../services/api';
+import { getBookById, getSsrBookData, getBooks, getAuthorByName, recordBookClick, getBookReviews, createReview, deleteReview } from '../services/api';
 import { formatPrice } from '../utils/currency';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../utils/imageUrl';
-import { buildBookSeo, getCategoryPath } from '../utils/seo';
+import { buildBookSeo, getCategoryPath, humanizeSlug } from '../utils/seo';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
@@ -35,11 +35,14 @@ export default function BookDetails() {
   const bookIdentifier = slug || id;
   const location = useLocation();
   const navigate = useNavigate();
-  const [book, setBook] = useState(null);
+  const initialSsrBook = getSsrBookData(bookIdentifier);
+  const [book, setBook] = useState(initialSsrBook);
   const [relatedBooks, setRelatedBooks] = useState([]);
   const [authorBooks, setAuthorBooks] = useState([]);
-  const [reviewsList, setReviewsList] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [reviewsList, setReviewsList] = useState(Array.isArray(initialSsrBook?.reviews) ? initialSsrBook.reviews : []);
+  const [isLoading, setIsLoading] = useState(!initialSsrBook);
+  const [loadError, setLoadError] = useState(false);
+  const [retryToken, setRetryToken] = useState(0);
   const [isAdded, setIsAdded] = useState(false);
 
   // Review form state
@@ -65,15 +68,25 @@ export default function BookDetails() {
     let isMounted = true;
 
     async function load() {
-      setIsLoading(true);
+      const ssrBook = getSsrBookData(bookIdentifier);
+      if (ssrBook) {
+        setBook(ssrBook);
+        setLoadError(false);
+        setIsLoading(false);
+      } else {
+        setIsLoading(true);
+        setLoadError(false);
+      }
+
       try {
-        const item = await getBookById(bookIdentifier);
+        const item = ssrBook || (await getBookById(bookIdentifier));
         if (!isMounted) return;
         setBook(item || null);
+        setLoadError(false);
 
         if (item) {
-          // Redirect legacy /book/:id URLs to the canonical SEO /books/:slug URL
-          if (item.slug && location.pathname.startsWith('/book/')) {
+          // Redirect legacy /book/:id or UUID URLs to the canonical SEO /books/:slug URL
+          if (item.slug && (location.pathname.startsWith('/book/') || (bookIdentifier && bookIdentifier !== item.slug))) {
             navigate(`/books/${item.slug}`, { replace: true });
           }
 
@@ -85,7 +98,7 @@ export default function BookDetails() {
             setReviewsList(item.reviews);
           } else {
             getBookReviews(item.id).then((r) => {
-              if (r && r.success && Array.isArray(r.reviews)) {
+              if (isMounted && r && r.success && Array.isArray(r.reviews)) {
                 setReviewsList(r.reviews);
               }
             }).catch(() => {});
@@ -116,7 +129,9 @@ export default function BookDetails() {
         }
       } catch (err) {
         console.error('Error loading book details:', err);
-        if (isMounted) setBook(null);
+        if (isMounted) {
+          setLoadError(true);
+        }
       } finally {
         if (isMounted) setIsLoading(false);
       }
@@ -127,7 +142,7 @@ export default function BookDetails() {
     return () => {
       isMounted = false;
     };
-  }, [bookIdentifier, location.pathname, navigate]);
+  }, [bookIdentifier, location.pathname, navigate, retryToken]);
 
   useEffect(() => {
     if (user && !reviewName) {
@@ -136,16 +151,48 @@ export default function BookDetails() {
     }
   }, [user, reviewName]);
 
-  if (isLoading) {
+  const fallbackBookTitle = humanizeSlug(bookIdentifier);
+
+  if (isLoading && !book) {
     return (
       <div className="min-h-[70vh] bg-white flex flex-col items-center justify-center p-4">
+        <SEO
+          title={fallbackBookTitle ? `${fallbackBookTitle} | Buy Ebook Online - MidusaElibrary` : 'MidusaElibrary'}
+          noindex={false}
+        />
         <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mb-3" />
         <p className="text-xs text-slate-400">Loading book details...</p>
       </div>
     );
   }
 
-  if (!book) {
+  if (loadError && !book) {
+    return (
+      <div className="min-h-[70vh] bg-white flex items-center justify-center p-4">
+        <SEO
+          title={fallbackBookTitle ? `${fallbackBookTitle} | Buy Ebook Online - MidusaElibrary` : 'MidusaElibrary'}
+          noindex={false}
+        />
+        <Card hover={false} className="p-8 text-center max-w-sm w-full bg-white border border-slate-200 rounded-2xl">
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#1E90FF] flex items-center justify-center mx-auto mb-3">
+            <FiBookOpen className="w-6 h-6" />
+          </div>
+          <h1 className="text-lg font-bold text-slate-900 mb-1">Unable to Load Book</h1>
+          <p className="text-xs text-slate-500 mb-5">Our catalog is taking a moment to respond. Please try again.</p>
+          <div className="flex flex-col gap-2">
+            <Button size="sm" className="w-full" onClick={() => setRetryToken((t) => t + 1)}>
+              Retry
+            </Button>
+            <Link to="/library">
+              <Button variant="outline" size="sm" className="w-full">Browse Library</Button>
+            </Link>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  if (!book || book.isPublished === false) {
     return (
       <div className="min-h-[70vh] bg-white flex items-center justify-center p-4">
         <SEO title="Book Not Found | MidusaElibrary" noindex={true} />

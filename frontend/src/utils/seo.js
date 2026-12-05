@@ -33,6 +33,15 @@ export function getCategoryPath(categoryOrName, explicitSlug = '') {
   return `/categories/${slug}`;
 }
 
+export function humanizeSlug(slug) {
+  const cleaned = String(slug || '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return cleaned.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 export function truncateAtWord(text, maxLength = 160) {
   const normalized = String(text || '').replace(/\s+/g, ' ').trim();
   if (!normalized) return '';
@@ -181,6 +190,7 @@ export function buildBookSeo(book, effectivePrice, reviewsList = []) {
     canonical,
     ogImage: image,
     ogType: 'book',
+    noindex: false,
     schema,
   };
 }

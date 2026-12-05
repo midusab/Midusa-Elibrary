@@ -87,8 +87,40 @@
       "destination": "/api/seo-render?path=/refund-policy"
     },
     {
+      "source": "/admin",
+      "destination": "/api/seo-render?path=/admin"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/api/seo-render?path=/admin/:path*"
+    },
+    {
+      "source": "/dashboard",
+      "destination": "/api/seo-render?path=/dashboard"
+    },
+    {
+      "source": "/checkout",
+      "destination": "/api/seo-render?path=/checkout"
+    },
+    {
+      "source": "/cart",
+      "destination": "/api/seo-render?path=/cart"
+    },
+    {
+      "source": "/wishlist",
+      "destination": "/api/seo-render?path=/wishlist"
+    },
+    {
+      "source": "/login",
+      "destination": "/api/seo-render?path=/login"
+    },
+    {
+      "source": "/register",
+      "destination": "/api/seo-render?path=/register"
+    },
+    {
       "source": "/(.*)",
-      "destination": "/index.html"
+      "destination": "/"
     }
   ]
 }

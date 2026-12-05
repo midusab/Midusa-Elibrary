@@ -53,7 +53,31 @@ function indexBooks(booksList) {
       const singleKey = `single_${b.id}`;
       booksCache.set(singleKey, { data: b, timestamp: now });
       setStorage(singleKey, { data: b, timestamp: now });
+      if (b.slug && b.slug !== b.id) {
+        const slugKey = `single_${b.slug}`;
+        booksCache.set(slugKey, { data: b, timestamp: now });
+        setStorage(slugKey, { data: b, timestamp: now });
+      }
     }
+  }
+}
+
+/**
+ * Read SSR-embedded book payload injected by /api/seo-render when available.
+ */
+export function getSsrBookData(identifier) {
+  if (typeof document === 'undefined' || !identifier) return null;
+  try {
+    const el = document.getElementById('__MIDUSA_BOOK_DATA__');
+    if (!el || !el.textContent) return null;
+    const parsed = JSON.parse(el.textContent);
+    if (!parsed || !parsed.id) return null;
+    const target = String(identifier).trim().toLowerCase();
+    const matchesId = String(parsed.id).toLowerCase() === target;
+    const matchesSlug = parsed.slug && String(parsed.slug).toLowerCase() === target;
+    return matchesId || matchesSlug ? parsed : null;
+  } catch {
+    return null;
   }
 }
 
@@ -177,6 +201,15 @@ export async function getBookById(id) {
   const cacheKey = `single_${id}`;
   const now = Date.now();
 
+  // 0. Check SSR-embedded payload first for instant hydration
+  const ssrBook = getSsrBookData(id);
+  if (ssrBook) {
+    const entry = { data: ssrBook, timestamp: now };
+    booksCache.set(cacheKey, entry);
+    setStorage(cacheKey, entry);
+    return ssrBook;
+  }
+
   // 1. Check memory cache
   let cached = booksCache.get(cacheKey);
   if (!cached) {
@@ -188,11 +221,15 @@ export async function getBookById(id) {
     return cached.data;
   }
 
-  // 2. Quick search across any active cached lists
+  // 2. Quick search across any active cached lists (match by id OR slug)
+  const targetLower = String(id || '').toLowerCase();
   for (const [, val] of booksCache.entries()) {
     if (val?.data?.books && Array.isArray(val.data.books)) {
       const found = val.data.books.find(
-        (b) => b.id === id || String(b.id) === String(id)
+        (b) =>
+          b.id === id ||
+          String(b.id) === String(id) ||
+          (b.slug && String(b.slug).toLowerCase() === targetLower)
       );
       if (found) {
         const entry = { data: found, timestamp: now };
@@ -209,17 +246,32 @@ export async function getBookById(id) {
   }
 
   const reqPromise = (async () => {
-    try {
-      const res = await fetch(`${API_BASE_URL}/books/${id}`);
-      if (res.ok) {
-        const data = await res.json();
-        const entry = { data, timestamp: Date.now() };
-        booksCache.set(cacheKey, entry);
-        setStorage(cacheKey, entry);
-        return data;
+    let lastError = null;
+    let confirmedNotFound = false;
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await fetch(`${API_BASE_URL}/books/${encodeURIComponent(id)}`);
+        if (res.ok) {
+          const data = await res.json();
+          const entry = { data, timestamp: Date.now() };
+          booksCache.set(cacheKey, entry);
+          setStorage(cacheKey, entry);
+          return data;
+        }
+        if (res.status === 404) {
+          confirmedNotFound = true;
+          break;
+        }
+        lastError = new Error(`Book fetch returned HTTP ${res.status}`);
+      } catch (err) {
+        lastError = err;
+        console.warn(`Book fetch attempt ${attempt + 1} failed for ${id}:`, err.message);
       }
-    } catch (err) {
-      console.warn(`Book fetch error for ${id}:`, err.message);
+
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+      }
     }
 
     const fallback = DEFAULT_BOOKS.find(b =>
@@ -231,8 +283,18 @@ export async function getBookById(id) {
       const entry = { data: fallback, timestamp: Date.now() };
       booksCache.set(cacheKey, entry);
       setStorage(cacheKey, entry);
+      return fallback;
     }
-    return fallback || null;
+
+    // Only return null on a confirmed 404; throw on transient network/5xx errors
+    // so BookDetails does not falsely render a 404 noindex page.
+    if (!confirmedNotFound && lastError) {
+      const transientErr = new Error(lastError.message || 'Temporary error loading book');
+      transientErr.isTransient = true;
+      throw transientErr;
+    }
+
+    return null;
   })().finally(() => pendingRequests.delete(cacheKey));
 
   pendingRequests.set(cacheKey, reqPromise);

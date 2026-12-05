@@ -72,15 +72,21 @@ const getSeoPageData = async (req, res) => {
           where: { id: identifier },
           include: {
             categories: true,
-            reviews: { select: { rating: true } },
+            reviews: {
+              orderBy: { created_at: 'desc' },
+              take: 50,
+            },
           },
         });
       } else {
         book = await prisma.books.findFirst({
-          where: { slug: identifier.toLowerCase() },
+          where: { slug: { equals: identifier, mode: 'insensitive' } },
           include: {
             categories: true,
-            reviews: { select: { rating: true } },
+            reviews: {
+              orderBy: { created_at: 'desc' },
+              take: 50,
+            },
           },
         });
       }
@@ -100,6 +106,10 @@ const getSeoPageData = async (req, res) => {
       }
 
       const basePrice = Number(book.price) || 0;
+      const discountPercent = Number(book.discount) || 0;
+      const originalPrice = discountPercent > 0
+        ? Math.round(basePrice / (1 - discountPercent / 100))
+        : basePrice;
       const saleInfo = await getDiscountedPriceForBook(book.id);
       const effectivePrice = (saleInfo.inSale && saleInfo.discountPercent > 0)
         ? Math.max(1, basePrice - Math.round(basePrice * (saleInfo.discountPercent / 100)))
@@ -108,17 +118,45 @@ const getSeoPageData = async (req, res) => {
       const formatted = {
         id: book.id,
         slug: book.slug || book.id,
+        bookUrl: `${SITE_ORIGIN}/books/${book.slug || book.id}`,
         title: book.title,
         author: book.author,
+        authorBio: book.author_bio || '',
         description: book.description || '',
         isbn: book.isbn || '',
         seoTitle: book.seo_title || '',
         seoDescription: book.seo_description || '',
+        isPublished: book.is_published !== false,
         category: book.categories?.name || 'General',
         categorySlug: book.categories?.slug || slugify(book.categories?.name || 'general', 60),
         coverImage: book.cover_url || '',
-        price: effectivePrice,
-        reviews: book.reviews || [],
+        hasPdf: Boolean(book.pdf_url),
+        price: basePrice,
+        originalPrice,
+        discountPercent,
+        discount: discountPercent,
+        rating: book.rating ? parseFloat(book.rating) : 0,
+        featured: Boolean(book.featured),
+        bestseller: Boolean(book.bestseller),
+        clicks: book.clicks_count || 0,
+        reviews: Array.isArray(book.reviews)
+          ? book.reviews.map((r) => ({
+              id: r.id,
+              user: r.reviewer_name,
+              reviewerName: r.reviewer_name,
+              rating: Number(r.rating) || 5,
+              comment: r.comment,
+              verifiedPurchase: Boolean(r.verified_purchase),
+              date: r.created_at
+                ? new Date(r.created_at).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  })
+                : 'Recent',
+              createdAt: r.created_at,
+            }))
+          : [],
       };
 
       const seoPayload = buildBookSeoPayload(formatted, effectivePrice);
@@ -157,6 +195,7 @@ const getSeoPageData = async (req, res) => {
         noindex: false,
         redirectUrl: needsCanonicalRedirect ? `${SITE_ORIGIN}/books/${book.slug}` : null,
         ...seoPayload,
+        book: formatted,
         ssrHtml,
       });
     }

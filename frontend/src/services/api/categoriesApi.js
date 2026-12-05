@@ -99,7 +99,10 @@ export async function getCategories() {
 export async function getCategoryBySlug(slug) {
   if (!slug) return null;
   const res = await fetch(`${API_BASE_URL}/categories/slug/${encodeURIComponent(slug)}`);
-  if (!res.ok) return null;
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(`Failed to fetch category (${res.status})`);
+  }
   return res.json();
 }
 

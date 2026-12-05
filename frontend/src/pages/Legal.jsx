@@ -24,12 +24,14 @@ export default function Legal() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [location.pathname, location.search]);
 
+  const cleanLegalPath = location.pathname.replace(/\/+$/, '') || '/legal';
+
   return (
     <div className="min-h-screen bg-slate-50/60 py-10 sm:py-16">
       <SEO
         title="Legal Terms, Privacy Policy & Refund Policy | MidusaElibrary"
         description="Review our customer privacy policy, digital goods refund terms, terms of service, and DMCA copyright policies for MidusaElibrary."
-        canonical="https://midusaelibrary.co.ke/legal"
+        canonical={`https://midusaelibrary.co.ke${cleanLegalPath}`}
       />
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
