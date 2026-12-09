@@ -195,6 +195,101 @@ export async function getBooks(params = {}) {
 }
 
 /**
+ * Score & filter an array of books locally for instant 0ms search suggestions.
+ */
+function searchBooksLocally(booksList, query, limit = 5) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q || !Array.isArray(booksList) || booksList.length === 0) return [];
+  const tokens = q.split(/\s+/).filter(Boolean);
+
+  const scored = [];
+  for (const b of booksList) {
+    if (!b) continue;
+    const title = (b.title || '').toLowerCase();
+    const author = (b.author || '').toLowerCase();
+    const category = (b.category || '').toLowerCase();
+    const combined = `${title} ${author} ${category}`;
+
+    if (!tokens.every((t) => combined.includes(t))) continue;
+
+    let score = 0;
+    if (title.startsWith(q)) score += 100;
+    else if (title.includes(q)) score += 60;
+    if (author.startsWith(q)) score += 45;
+    else if (author.includes(q)) score += 25;
+    if (category.includes(q)) score += 15;
+    if (b.bestseller) score += 5;
+    if (b.featured) score += 3;
+
+    scored.push({ book: b, score });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map((s) => s.book);
+}
+
+/**
+ * Pre-warm the full catalog cache in the background (e.g. on search input focus)
+ * so subsequent keystrokes resolve in 0ms from memory.
+ */
+export function prefetchBooksCatalog() {
+  const fullKey = getCacheKey({ limit: 200 });
+  if (!booksCache.has(fullKey) && !pendingRequests.has(fullKey)) {
+    getBooks({ limit: 200 }).catch(() => {});
+  }
+}
+
+/**
+ * Fast search for autocomplete: checks cached catalog in memory first (0ms),
+ * falling back to compact backend search with AbortSignal cancellation.
+ */
+export async function searchBooksFast(query, { limit = 5, signal } = {}) {
+  const trimmed = String(query || '').trim();
+  if (trimmed.length < 2) return [];
+
+  // 1. Check any cached catalog list in memory for instant 0ms results
+  let bestCachedList = null;
+  for (const [key, val] of booksCache.entries()) {
+    if (!key.startsWith('single_') && Array.isArray(val?.data?.books)) {
+      if (!bestCachedList || val.data.books.length > bestCachedList.length) {
+        bestCachedList = val.data.books;
+      }
+    }
+  }
+
+  // Fallback to sessionStorage catalog if memory cache is empty
+  if (!bestCachedList) {
+    const storedFull = getStorage(getCacheKey({ limit: 200 })) || getStorage(getCacheKey({ limit: 50 }));
+    if (Array.isArray(storedFull?.data?.books)) {
+      bestCachedList = storedFull.data.books;
+    }
+  }
+
+  if (bestCachedList && bestCachedList.length > 0) {
+    const localMatches = searchBooksLocally(bestCachedList, trimmed, limit);
+    if (localMatches.length > 0 || bestCachedList.length >= 20) {
+      return localMatches;
+    }
+  }
+
+  // 2. Check exact search cache
+  const searchCacheKey = `fastsearch:${trimmed.toLowerCase()}:${limit}`;
+  const cachedSearch = booksCache.get(searchCacheKey);
+  if (cachedSearch && Date.now() - cachedSearch.timestamp < CACHE_TTL_MS) {
+    return cachedSearch.data;
+  }
+
+  // 3. Fast compact network query with AbortSignal
+  const url = `${API_BASE_URL}/books?search=${encodeURIComponent(trimmed)}&limit=${limit}&compact=true`;
+  const res = await fetch(url, { signal });
+  if (!res.ok) return [];
+  const data = await res.json();
+  const books = Array.isArray(data?.books) ? data.books : [];
+  booksCache.set(searchCacheKey, { data: books, timestamp: Date.now() });
+  return books;
+}
+
+/**
  * Fetch a single book by ID from backend with 0ms fast lookup
  */
 export async function getBookById(id) {

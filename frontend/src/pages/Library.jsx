@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useDeferredValue } from 'react';
 import { motion } from 'framer-motion';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -44,6 +44,7 @@ export default function Library() {
   const currentPage = isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
 
   const [searchQuery, setSearchQuery] = useState(urlSearch);
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearch);
   const [selectedPriceRange, setSelectedPriceRange] = useState('all');
 
@@ -115,15 +116,13 @@ export default function Library() {
   const filteredBooks = useMemo(() => {
     let list = Array.isArray(allBooks) ? [...allBooks] : [];
 
-    // Search query
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      list = list.filter(
-        (b) =>
-          b.title?.toLowerCase().includes(q) ||
-          b.author?.toLowerCase().includes(q) ||
-          b.category?.toLowerCase().includes(q)
-      );
+    // Search query (multi-token fast matching)
+    if (deferredSearchQuery.trim()) {
+      const tokens = deferredSearchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
+      list = list.filter((b) => {
+        const haystack = `${b.title || ''} ${b.author || ''} ${b.category || ''}`.toLowerCase();
+        return tokens.every((t) => haystack.includes(t));
+      });
     }
 
     // Price range filter
@@ -176,7 +175,7 @@ export default function Library() {
     }
 
     return list;
-  }, [allBooks, searchQuery, selectedCategory, selectedAuthor, selectedPriceRange, dynamicPriceRanges, sortBy, searchParams]);
+  }, [allBooks, deferredSearchQuery, selectedCategory, selectedAuthor, selectedPriceRange, dynamicPriceRanges, sortBy, searchParams]);
 
   // Pagination calculation
   const totalItems = filteredBooks.length;

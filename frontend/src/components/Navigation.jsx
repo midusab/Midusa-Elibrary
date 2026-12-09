@@ -20,7 +20,7 @@ import { resolveCoverUrl } from '../utils/imageUrl';
 import { getBookPath } from '../utils/seo';
 
 
-import { getBooks } from '../services/api';
+import { searchBooksFast, prefetchBooksCatalog } from '../services/api';
 import { formatPrice } from '../utils/currency';
 import Logo from '../assets/logo.jpg';
 
@@ -97,7 +97,7 @@ export default function Navigation() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Live debounced search suggestions
+  // Fast debounced & abort-controlled search suggestions
   useEffect(() => {
     const trimmed = searchQuery.trim();
     if (trimmed.length < 2) {
@@ -105,23 +105,27 @@ export default function Navigation() {
     }
 
     let isMounted = true;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
         setIsSearching(true);
-        const res = await getBooks({ search: trimmed, limit: 4 });
+        const results = await searchBooksFast(trimmed, { limit: 5, signal: controller.signal });
         if (isMounted) {
-          setSuggestions(Array.isArray(res?.books) ? res.books : []);
+          setSuggestions(Array.isArray(results) ? results : []);
           setIsSuggestionsOpen(true);
         }
-      } catch {
-        if (isMounted) setSuggestions([]);
+      } catch (err) {
+        if (err?.name !== 'AbortError' && isMounted) {
+          setSuggestions([]);
+        }
       } finally {
         if (isMounted) setIsSearching(false);
       }
-    }, 100);
+    }, 60);
 
     return () => {
       isMounted = false;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [searchQuery]);
@@ -213,13 +217,13 @@ export default function Navigation() {
 
           {/* 2. Center: Centered Navigation Items (Shop + Extended Search Bar) */}
           <div className="flex-1 flex items-center justify-center gap-3.5 max-w-xl lg:max-w-2xl xl:max-w-3xl mx-auto">
-            {/* Centered Shop Link */}
+            {/* Centered Shop Link - Red by default, faded red on click/active */}
             <Link
               to="/library"
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all duration-150 flex-shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all duration-150 flex-shrink-0 active:bg-[#F40009]/55 active:border-[#F40009]/55 active:scale-[0.98] ${
                 isActive('/library')
-                  ? 'text-white bg-[#F40009] shadow-md shadow-[#F40009]/25 border border-[#F40009]'
-                  : 'text-slate-700 hover:text-[#F40009] hover:bg-white/90 border border-white/80 liquid-glass-pill'
+                  ? 'text-white bg-[#F40009]/75 shadow-sm shadow-[#F40009]/15 border border-[#F40009]/75 hover:bg-[#F40009]/85'
+                  : 'text-white bg-[#F40009] hover:bg-[#dc0008] shadow-md shadow-[#F40009]/25 border border-[#F40009]'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
@@ -246,6 +250,7 @@ export default function Navigation() {
                 value={searchQuery}
                 onChange={handleQueryChange}
                 onFocus={() => {
+                  prefetchBooksCatalog();
                   if (searchQuery.trim().length >= 2 && suggestions.length > 0) {
                     setIsSuggestionsOpen(true);
                   }
@@ -510,13 +515,17 @@ export default function Navigation() {
             <Link
               to="/library"
               onClick={() => setIsMobileMenuOpen(false)}
-              className="flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/80 transition-colors"
+              className={`flex items-center justify-between px-3 py-2.5 rounded-xl transition-all active:bg-[#F40009]/55 ${
+                isActive('/library')
+                  ? 'bg-[#F40009]/75 text-white'
+                  : 'bg-[#F40009] hover:bg-[#dc0008] text-white shadow-sm'
+              }`}
             >
               <span className="flex items-center gap-2.5">
-                <BookOpen className="w-4 h-4 text-[#F40009]" />
-                <span className="text-[#F40009] font-bold">Shop Catalog</span>
+                <BookOpen className="w-4 h-4 text-white" />
+                <span className="text-white font-bold">Shop Catalog</span>
               </span>
-              <ArrowRight className="w-4 h-4 text-[#F40009]" />
+              <ArrowRight className="w-4 h-4 text-white" />
             </Link>
             <Link
               to="/wishlist"

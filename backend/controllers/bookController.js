@@ -11,7 +11,7 @@ function formatBook(book, includePdf = false) {
   const currentPrice = book.price || 0;
   const discountPercent = Number(book.discount) || 0;
   const originalPrice = discountPercent > 0
-    ? Math.round(currentPrice / (1 - discountPercent / 100))
+    ? Math.max(currentPrice + 5, Math.round((currentPrice / (1 - discountPercent / 100)) / 5) * 5)
     : currentPrice;
   const slug = book.slug || book.id;
 
@@ -86,6 +86,7 @@ const getBooks = async (req, res) => {
       sortOrder = 'desc',
       featured,
       bestseller,
+      compact,
     } = req.query;
 
     const cacheKey = `books:list:${JSON.stringify(req.query)}`;
@@ -135,26 +136,30 @@ const getBooks = async (req, res) => {
     if (featured   === 'true') where.featured   = true;
     if (bestseller === 'true') where.bestseller = true;
 
+    const isCompact = compact === 'true';
+    const include = isCompact ? { categories: true } : bookInclude;
+
     const [total, books] = await Promise.all([
-      prisma.books.count({ where }),
+      isCompact ? Promise.resolve(0) : prisma.books.count({ where }),
       prisma.books.findMany({
         where,
-        include:  bookInclude,
+        include,
         skip,
         take:    safeLimit,
         orderBy: { [safeSortBy]: safeSortOrder },
       }),
     ]);
 
-    let formattedBooks = books.map(formatBook);
+    let formattedBooks = books.map((b) => formatBook(b, false));
+    const resolvedTotal = isCompact ? formattedBooks.length : total;
 
     const result = {
       books: formattedBooks,
       pagination: {
         page:       safePage,
         limit:      safeLimit,
-        total:      total,
-        totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+        total:      resolvedTotal,
+        totalPages: Math.max(1, Math.ceil(resolvedTotal / safeLimit)),
       },
     };
 
