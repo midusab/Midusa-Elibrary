@@ -1,14 +1,9 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 
-const isCustomProdDomain =
-  typeof window !== 'undefined' &&
-  (window.location.hostname === 'midusaelibrary.co.ke' ||
-    window.location.hostname === 'www.midusaelibrary.co.ke');
-
 const firebaseConfig = {
   apiKey:            import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyAgqt3Pp2auYbN85P3fzhUKE9s_SnUfBJg',
-  authDomain:        isCustomProdDomain ? window.location.hostname : (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'midusaelibrary.firebaseapp.com'),
+  authDomain:        import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'midusaelibrary.firebaseapp.com',
   projectId:         import.meta.env.VITE_FIREBASE_PROJECT_ID || 'midusaelibrary',
   storageBucket:     import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'midusaelibrary.firebasestorage.app',
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '981538710632',
