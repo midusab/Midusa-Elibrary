@@ -244,60 +244,36 @@ function computeBookPricing(bookInput, signals) {
   const reviewCount = reviewInfo?.count || 0;
   const conversionRate = bookClicks > 0 ? bookSales / bookClicks : 0;
 
-  // 1. Category Bayesian price anchor clamped to the 80–105 KSh range
-  const rawCatAvg = catStat?.catalogAvg || signals.storeBenchmarkPrice || DEFAULT_MARKET_PRICE;
-  const catCatalogAvg = Math.max(MIN_SELLING_PRICE, Math.min(MAX_SELLING_PRICE, rawCatAvg));
-  let categoryAnchor = catCatalogAvg * 0.75 + Math.max(MIN_SELLING_PRICE, Math.min(MAX_SELLING_PRICE, signals.storeBenchmarkPrice || DEFAULT_MARKET_PRICE)) * 0.25;
-  let anchorSource = `${category || 'Category'} market benchmark`;
-
-  if (catStat && catStat.soldUnits > 0) {
-    const catSoldAvg = catStat.soldRevenue / catStat.soldUnits;
-    const boundedCatSoldAvg = Math.max(MIN_SELLING_PRICE, Math.min(MAX_SELLING_PRICE, catSoldAvg));
-    const catWeight = catStat.soldUnits / (catStat.soldUnits + 6);
-    const blendedCat = boundedCatSoldAvg * catWeight + catCatalogAvg * (1 - catWeight);
-    categoryAnchor = blendedCat * 0.75 + DEFAULT_MARKET_PRICE * 0.25;
-    anchorSource = `${category || 'Category'} (${catStat.soldUnits} sold, ${catStat.tierLabel})`;
-  }
-
-  // Respect existing book price tier within 80–105 KSh when updating an existing book
-  const numExistingPrice = Number(existingPrice) || 0;
-  const clampedExisting = numExistingPrice > 0
-    ? Math.max(MIN_SELLING_PRICE, Math.min(MAX_SELLING_PRICE, numExistingPrice))
-    : 0;
-
-  const startingAnchor = clampedExisting > 0
-    ? clampedExisting * 0.45 + categoryAnchor * 0.55
-    : categoryAnchor;
-
-  // 2. Adjust selling price using category performance, book sales, author velocity, quality,
-  //    and a deterministic per-book offset so titles distribute across 80, 85, 90, 95, 100, 105
+  // 1. Category tier baseline centered in the 80–105 KSh range (prevents ceiling clustering at 105)
   const catTier = catStat?.performanceTier || 'emerging';
-  const bookHash = getBookVariationHash(bookInput);
-  let priceOffset = ((bookHash % 4) - 1) * 5; // -5, 0, +5, +10
+  const tierBase = catTier === 'top' ? 95 : catTier === 'steady' ? 90 : 85;
+  const anchorSource = catStat && catStat.soldUnits > 0
+    ? `${category || 'Category'} (${catStat.soldUnits} sold, ${catStat.tierLabel})`
+    : `${category || 'Category'} market benchmark`;
 
-  if (catTier === 'top') priceOffset += 5;
-  else if (catTier === 'emerging') priceOffset -= 5;
+  // 2. Distribute selling price across 80, 85, 90, 95, 100, 105 using behavioral signals + per-book hash
+  const bookHash = getBookVariationHash(bookInput);
+  const hashSlot = ((bookHash % 5) - 2) * 5; // -10, -5, 0, +5, +10
+  let signalBoost = 0;
 
   if (bookSales >= 3 || (bookSales >= 2 && bookSales >= signals.avgBookSales * 2)) {
-    priceOffset += 5;
+    signalBoost += 5;
   } else if (bookSales >= 1) {
-    priceOffset += 5;
+    signalBoost += 5;
   }
 
-  if (effectiveRating >= 4.7) priceOffset += 5;
-  else if (effectiveRating > 0 && effectiveRating < 3.5) priceOffset -= 5;
+  if (effectiveRating >= 4.7) signalBoost += 5;
+  else if (effectiveRating > 0 && effectiveRating < 3.5) signalBoost -= 5;
 
-  if (reviewCount >= 5) priceOffset += 5;
-  if (authorStat && authorStat.soldUnits >= 2) priceOffset += 5;
-  if (bestseller || featured) priceOffset += 5;
+  if (bestseller || featured) signalBoost += 5;
 
   const sellingPrice = roundToNearestFive(
-    startingAnchor + priceOffset,
+    tierBase + hashSlot + signalBoost,
     MIN_SELLING_PRICE,
     MAX_SELLING_PRICE
   );
 
-  // 3. Determine behavioral discount % (divisible by 5, varied per book so values don't repeat)
+  // 3. Determine behavioral discount % (divisible by 5, varied per book, original price capped at 105)
   let baseDiscount = 15;
   let behaviorTier = 'Balanced Market Demand';
 
@@ -308,10 +284,10 @@ function computeBookPricing(bookInput, signals) {
     baseDiscount = catTier === 'top' ? 10 : 15;
     behaviorTier = 'Active Seller Momentum';
   } else if (bookClicks >= 8 && conversionRate < 0.05) {
-    baseDiscount = catTier === 'emerging' ? 25 : 20;
+    baseDiscount = catTier === 'emerging' ? 20 : 15;
     behaviorTier = 'High Curiosity / Price-Sensitivity Boost';
   } else if (bookClicks >= 3 && bookSales === 0) {
-    baseDiscount = catTier === 'emerging' ? 25 : 20;
+    baseDiscount = catTier === 'emerging' ? 20 : 15;
     behaviorTier = 'Click-to-Purchase Conversion Nudge';
   } else if (catTier === 'top') {
     baseDiscount = 10;
@@ -320,7 +296,7 @@ function computeBookPricing(bookInput, signals) {
     baseDiscount = 15;
     behaviorTier = 'Steady Category Discovery';
   } else {
-    baseDiscount = 20;
+    baseDiscount = 15;
     behaviorTier = 'Emerging Category Growth Promo';
   }
 
