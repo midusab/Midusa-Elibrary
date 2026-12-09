@@ -10,8 +10,8 @@ const { slugify, generateUniqueBookSlug } = require('../utils/seo');
 function formatBook(book, includePdf = false) {
   const currentPrice = book.price || 0;
   const discountPercent = Number(book.discount) || 0;
-  const originalPrice = discountPercent > 0
-    ? Math.max(currentPrice + 5, Math.round((currentPrice / (1 - discountPercent / 100)) / 5) * 5)
+  const originalPrice = discountPercent > 0 && currentPrice < 105
+    ? Math.min(105, Math.max(currentPrice + 5, Math.round((currentPrice / (1 - discountPercent / 100)) / 5) * 5))
     : currentPrice;
   const slug = book.slug || book.id;
 
@@ -430,8 +430,8 @@ const createBook = async (req, res) => {
       finalPrice = autoPricingMeta.price;
       finalDiscount = autoPricingMeta.discount;
     } else {
-      finalPrice = Math.max(0, parseInt(price, 10) || 0);
-      finalDiscount = Math.min(100, Math.max(0, parseInt(discount, 10) || 0));
+      finalPrice = Math.max(80, Math.min(105, Math.round((parseInt(price, 10) || 95) / 5) * 5));
+      finalDiscount = Math.min(25, Math.max(0, Math.round((parseInt(discount, 10) || 0) / 5) * 5));
     }
 
     const defaultCover = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=800';
@@ -559,8 +559,8 @@ const updateBook = async (req, res) => {
       data.price = autoPricing.price;
       data.discount = autoPricing.discount;
     } else {
-      if (price       !== undefined) data.price       = Math.max(0, parseInt(price) || 0);
-      if (discount    !== undefined) data.discount    = Math.min(100, Math.max(0, parseInt(discount) || 0));
+      if (price       !== undefined) data.price       = Math.max(80, Math.min(105, Math.round((parseInt(price, 10) || 95) / 5) * 5));
+      if (discount    !== undefined) data.discount    = Math.min(25, Math.max(0, Math.round((parseInt(discount, 10) || 0) / 5) * 5));
     }
     if (rating      !== undefined) data.rating      = Math.min(5, Math.max(0, parseFloat(rating) || 5));
     if (featured    !== undefined) data.featured    = Boolean(featured);

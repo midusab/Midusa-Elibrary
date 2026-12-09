@@ -201,14 +201,8 @@ export default function App() {
                       <WhatsAppButton />
                       <FloatingCartButton />
                       <AuthModal />
-                    <div className="min-h-screen flex flex-col text-slate-900 overflow-x-hidden w-full relative">
-                      {/* ── Apple Liquid Glass Ambient Mesh Gradient Canvas (Cobalt Blue, Deep Violet, Soft Amber) ── */}
-                      <div className="fixed inset-0 pointer-events-none -z-10 overflow-hidden bg-[#fafbfe]" aria-hidden="true">
-                        <div className="liquid-mesh-orb-1" />
-                        <div className="liquid-mesh-orb-2" />
-                        <div className="liquid-mesh-orb-3" />
-                        <div className="absolute inset-0 bg-white/35 backdrop-blur-[1px]" />
-                      </div>
+                    <div className="min-h-screen flex flex-col bg-white text-slate-900 overflow-x-hidden w-full relative">
+                      <div className="fixed inset-0 pointer-events-none -z-10 bg-white" aria-hidden="true" />
 
                       <Navigation />
 

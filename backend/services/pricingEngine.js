@@ -18,7 +18,7 @@ const { prisma } = require('../config/database');
 const { delCachePattern, delCache } = require('../config/redis');
 
 const MIN_BASE_PRICE = 80;
-const MAX_BASE_PRICE = 150;
+const MAX_BASE_PRICE = 105;
 const MIN_SELLING_PRICE = 80;
 const MAX_SELLING_PRICE = 105;
 const DEFAULT_MARKET_PRICE = 95;
@@ -326,12 +326,14 @@ function computeBookPricing(bookInput, signals) {
 
   // Per-book variation (-5, 0, +5) so books in the same tier get varied, non-repeating discounts
   const discountVariation = (((bookHash >> 3) % 3) - 1) * 5;
-  const discountPercent = roundToNearestFive(baseDiscount + discountVariation, 5, 30);
+  const discountPercent = sellingPrice >= MAX_SELLING_PRICE
+    ? 0
+    : roundToNearestFive(baseDiscount + discountVariation, 5, 25);
 
   const displayOriginalPrice = discountPercent > 0
     ? roundToNearestFive(
         sellingPrice / (1 - discountPercent / 100),
-        sellingPrice + 5,
+        Math.min(MAX_BASE_PRICE, sellingPrice + 5),
         MAX_BASE_PRICE
       )
     : sellingPrice;
