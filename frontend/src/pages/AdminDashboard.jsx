@@ -623,7 +623,7 @@ export default function AdminDashboard() {
 
   if (isLoading) {
     return (
-      <div className="min-h-[75vh] bg-slate-50/50 flex flex-col items-center justify-center p-4">
+      <div className="min-h-[75vh] bg-white flex flex-col items-center justify-center p-4">
         <div className="w-10 h-10 border-3 border-[#1E90FF] border-t-transparent rounded-full animate-spin mb-4" />
         <p className="text-sm font-semibold text-slate-700">Loading dashboard...</p>
         <p className="text-xs text-slate-400 mt-1">Retrieving catalogue, orders, and platform metrics</p>
@@ -632,7 +632,7 @@ export default function AdminDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50/50 pb-20 pt-6">
+    <div className="min-h-screen bg-white pb-20 pt-6">
       <SEO title="Admin Dashboard | MidusaElibrary" noindex={true} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* ========================================================= */}
