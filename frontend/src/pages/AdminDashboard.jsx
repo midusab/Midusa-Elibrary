@@ -638,7 +638,7 @@ export default function AdminDashboard() {
         {/* ========================================================= */}
         {/* Header Section */}
         {/* ========================================================= */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 sm:p-8 rounded-xl border border-slate-200/80">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 sm:p-8 rounded-xl border border-slate-200">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-black tracking-tight">
               {new Date().toLocaleDateString('en-US', {
@@ -654,9 +654,9 @@ export default function AdminDashboard() {
             <button
               onClick={() => loadDashboardData(true)}
               disabled={isRefreshing}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-all cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-black text-xs sm:text-sm font-semibold transition-all cursor-pointer disabled:opacity-60"
             >
-              <FiRefreshCw className={`w-4 h-4 text-slate-500 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <FiRefreshCw className={`w-4 h-4 text-[#1E90FF] ${isRefreshing ? 'animate-spin' : ''}`} />
               <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
             </button>
 
@@ -693,10 +693,10 @@ export default function AdminDashboard() {
                 className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
                   isActive
                     ? 'bg-[#1E90FF] text-white font-bold'
-                    : 'text-slate-600 hover:text-black hover:bg-slate-100'
+                    : 'text-[#64748b] hover:text-black hover:bg-slate-100'
                 }`}
               >
-                <Icon className="w-4 h-4" />
+                <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-[#1E90FF]'}`} />
                 <span>{tab.label}</span>
               </button>
             );

@@ -11,10 +11,10 @@ export default function AdminOrdersTab({
 }) {
   const statusBadge = (status) => {
     if (status === 'completed')
-      return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+      return 'bg-[#16a34a]/10 text-[#16a34a] border border-[#16a34a]/25';
     if (status === 'pending')
       return 'bg-amber-50 text-amber-700 border border-amber-200';
-    return 'bg-red-50 text-[#F40009] border border-red-200';
+    return 'bg-[#dc2626]/10 text-[#dc2626] border border-[#dc2626]/25';
   };
 
   const statusLabel = (status) => {
@@ -35,8 +35,8 @@ export default function AdminOrdersTab({
                 onClick={() => setOrderStatusFilter(st)}
                 className={`px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-all cursor-pointer whitespace-nowrap ${
                   orderStatusFilter === st
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    ? 'bg-[#1E90FF] text-white'
+                    : 'text-[#64748b] hover:text-black hover:bg-slate-100'
                 }`}
               >
                 {st === 'all' ? `All Orders (${orders.length})` : st}
@@ -47,7 +47,7 @@ export default function AdminOrdersTab({
         {handleResetOrders && (
           <button
             onClick={handleResetOrders}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#F40009] border border-red-200 bg-red-50 hover:bg-red-100 rounded-lg transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#dc2626] border border-[#dc2626]/30 bg-[#dc2626]/10 hover:bg-[#dc2626]/15 rounded-lg transition-colors cursor-pointer"
           >
             <FiTrash2 className="w-3.5 h-3.5" />
             Reset Orders Data
@@ -56,18 +56,18 @@ export default function AdminOrdersTab({
       </div>
 
       {/* Auto-status info banner */}
-      <div className="flex items-start gap-2.5 px-4 py-3 bg-[#1E90FF]/5 border border-[#1E90FF]/20 rounded-lg">
+      <div className="flex items-start gap-2.5 px-4 py-3 bg-white border border-slate-200 rounded-lg">
         <FiInfo className="w-4 h-4 text-[#1E90FF] flex-shrink-0 mt-0.5" />
-        <p className="text-xs text-slate-600">
-          <span className="font-semibold text-slate-800">Order statuses are automatic.</span>{' '}
-          They are set by M-Pesa payment confirmation — <span className="text-emerald-700 font-semibold">completed</span> when paid,{' '}
+        <p className="text-xs text-[#64748b]">
+          <span className="font-semibold text-black">Order statuses are automatic.</span>{' '}
+          They are set by M-Pesa payment confirmation — <span className="text-[#16a34a] font-semibold">completed</span> when paid,{' '}
           <span className="text-amber-700 font-semibold">pending</span> while waiting, and{' '}
-          <span className="text-[#F40009] font-semibold">failed</span> if cancelled. No manual override needed.
+          <span className="text-[#dc2626] font-semibold">failed</span> if cancelled. No manual override needed.
         </p>
       </div>
 
       {/* Orders Table */}
-      <Card className="bg-white border border-slate-200/90 rounded-lg overflow-hidden">
+      <Card className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         {filteredOrders.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm">

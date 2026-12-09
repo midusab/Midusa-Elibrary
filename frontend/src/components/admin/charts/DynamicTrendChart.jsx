@@ -55,66 +55,66 @@ export default function DynamicTrendChart({
     totalWebsiteClicks: {
       label: 'Total Clicks',
       icon: FiMousePointer,
-      color: '#F40009',
-      gradientStart: '#F40009',
-      gradientEnd: '#fb7185',
-      badgeBg: 'bg-rose-50',
-      badgeText: 'text-[#F40009]',
+      color: '#1E90FF',
+      gradientStart: '#1E90FF',
+      gradientEnd: '#60a5fa',
+      badgeBg: 'bg-[#1E90FF]/10',
+      badgeText: 'text-[#1E90FF]',
       format: (val) => `${val.toLocaleString()} clicks`,
       unit: 'clicks'
     },
     visits: {
       label: 'Site Visits',
       icon: FiActivity,
-      color: '#6366f1',
-      gradientStart: '#6366f1',
-      gradientEnd: '#818cf8',
-      badgeBg: 'bg-indigo-50',
-      badgeText: 'text-indigo-600',
+      color: '#1E90FF',
+      gradientStart: '#1E90FF',
+      gradientEnd: '#60a5fa',
+      badgeBg: 'bg-[#1E90FF]/10',
+      badgeText: 'text-[#1E90FF]',
       format: (val) => `${val.toLocaleString()} visits`,
       unit: 'visits'
     },
     clicks: {
       label: 'Book Clicks',
       icon: FiMousePointer,
-      color: '#8b5cf6',
-      gradientStart: '#8b5cf6',
-      gradientEnd: '#a78bfa',
-      badgeBg: 'bg-purple-50',
-      badgeText: 'text-purple-600',
+      color: '#1E90FF',
+      gradientStart: '#1E90FF',
+      gradientEnd: '#60a5fa',
+      badgeBg: 'bg-[#1E90FF]/10',
+      badgeText: 'text-[#1E90FF]',
       format: (val) => `${val.toLocaleString()} views`,
       unit: 'clicks'
     },
     revenue: {
       label: 'Revenue',
       icon: FiDollarSign,
-      color: '#1E90FF',
-      gradientStart: '#1E90FF',
-      gradientEnd: '#60a5fa',
-      badgeBg: 'bg-blue-50',
-      badgeText: 'text-[#1E90FF]',
+      color: '#16a34a',
+      gradientStart: '#16a34a',
+      gradientEnd: '#4ade80',
+      badgeBg: 'bg-[#16a34a]/10',
+      badgeText: 'text-[#16a34a]',
       format: (val) => formatPrice(val),
       unit: ''
     },
     sales: {
       label: 'Orders',
       icon: FiShoppingBag,
-      color: '#10b981',
-      gradientStart: '#10b981',
-      gradientEnd: '#34d399',
-      badgeBg: 'bg-emerald-50',
-      badgeText: 'text-emerald-600',
+      color: '#16a34a',
+      gradientStart: '#16a34a',
+      gradientEnd: '#4ade80',
+      badgeBg: 'bg-[#16a34a]/10',
+      badgeText: 'text-[#16a34a]',
       format: (val) => `${val} orders`,
       unit: 'orders'
     },
     newUsers: {
       label: 'Signups',
       icon: FiUsers,
-      color: '#f59e0b',
-      gradientStart: '#f59e0b',
-      gradientEnd: '#fbbf24',
-      badgeBg: 'bg-amber-50',
-      badgeText: 'text-amber-600',
+      color: '#1E90FF',
+      gradientStart: '#1E90FF',
+      gradientEnd: '#60a5fa',
+      badgeBg: 'bg-[#1E90FF]/10',
+      badgeText: 'text-[#1E90FF]',
       format: (val) => `${val} readers`,
       unit: 'readers'
     }
@@ -224,15 +224,15 @@ export default function DynamicTrendChart({
     : '50%';
 
   return (
-    <div className="bg-white border border-slate-200/90 rounded-lg p-4 space-y-3">
+    <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
       {/* Compact Chart Control Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pb-3 border-b border-slate-200">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <h3 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight flex items-center gap-1.5">
+          <h3 className="text-sm sm:text-base font-bold text-black tracking-tight flex items-center gap-1.5">
             <FiTrendingUp className="w-4 h-4 text-[#1E90FF]" />
             <span>{dailyTrends.length || 7}-Day Activity Trajectory</span>
           </h3>
-          <span className="text-[11px] text-slate-400 hidden sm:inline">
+          <span className="text-[11px] text-[#64748b] hidden sm:inline">
             • Smooth curve timeline
           </span>
         </div>
@@ -249,11 +249,11 @@ export default function DynamicTrendChart({
                 onClick={() => handleSelectMetric(mKey)}
                 className={`flex items-center gap-1 px-2 py-1 rounded transition-colors cursor-pointer text-[11px] whitespace-nowrap ${
                   isSelected
-                    ? 'bg-white text-slate-900 font-bold border border-slate-200/70'
-                    : 'text-slate-500 hover:text-slate-800'
+                    ? 'bg-[#1E90FF] text-white font-bold'
+                    : 'text-[#64748b] hover:text-black'
                 }`}
               >
-                <Icon className="w-3 h-3 flex-shrink-0" style={{ color: isSelected ? cfg.color : undefined }} />
+                <Icon className="w-3 h-3 flex-shrink-0 text-current" />
                 <span>{cfg.label}</span>
               </button>
             );
@@ -262,21 +262,21 @@ export default function DynamicTrendChart({
       </div>
 
       {/* Compact Inline Stats Strip */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 px-3 py-2 bg-slate-50/80 rounded-md border border-slate-200/60 text-xs">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 px-3 py-2 bg-white rounded-md border border-slate-200 text-xs">
         <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Total:</span>
-          <span className="font-bold text-slate-900">{activeConfig.format(stats.total)}</span>
+          <span className="text-[10px] font-bold uppercase text-[#64748b] tracking-wider">Total:</span>
+          <span className="font-bold text-black">{activeConfig.format(stats.total)}</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Daily Avg:</span>
-          <span className="font-bold text-slate-900">{activeConfig.format(stats.avg)}</span>
+          <span className="text-[10px] font-bold uppercase text-[#64748b] tracking-wider">Daily Avg:</span>
+          <span className="font-bold text-black">{activeConfig.format(stats.avg)}</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Peak ({stats.peakLabel}):</span>
-          <span className="font-bold text-emerald-600">{activeConfig.format(stats.peak)}</span>
+          <span className="text-[10px] font-bold uppercase text-[#64748b] tracking-wider">Peak ({stats.peakLabel}):</span>
+          <span className="font-bold text-[#16a34a]">{activeConfig.format(stats.peak)}</span>
         </div>
         <div className="flex items-center gap-1.5 sm:ml-auto">
-          <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Point:</span>
+          <span className="text-[10px] font-bold uppercase text-[#64748b] tracking-wider">Point:</span>
           <span className="font-bold text-[#1E90FF]">{activePoint ? activeConfig.format(activePoint.val) : '--'}</span>
         </div>
       </div>

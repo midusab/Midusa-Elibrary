@@ -16,7 +16,7 @@ import { resolveCoverUrl } from '../../utils/imageUrl';
 
 export default function AdminOverviewTab({
   derivedStats = {},
-  trendViewMetric = 'revenue',
+  trendViewMetric = 'totalWebsiteClicks',
   setTrendViewMetric
 }) {
   const [selectedMonth, setSelectedMonth] = useState('all');
@@ -54,88 +54,91 @@ export default function AdminOverviewTab({
       .slice(0, 10);
   }, [monthlyRevenueReport, selectedMonth]);
 
+  const salesGrowth = stats.trends?.salesGrowthRate;
+  const weeklyGrowth = weeklyTraffic?.growthRate;
+
   return (
     <div className="space-y-6 animate-fadeIn">
       {/* 1. Core Marketing KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-5 bg-white border border-slate-200/90 rounded-lg shadow-none">
+        <Card className="p-5 bg-white border border-slate-200 rounded-lg shadow-none">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider">
               Total Revenue
             </span>
-            <div className="w-8 h-8 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-md bg-[#1E90FF]/10 text-[#1E90FF] flex items-center justify-center">
               <FiDollarSign className="w-4 h-4" />
             </div>
           </div>
-          <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
+          <h3 className="text-2xl font-bold text-black tracking-tight">
             {formatPrice(stats.revenue)}
           </h3>
           <div className="flex items-center gap-1.5 mt-1.5 text-xs">
-            <span className="text-emerald-600 font-semibold flex items-center">
+            <span className={`font-semibold flex items-center ${salesGrowth !== undefined && salesGrowth < 0 ? 'text-[#dc2626]' : 'text-[#16a34a]'}`}>
               <FiArrowUpRight className="w-3.5 h-3.5 mr-0.5" />
-              {stats.trends?.salesGrowthRate
-                ? `${stats.trends.salesGrowthRate >= 0 ? '+' : ''}${stats.trends.salesGrowthRate}%`
+              {salesGrowth !== undefined
+                ? `${salesGrowth >= 0 ? '+' : ''}${salesGrowth}%`
                 : 'Live'}
             </span>
-            <span className="text-slate-400">settled sales</span>
+            <span className="text-[#64748b]">settled sales</span>
           </div>
         </Card>
 
-        <Card className="p-5 bg-white border border-slate-200/90 rounded-lg shadow-none">
+        <Card className="p-5 bg-white border border-slate-200 rounded-lg shadow-none">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider">
               Total Sales
             </span>
-            <div className="w-8 h-8 rounded-md bg-blue-50 text-[#1E90FF] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-md bg-[#1E90FF]/10 text-[#1E90FF] flex items-center justify-center">
               <FiShoppingBag className="w-4 h-4" />
             </div>
           </div>
-          <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
+          <h3 className="text-2xl font-bold text-black tracking-tight">
             {stats.sales || 0}
           </h3>
-          <p className="text-xs text-slate-400 mt-1.5">Completed orders</p>
+          <p className="text-xs text-[#64748b] mt-1.5">Completed orders</p>
         </Card>
 
-        <Card className="p-5 bg-white border border-slate-200/90 rounded-lg shadow-none">
+        <Card className="p-5 bg-white border border-slate-200 rounded-lg shadow-none">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider">
               Weekly Visits
             </span>
-            <div className="w-8 h-8 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-md bg-[#1E90FF]/10 text-[#1E90FF] flex items-center justify-center">
               <FiActivity className="w-4 h-4" />
             </div>
           </div>
-          <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
+          <h3 className="text-2xl font-bold text-black tracking-tight">
             {(weeklyTraffic?.currentWeekVisits ?? stats.totalVisits ?? 0).toLocaleString()}
           </h3>
           <div className="flex items-center gap-1.5 mt-1.5 text-xs">
-            <span className="text-indigo-600 font-semibold flex items-center">
+            <span className={`font-semibold flex items-center ${weeklyGrowth !== undefined && weeklyGrowth < 0 ? 'text-[#dc2626]' : 'text-[#16a34a]'}`}>
               <FiTrendingUp className="w-3.5 h-3.5 mr-0.5" />
-              {weeklyTraffic?.growthRate !== undefined
-                ? `${weeklyTraffic.growthRate >= 0 ? '+' : ''}${weeklyTraffic.growthRate}%`
+              {weeklyGrowth !== undefined
+                ? `${weeklyGrowth >= 0 ? '+' : ''}${weeklyGrowth}%`
                 : 'Weekly'}
             </span>
-            <span className="text-slate-400">audience reach</span>
+            <span className="text-[#64748b]">audience reach</span>
           </div>
         </Card>
 
-        <Card className="p-5 bg-white border border-slate-200/90 rounded-lg shadow-none">
+        <Card className="p-5 bg-white border border-slate-200 rounded-lg shadow-none">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider">
               Registered Readers
             </span>
-            <div className="w-8 h-8 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-md bg-[#1E90FF]/10 text-[#1E90FF] flex items-center justify-center">
               <FiUsers className="w-4 h-4" />
             </div>
           </div>
-          <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
+          <h3 className="text-2xl font-bold text-black tracking-tight">
             {stats.totalUsers || 0}
           </h3>
           <div className="flex items-center gap-1.5 mt-1.5 text-xs">
-            <span className="text-amber-600 font-semibold">
+            <span className="text-[#16a34a] font-semibold">
               +{stats.trends?.comparison?.currentPeriod?.newUsers ?? 0} new
             </span>
-            <span className="text-slate-400">this week</span>
+            <span className="text-[#64748b]">this week</span>
           </div>
         </Card>
       </div>
@@ -149,12 +152,12 @@ export default function AdminOverviewTab({
 
       {/* 3. Top Marketing Highlights: Most Clicked & Top Seller */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="p-5 bg-white border border-slate-200/90 rounded-lg shadow-none">
+        <Card className="p-5 bg-white border border-slate-200 rounded-lg shadow-none">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+            <span className="text-xs font-bold text-black uppercase tracking-wider">
               Most Clicked eBook
             </span>
-            <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md flex items-center gap-1.5 border border-blue-100">
+            <span className="text-xs font-bold text-[#1E90FF] bg-[#1E90FF]/10 px-2.5 py-1 rounded-md flex items-center gap-1.5 border border-[#1E90FF]/20">
               <FiMousePointer className="w-3.5 h-3.5 text-[#1E90FF]" /> Top Interest
             </span>
           </div>
@@ -169,7 +172,7 @@ export default function AdminOverviewTab({
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-slate-400">
+                  <div className="w-full h-full flex items-center justify-center text-[#1E90FF]">
                     <FiBook className="w-5 h-5" />
                   </div>
                 )}
@@ -178,35 +181,35 @@ export default function AdminOverviewTab({
                 <span className="text-[11px] font-bold text-[#1E90FF] uppercase tracking-wider block">
                   {stats.mostClicked.category}
                 </span>
-                <h4 className="text-base font-bold text-slate-900 truncate">
+                <h4 className="text-base font-bold text-black truncate">
                   {stats.mostClicked.title}
                 </h4>
-                <p className="text-xs text-slate-500 truncate mb-2">
+                <p className="text-xs text-[#64748b] truncate mb-2">
                   by {stats.mostClicked.author}
                 </p>
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-blue-50 text-[#1E90FF] border border-blue-100">
+                  <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-[#1E90FF]/10 text-[#1E90FF] border border-[#1E90FF]/20">
                     {stats.mostClicked.clicks || 0} Clicks
                   </span>
-                  <span className="text-xs font-bold text-slate-900">
+                  <span className="text-xs font-bold text-black">
                     {formatPrice(stats.mostClicked.price)}
                   </span>
                 </div>
               </div>
             </div>
           ) : (
-            <p className="py-6 text-center text-slate-400 text-xs">
+            <p className="py-6 text-center text-[#64748b] text-xs">
               No click activity tracked yet.
             </p>
           )}
         </Card>
 
-        <Card className="p-5 bg-white border border-slate-200/90 rounded-lg shadow-none">
+        <Card className="p-5 bg-white border border-slate-200 rounded-lg shadow-none">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+            <span className="text-xs font-bold text-black uppercase tracking-wider">
               Top Selling eBook
             </span>
-            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-100">
+            <span className="text-xs font-bold text-[#16a34a] bg-[#16a34a]/10 px-2.5 py-1 rounded-md border border-[#16a34a]/20">
               Best Performer
             </span>
           </div>
@@ -221,33 +224,33 @@ export default function AdminOverviewTab({
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-slate-400">
+                  <div className="w-full h-full flex items-center justify-center text-[#1E90FF]">
                     <FiBook className="w-5 h-5" />
                   </div>
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <span className="text-[11px] font-bold text-amber-600 uppercase tracking-wider block">
+                <span className="text-[11px] font-bold text-[#1E90FF] uppercase tracking-wider block">
                   {stats.mostPurchased.category}
                 </span>
-                <h4 className="text-base font-bold text-slate-900 truncate">
+                <h4 className="text-base font-bold text-black truncate">
                   {stats.mostPurchased.title}
                 </h4>
-                <p className="text-xs text-slate-500 truncate mb-2">
+                <p className="text-xs text-[#64748b] truncate mb-2">
                   by {stats.mostPurchased.author}
                 </p>
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-100">
+                  <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-[#16a34a]/10 text-[#16a34a] border border-[#16a34a]/20">
                     {stats.mostPurchased.salesCount || 0} Sold
                   </span>
-                  <span className="text-xs font-bold text-slate-900">
+                  <span className="text-xs font-bold text-black">
                     {formatPrice(stats.mostPurchased.price)}
                   </span>
                 </div>
               </div>
             </div>
           ) : (
-            <p className="py-6 text-center text-slate-400 text-xs">
+            <p className="py-6 text-center text-[#64748b] text-xs">
               No completed orders yet.
             </p>
           )}
@@ -255,14 +258,14 @@ export default function AdminOverviewTab({
       </div>
 
       {/* 4. Simple Monthly Revenue */}
-      <Card className="bg-white border border-slate-200/90 rounded-lg shadow-none overflow-hidden">
-        <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <Card className="bg-white border border-slate-200 rounded-lg shadow-none overflow-hidden">
+        <div className="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
-              <FiDollarSign className="w-4 h-4 text-emerald-600" />
+            <h3 className="text-sm sm:text-base font-bold text-black flex items-center gap-2">
+              <FiDollarSign className="w-4 h-4 text-[#1E90FF]" />
               Monthly Revenue
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-[#64748b] mt-0.5">
               Revenue summary and top-selling titles
             </p>
           </div>
@@ -271,7 +274,7 @@ export default function AdminOverviewTab({
             <select
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="text-xs font-semibold px-3 py-1.5 rounded-md border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              className="text-xs font-semibold px-3 py-1.5 rounded-md border border-slate-200 bg-white text-black focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20"
             >
               <option value="all">All Months</option>
               {availableMonths.map((m) => (
@@ -285,7 +288,7 @@ export default function AdminOverviewTab({
 
         {/* Simple Monthly Totals Strip */}
         {monthlyBusinessProgress.length > 0 && (
-          <div className="p-4 bg-slate-50/60 border-b border-slate-100 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div className="p-4 bg-white border-b border-slate-200 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             {monthlyBusinessProgress.slice(0, 6).map((p) => (
               <button
                 key={p.monthKey}
@@ -293,15 +296,15 @@ export default function AdminOverviewTab({
                 onClick={() => setSelectedMonth(selectedMonth === p.monthKey ? 'all' : p.monthKey)}
                 className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
                   selectedMonth === p.monthKey
-                    ? 'bg-emerald-50 border-emerald-300'
-                    : 'bg-white border-slate-200/80 hover:border-slate-300'
+                    ? 'bg-[#1E90FF]/10 border-[#1E90FF]'
+                    : 'bg-white border-slate-200 hover:border-[#1E90FF]/50'
                 }`}
               >
-                <p className="text-[11px] font-semibold text-slate-500 uppercase">{p.label}</p>
-                <p className="text-sm font-bold text-slate-900 mt-0.5">
+                <p className="text-[11px] font-semibold text-[#64748b] uppercase">{p.label}</p>
+                <p className="text-sm font-bold text-black mt-0.5">
                   {formatPrice(p.totalRevenue)}
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-[#64748b]">
                   {p.totalUnits} {p.totalUnits === 1 ? 'sale' : 'sales'}
                 </p>
               </button>
@@ -314,27 +317,27 @@ export default function AdminOverviewTab({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-100 text-slate-500 font-semibold uppercase text-[11px]">
+                <tr className="bg-white border-b border-slate-200 text-[#64748b] font-semibold uppercase text-[11px]">
                   <th className="py-2.5 px-4 w-12 text-center">#</th>
                   <th className="py-2.5 px-4">eBook</th>
                   <th className="py-2.5 px-4 text-center">Units Sold</th>
                   <th className="py-2.5 px-4 text-right">Revenue</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-200">
                 {filteredTopBooks.map((b, idx) => (
                   <tr key={b.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-2.5 px-4 text-center font-bold text-slate-500">
+                    <td className="py-2.5 px-4 text-center font-bold text-[#64748b]">
                       {idx + 1}
                     </td>
                     <td className="py-2.5 px-4">
-                      <p className="font-semibold text-slate-900 truncate max-w-xs">{b.title}</p>
-                      <p className="text-[11px] text-slate-400 truncate">{b.author}</p>
+                      <p className="font-semibold text-black truncate max-w-xs">{b.title}</p>
+                      <p className="text-[11px] text-[#64748b] truncate">{b.author}</p>
                     </td>
-                    <td className="py-2.5 px-4 text-center font-semibold text-slate-700">
+                    <td className="py-2.5 px-4 text-center font-semibold text-black">
                       {b.displayUnits}
                     </td>
-                    <td className="py-2.5 px-4 text-right font-bold text-emerald-700">
+                    <td className="py-2.5 px-4 text-right font-bold text-[#16a34a]">
                       {formatPrice(b.displayRevenue)}
                     </td>
                   </tr>
@@ -343,7 +346,7 @@ export default function AdminOverviewTab({
             </table>
           </div>
         ) : (
-          <div className="py-8 text-center text-slate-400 text-xs">
+          <div className="py-8 text-center text-[#64748b] text-xs">
             No completed sales orders yet.
           </div>
         )}
