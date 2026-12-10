@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useAuth } from './AuthContext';
+import { quoteOrder } from '../services/api';
 
 const CartContext = createContext();
 
@@ -142,14 +143,23 @@ export const CartProvider = ({ children }) => {
         if (!match) return item;
         const nextPrice = Number(match.price);
         const nextDiscount = Number(match.discount ?? match.discountPercent ?? 0);
-        if (!Number.isNaN(nextPrice) && (Number(item.price) !== nextPrice || Number(item.discount || 0) !== nextDiscount)) {
+        const nextEffective = Number(match.effectivePrice ?? nextPrice);
+        if (
+          Number.isFinite(nextPrice) &&
+          nextPrice > 0 &&
+          (Number(item.price) !== nextPrice ||
+            Number(item.discount || 0) !== nextDiscount ||
+            Number(item.effectivePrice || item.price) !== nextEffective)
+        ) {
           changed = true;
           return {
             ...item,
             price: nextPrice,
-            originalPrice: item.isBundle ? item.originalPrice : nextPrice,
-            discount: nextDiscount,
-            discountPercent: nextDiscount,
+            effectivePrice: Number.isFinite(nextEffective) && nextEffective > 0 ? nextEffective : nextPrice,
+            originalPrice: item.isBundle ? item.originalPrice : (Number(match.originalPrice) || nextPrice),
+            discount: Number.isFinite(nextDiscount) ? nextDiscount : 0,
+            discountPercent: Number.isFinite(nextDiscount) ? nextDiscount : 0,
+            flashDiscountPercent: Number(match.flashDiscountPercent) || 0,
           };
         }
         return item;
@@ -158,7 +168,31 @@ export const CartProvider = ({ children }) => {
     });
   }, []);
 
-  const cartTotal = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
+  // Auto-sync cart prices with backend quote whenever cart items change
+  const cartSyncKey = cart
+    .map((i) => `${i.isBundle ? 'B' : 'K'}:${i.bundleId || i.id}:${i.quantity || 1}`)
+    .join(',');
+
+  useEffect(() => {
+    if (!cartSyncKey) return;
+    let active = true;
+    const items = cartSyncKey.split(',').filter(Boolean).map((entry) => {
+      const [kind, id, qty] = entry.split(':');
+      return kind === 'B'
+        ? { bundleId: id, isBundle: true, quantity: Number(qty) || 1 }
+        : { bookId: id, quantity: Number(qty) || 1 };
+    });
+    quoteOrder(items, user?.token)
+      .then((q) => {
+        if (active && q?.items) syncCartPrices(q.items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [cartSyncKey, user?.token, syncCartPrices]);
+
+  const cartTotal = cart.reduce((total, item) => total + ((item.effectivePrice || item.price) * item.quantity), 0);
   const cartCount = cart.reduce((count, item) => count + item.quantity, 0);
 
   return (

@@ -93,11 +93,11 @@ const getBooks = async (req, res) => {
     const cachedData = await getCache(cacheKey);
     if (cachedData) {
       res.set('X-Cache', 'HIT');
-      res.set('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
+      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
       return res.json(cachedData);
     }
     res.set('X-Cache', 'MISS');
-    res.set('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
+    res.set('Cache-Control', 'public, max-age=0, must-revalidate');
 
     const ALLOWED_SORT_FIELDS = new Set([
       'created_at', 'updated_at', 'price', 'rating', 'title', 'clicks_count', 'featured', 'bestseller',

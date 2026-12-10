@@ -6,10 +6,27 @@ const booksCache = new Map();
 // In-flight request deduplication
 const pendingRequests = new Map();
 
-const CACHE_TTL_MS = 60 * 1000; // 60s fresh
-const STALE_TTL_MS = 300 * 1000; // 5 min stale-while-revalidate
+const CACHE_TTL_MS = 10 * 1000; // 10s fresh
+const STALE_TTL_MS = 60 * 1000; // 1 min stale-while-revalidate
 
-const STORAGE_PREFIX = 'elib_bcache_';
+const STORAGE_PREFIX = 'elib_bcache_v2_';
+
+function sanitizeBackendBook(book) {
+  if (!book || typeof book !== 'object') return book;
+  const price = Number(book.price);
+  const validPrice = Number.isFinite(price) && price > 0 ? Math.round(price) : 0;
+  const rawOrig = Number(book.originalPrice);
+  const validOrig = Number.isFinite(rawOrig) && rawOrig >= validPrice ? Math.round(rawOrig) : validPrice;
+  const rawDiscount = Number(book.discountPercent ?? book.discount ?? 0);
+  const validDiscount = Number.isFinite(rawDiscount) && rawDiscount >= 0 ? Math.round(rawDiscount) : 0;
+  return {
+    ...book,
+    price: validPrice,
+    originalPrice: validOrig,
+    discount: validDiscount,
+    discountPercent: validDiscount,
+  };
+}
 
 function getStorage(key) {
   try {
@@ -119,19 +136,22 @@ async function fetchBooksFromNetwork(params, cacheKey) {
   if (params.limit) query.append('limit', params.limit);
   if (params.page) query.append('page', params.page);
 
-  const res = await fetch(`${API_BASE_URL}/books?${query.toString()}`);
+  const res = await fetch(`${API_BASE_URL}/books?${query.toString()}`, { cache: 'no-store' });
   if (res.ok) {
     const data = await res.json();
     if (Array.isArray(data.books)) {
+      const sanitizedBooks = data.books
+        .map(sanitizeBackendBook)
+        .filter((b) => b && b.price > 0);
       const result = {
-        books: data.books,
-        total: data.pagination?.total ?? data.books.length,
+        books: sanitizedBooks,
+        total: data.pagination?.total ?? sanitizedBooks.length,
         pagination: data.pagination || null
       };
       const entry = { data: result, timestamp: Date.now() };
       booksCache.set(cacheKey, entry);
       setStorage(cacheKey, entry);
-      indexBooks(data.books);
+      indexBooks(sanitizedBooks);
       return result;
     }
   }

@@ -131,7 +131,13 @@ async function resolveOrderItemsPricing(items) {
       throw err;
     }
 
-    const originalPrice = Math.max(0, Math.round(Number(book.price) || 0));
+    const rawBookPrice = Number(book.price);
+    if (!Number.isFinite(rawBookPrice) || rawBookPrice <= 0) {
+      const err = new Error(`Invalid catalog price for "${book.title}". Please try again later.`);
+      err.status = 400;
+      throw err;
+    }
+    const originalPrice = Math.round(rawBookPrice);
 
     // Apply active Flash Sale discount on top of current DB selling price
     let finalPrice = originalPrice;
@@ -196,7 +202,7 @@ const quoteOrder = async (req, res) => {
 // Create new order and trigger M-Pesa STK push
 const createOrder = async (req, res) => {
   try {
-    const { items, phoneNumber, paymentMethod } = req.body;
+    const { items, phoneNumber, paymentMethod, expectedTotal } = req.body;
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Order must contain at least one item' });
@@ -222,6 +228,17 @@ const createOrder = async (req, res) => {
 
     if (totalAmount < 1) {
       return res.status(400).json({ error: 'Order total must be at least KES 1' });
+    }
+
+    if (expectedTotal !== undefined && expectedTotal !== null) {
+      const parsedExpected = Math.round(Number(expectedTotal));
+      if (!Number.isFinite(parsedExpected) || parsedExpected !== totalAmount) {
+        return res.status(409).json({
+          error: `Catalog prices were updated to KES ${totalAmount}. Please review your updated total and try again.`,
+          code: 'PRICE_MISMATCH',
+          updatedTotal: totalAmount,
+        });
+      }
     }
 
     // Create order in 'pending' status — payment not yet confirmed

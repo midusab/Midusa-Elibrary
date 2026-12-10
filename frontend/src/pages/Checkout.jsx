@@ -148,6 +148,8 @@ export default function Checkout() {
   const navigate = useNavigate();
 
   const [syncedQuoteTotal, setSyncedQuoteTotal] = useState(null);
+  const [isQuoteLoading, setIsQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState('');
 
   // Live price per item — always uses the real DB price (or bundle price) with flash-sale overlay for single books
   function getEffectivePrice(item) {
@@ -165,9 +167,13 @@ export default function Checkout() {
   useEffect(() => {
     if (!checkoutCartKey) {
       setSyncedQuoteTotal(null);
+      setIsQuoteLoading(false);
+      setQuoteError('');
       return;
     }
     let active = true;
+    setIsQuoteLoading(true);
+    setQuoteError('');
     const items = checkoutCartKey.split(',').filter(Boolean).map((entry) => {
       const [kind, id, qty] = entry.split(':');
       return kind === 'B'
@@ -178,9 +184,18 @@ export default function Checkout() {
       .then((q) => {
         if (!active) return;
         if (q?.items) syncCartPrices(q.items);
-        if (typeof q?.totalAmount === 'number') setSyncedQuoteTotal(q.totalAmount);
+        if (typeof q?.totalAmount === 'number' && Number.isFinite(q.totalAmount) && q.totalAmount > 0) {
+          setSyncedQuoteTotal(q.totalAmount);
+        } else {
+          setQuoteError('Unable to verify live prices from server.');
+        }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (active) setQuoteError(err?.message || 'Unable to verify live prices from server.');
+      })
+      .finally(() => {
+        if (active) setIsQuoteLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -286,6 +301,7 @@ export default function Checkout() {
           ),
           phoneNumber: val.clean,
           paymentMethod: 'mpesa',
+          expectedTotal: syncedQuoteTotal,
         },
         user.token
       );
@@ -636,16 +652,27 @@ export default function Checkout() {
                     </div>
                   )}
 
+                  {quoteError && (
+                    <div className="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#dc2626] font-medium">
+                      {quoteError}
+                    </div>
+                  )}
+
                   {/* Pay button */}
                   <button
                     type="submit"
-                    disabled={isProcessing}
+                    disabled={isProcessing || isQuoteLoading || syncedQuoteTotal === null || Boolean(quoteError)}
                     className="w-full py-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2.5 bg-[#00A651] hover:bg-[#008f44] text-white transition-colors shadow-md disabled:opacity-65 disabled:cursor-not-allowed cursor-pointer active:scale-[0.99]"
                   >
                     {isProcessing ? (
                       <>
                         <RefreshCw className="w-4 h-4 animate-spin" />
                         <span>Sending request…</span>
+                      </>
+                    ) : isQuoteLoading ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Verifying live price…</span>
                       </>
                     ) : (
                       <>
