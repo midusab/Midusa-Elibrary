@@ -156,8 +156,8 @@ export default function Hero() {
   return (
     <div className="min-h-screen text-black pb-16">
       <SEO
-        title="MidusaElibrary — Kenya's Best eBook Selling Platform | Instant M-PESA Access"
-        description="Kenya's premier digital bookstore. Instant download of bestselling eBooks in Finance, Psychology, Self-Development, and Christianity via automated M-PESA checkout."
+        title="M-PESA eBooks Kenya — Kenyan eBooks for Sale (KES 80–105) | MidusaElibrary"
+        description="Buy Kenyan eBooks for sale from KES 80–105 — more affordable than any second hand book store. Instant PDF download via M-PESA: The Alchemist, Dopamine Discipline, The Let Them Theory & more."
         canonical="https://midusaelibrary.co.ke/"
         schema={{
           "@context": "https://schema.org",

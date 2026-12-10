@@ -144,15 +144,16 @@ function buildBookSeoPayload(book, effectivePriceOverride = null) {
   const author = (book.author || '').trim();
   const price = Math.max(0, Number(effectivePriceOverride ?? book.price) || 0);
 
+  const priceTag = price > 0 ? ` (KES ${price})` : '';
   const title = book.seoTitle?.trim() || (author
-    ? `${book.title} by ${author} | Buy Ebook Online - MidusaElibrary`
-    : `${book.title} | Buy Ebook Online - MidusaElibrary`);
+    ? `${book.title} by ${author} — eBook & PDF${priceTag} | M-PESA Kenya`
+    : `${book.title} — eBook & PDF${priceTag} | M-PESA Kenya`);
 
   const rawDesc = (book.seoDescription || '').trim();
   const pricePhrase = price > 0 ? ` for KES ${price}` : '';
   const lead = author
-    ? `Buy ${book.title} by ${author} eBook online${pricePhrase} at MidusaElibrary. Instant digital download via M-PESA.`
-    : `Buy ${book.title} eBook online${pricePhrase} at MidusaElibrary. Instant digital download via M-PESA.`;
+    ? `Download ${book.title} by ${author} eBook & PDF${pricePhrase} on MidusaElibrary Kenya. Instant M-PESA checkout & immediate access.`
+    : `Download ${book.title} eBook & PDF${pricePhrase} on MidusaElibrary Kenya. Instant M-PESA checkout & immediate access.`;
   const cleanBookDesc = (book.description || '').replace(/\s+/g, ' ').trim();
   const combinedDesc = cleanBookDesc ? `${lead} ${cleanBookDesc}` : lead;
   const description = truncateAtWord(rawDesc || combinedDesc, 160);
