@@ -199,10 +199,86 @@ const registerC2bUrl = async (req, res) => {
   }
 };
 
-// Public payment configuration (Till Number, instructions)
+// Initialize Paystack International Payment (Cards, Apple Pay, Mobile Money)
+const initiatePaystack = async (req, res) => {
+  try {
+    const { orderId, email, amount, callbackUrl, displayCurrency } = req.body || {};
+    const userId = req.user?.id;
+    const effectiveEmail = email || req.user?.email;
+
+    if (!orderId && (!amount || Number(amount) < 1)) {
+      return res.status(400).json({
+        error: 'Either a valid orderId or positive amount in KES must be provided',
+      });
+    }
+
+    const result = await paymentService.initiatePaystackPayment({
+      userId,
+      orderId: orderId || null,
+      email: effectiveEmail,
+      amount: amount ? Number(amount) : undefined,
+      callbackUrl,
+      displayCurrency,
+    });
+
+    res.status(200).json({
+      message: 'Paystack checkout initialized',
+      ...result,
+    });
+  } catch (error) {
+    console.error('Error in initiatePaystack controller:', error.message);
+    res.status(400).json({
+      error: error.message || 'Failed to initialize Paystack payment',
+    });
+  }
+};
+
+// Verify Paystack Transaction by Reference (on return from hosted checkout)
+const verifyPaystack = async (req, res) => {
+  try {
+    const { reference } = req.params;
+    if (!reference) {
+      return res.status(400).json({ error: 'Paystack reference is required' });
+    }
+
+    const payment = await paymentService.verifyPaystackPayment(reference, req.user);
+    res.status(200).json({
+      success: true,
+      payment,
+    });
+  } catch (error) {
+    console.error('Error in verifyPaystack controller:', error.message);
+    const status = error.message.includes('not found')
+      ? 404
+      : error.message.includes('Unauthorized')
+      ? 403
+      : 400;
+    res.status(status).json({
+      error: error.message || 'Failed to verify Paystack payment',
+    });
+  }
+};
+
+// Cryptographically Verified Paystack Webhook Handler (HMAC-SHA512 on rawBody)
+const paystackWebhook = async (req, res) => {
+  try {
+    const signature = req.headers['x-paystack-signature'];
+    const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body || {}), 'utf8');
+    const result = await paymentService.handlePaystackWebhook(rawBody, signature, req.body);
+    res.status(200).json({ status: 'ok', ...result });
+  } catch (error) {
+    console.error('[PAYSTACK WEBHOOK] Error:', error.message);
+    if (error.status === 401) {
+      return res.status(401).json({ error: 'Invalid signature' });
+    }
+    res.status(200).json({ status: 'accepted_with_error' });
+  }
+};
+
+// Public payment configuration (M-Pesa + International Paystack + FX rates)
 const getPublicPaymentConfig = async (req, res) => {
   try {
-    const config = paymentService.getPublicConfig();
+    const config = await paymentService.getPublicConfig();
     res.status(200).json({
       success: true,
       ...config,
@@ -217,6 +293,9 @@ const getPublicPaymentConfig = async (req, res) => {
 
 module.exports = {
   initiatePayment,
+  initiatePaystack,
+  verifyPaystack,
+  paystackWebhook,
   mpesaCallback,
   c2bValidation,
   c2bConfirmation,

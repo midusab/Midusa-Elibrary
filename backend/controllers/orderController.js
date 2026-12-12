@@ -199,17 +199,35 @@ const quoteOrder = async (req, res) => {
   }
 };
 
-// Create new order and trigger M-Pesa STK push
+// Create new order and trigger selected payment gateway (M-Pesa STK Push OR International Paystack)
 const createOrder = async (req, res) => {
   try {
-    const { items, phoneNumber, paymentMethod, expectedTotal } = req.body;
+    const {
+      items,
+      phoneNumber,
+      email,
+      paymentMethod = 'mpesa',
+      expectedTotal,
+      callbackUrl,
+      displayCurrency,
+    } = req.body;
+
+    const normalizedMethod = String(paymentMethod || 'mpesa').trim().toLowerCase();
+    if (!['mpesa', 'paystack'].includes(normalizedMethod)) {
+      return res.status(400).json({ error: 'Unsupported payment method. Choose mpesa or paystack.' });
+    }
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Order must contain at least one item' });
     }
 
-    if (!phoneNumber || !String(phoneNumber).trim()) {
+    if (normalizedMethod === 'mpesa' && (!phoneNumber || !String(phoneNumber).trim())) {
       return res.status(400).json({ error: 'M-PESA phone number is required' });
+    }
+
+    const buyerEmail = String(email || req.user?.email || '').trim().toLowerCase();
+    if (normalizedMethod === 'paystack' && (!buyerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail))) {
+      return res.status(400).json({ error: 'A valid email address is required for card & international checkout' });
     }
 
     // Resolve user ID in PostgreSQL database
@@ -260,29 +278,50 @@ const createOrder = async (req, res) => {
       }
     });
 
-    // Trigger M-Pesa STK Push (Daraja API)
+    // Trigger selected payment gateway
     let paymentInfo = null;
-    try {
-      paymentInfo = await paymentService.initiateMpesaPayment({
-        userId: dbUserId,
-        orderId: order.id,
-        phoneNumber: String(phoneNumber).trim(),
-        amount: totalAmount,
-      });
-    } catch (mpesaErr) {
-      // If STK push fails, mark the order as failed (avoids foreign key deletion conflicts)
-      await prisma.orders.update({
-        where: { id: order.id },
-        data: { status: 'failed' }
-      }).catch(() => {});
-      const rawError = mpesaErr.message || '';
-      let cleanError = 'Unable to send M-Pesa prompt. Please verify your phone number and try again.';
-      if (rawError && !rawError.toLowerCase().includes('safaricom') && !rawError.toLowerCase().includes('oauth')) {
-        cleanError = rawError;
+    if (normalizedMethod === 'paystack') {
+      try {
+        paymentInfo = await paymentService.initiatePaystackPayment({
+          userId: dbUserId,
+          orderId: order.id,
+          email: buyerEmail,
+          amount: totalAmount,
+          callbackUrl,
+          displayCurrency: displayCurrency || 'USD',
+        });
+      } catch (psErr) {
+        await prisma.orders.update({
+          where: { id: order.id },
+          data: { status: 'failed' }
+        }).catch(() => {});
+        return res.status(502).json({
+          error: psErr.message || 'Unable to start Paystack international checkout. Please try again.',
+        });
       }
-      return res.status(502).json({
-        error: cleanError,
-      });
+    } else {
+      try {
+        paymentInfo = await paymentService.initiateMpesaPayment({
+          userId: dbUserId,
+          orderId: order.id,
+          phoneNumber: String(phoneNumber).trim(),
+          amount: totalAmount,
+        });
+      } catch (mpesaErr) {
+        // If STK push fails, mark the order as failed (avoids foreign key deletion conflicts)
+        await prisma.orders.update({
+          where: { id: order.id },
+          data: { status: 'failed' }
+        }).catch(() => {});
+        const rawError = mpesaErr.message || '';
+        let cleanError = 'Unable to send M-Pesa prompt. Please verify your phone number and try again.';
+        if (rawError && !rawError.toLowerCase().includes('safaricom') && !rawError.toLowerCase().includes('oauth')) {
+          cleanError = rawError;
+        }
+        return res.status(502).json({
+          error: cleanError,
+        });
+      }
     }
 
     // Format response to match frontend expectations

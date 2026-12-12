@@ -204,6 +204,7 @@ export default function UserOrdersTab({ orders = [], isLoading = false, user, on
       ) : (
         <div className="space-y-4">
           {filteredOrders.map((order) => {
+            const isPaystackOrder = String(order.paymentMethod || '').toLowerCase() === 'paystack';
             const mpesaReceipt = order.mpesaReceipt || order.payment?.mpesaReceipt;
             const isPaid = (order.status === 'completed' || order.status === 'success') && Boolean(mpesaReceipt);
             const phoneNumber = order.phoneNumber || order.payment?.phoneNumber;
@@ -238,7 +239,10 @@ export default function UserOrdersTab({ orders = [], isLoading = false, user, on
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        {order.items?.length || 0} title(s) • M-PESA Express {phoneNumber ? `(${phoneNumber})` : ''}
+                        {order.items?.length || 0} title(s) •{' '}
+                        {isPaystackOrder
+                          ? 'Paystack International (Card / Apple Pay)'
+                          : `M-PESA Express ${phoneNumber ? `(${phoneNumber})` : ''}`}
                       </p>
                     </div>
                   </div>
@@ -291,7 +295,7 @@ export default function UserOrdersTab({ orders = [], isLoading = false, user, on
                   <div className="mt-3 p-2.5 rounded-md bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] font-bold uppercase text-slate-500 tracking-wider">
-                        M-PESA Receipt:
+                        {isPaystackOrder ? 'Paystack Ref:' : 'M-PESA Receipt:'}
                       </span>
                       <code className="font-mono font-bold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200">
                         {mpesaReceipt}

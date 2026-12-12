@@ -48,12 +48,19 @@ app.use(
 app.use(
   cors({
     origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-paystack-signature'],
   })
 );
 app.use(morgan('dev'));
-app.use(express.json());
+app.use(
+  express.json({
+    verify: (req, _res, buf) => {
+      // Preserve exact raw payload bytes for cryptographic HMAC-SHA512 Paystack webhook verification
+      (req as Request & { rawBody?: Buffer }).rawBody = buf;
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true }));
 
 // Serve local uploaded images and files statically
@@ -358,6 +365,13 @@ export function startServer() {
     console.log(`Server is running on port ${PORT} (http://localhost:${PORT})`);
     console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
     console.log(`M-Pesa Callback URL: ${process.env.MPESA_CALLBACK_URL || '⚠ NOT SET'}`);
+    console.log(
+      `Paystack Gateway: ${
+        process.env.PAYSTACK_SECRET_KEY
+          ? `Enabled (${process.env.PAYSTACK_SECRET_KEY.startsWith('sk_live_') ? 'LIVE' : 'TEST'})`
+          : '⚠ PAYSTACK_SECRET_KEY not set'
+      }`
+    );
   });
 }
 

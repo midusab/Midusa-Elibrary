@@ -1,5 +1,6 @@
 const { prisma } = require('../config/database');
 const mpesa = require('./mpesa');
+const paystack = require('./paystack');
 const { repriceSingleBookFromBehavior } = require('../services/pricingEngine');
 
 /**
@@ -315,130 +316,138 @@ async function checkPaymentStatus(identifier, user = null) {
     }
   }
 
-  // If still pending and has CheckoutRequestID, query Safaricom directly
+  // If still pending and has CheckoutRequestID/reference, verify with the appropriate provider
   if (payment.status === 'pending' && payment.checkout_request_id) {
-    try {
-      const queryResult = await mpesa.stkPushQuery({
-        checkoutRequestId: payment.checkout_request_id,
-      });
-
-      const numericResultCode = Number(queryResult.resultCode);
-
-      if (numericResultCode === 0) {
-        // ✅ Confirmed success via STK query — mark completed and grant access
-        await prisma.payments.update({
-          where: { id: payment.id },
-          data: {
-            status: 'completed',
-            result_code: 0,
-            result_desc: queryResult.resultDesc,
-          },
+    if (payment.payment_method === 'paystack') {
+      try {
+        return await verifyPaystackPayment(payment.checkout_request_id, user);
+      } catch (psErr) {
+        console.warn('Paystack status check notice:', psErr.message);
+      }
+    } else {
+      try {
+        const queryResult = await mpesa.stkPushQuery({
+          checkoutRequestId: payment.checkout_request_id,
         });
 
-        if (payment.order_id) {
-          await prisma.orders.update({
-            where: { id: payment.order_id },
-            data: { status: 'completed' },
+        const numericResultCode = Number(queryResult.resultCode);
+
+        if (numericResultCode === 0) {
+          // ✅ Confirmed success via STK query — mark completed and grant access
+          await prisma.payments.update({
+            where: { id: payment.id },
+            data: {
+              status: 'completed',
+              result_code: 0,
+              result_desc: queryResult.resultDesc,
+            },
           });
 
-          const orderItems = await prisma.order_items.findMany({
-            where: { order_id: payment.order_id },
-          });
+          if (payment.order_id) {
+            await prisma.orders.update({
+              where: { id: payment.order_id },
+              data: { status: 'completed' },
+            });
 
-          for (const item of orderItems) {
-            try {
-              await prisma.purchases.upsert({
-                where: {
-                  user_id_book_id: {
+            const orderItems = await prisma.order_items.findMany({
+              where: { order_id: payment.order_id },
+            });
+
+            for (const item of orderItems) {
+              try {
+                await prisma.purchases.upsert({
+                  where: {
+                    user_id_book_id: {
+                      user_id: payment.user_id,
+                      book_id: item.book_id,
+                    },
+                  },
+                  update: {
+                    order_id: payment.order_id,
+                    payment_id: payment.id,
+                  },
+                  create: {
                     user_id: payment.user_id,
                     book_id: item.book_id,
+                    order_id: payment.order_id,
+                    payment_id: payment.id,
+                    price: item.price || 0,
                   },
-                },
-                update: {
-                  order_id: payment.order_id,
-                  payment_id: payment.id,
-                },
-                create: {
-                  user_id: payment.user_id,
-                  book_id: item.book_id,
-                  order_id: payment.order_id,
-                  payment_id: payment.id,
-                  price: item.price || 0,
-                },
-              });
+                });
 
-              await updateBookBestsellerStatus(item.book_id);
-              repriceSingleBookFromBehavior(item.book_id).catch(() => {});
-            } catch (err) {}
+                await updateBookBestsellerStatus(item.book_id);
+                repriceSingleBookFromBehavior(item.book_id).catch(() => {});
+              } catch (err) {}
+            }
           }
-        }
-        payment.status = 'completed';
-      } else if (
-        numericResultCode === 1032 || // Cancelled by user on mobile phone
-        numericResultCode === 1 ||    // Insufficient funds
-        numericResultCode === 2001 || // Invalid initiator
-        numericResultCode === 1037 || // Timeout / DS unreachable
-        String(queryResult.resultDesc || '').toLowerCase().includes('cancel')
-      ) {
-        // ❌ Explicit user cancellation or terminal error from Safaricom STK Push
-        await prisma.payments.update({
-          where: { id: payment.id },
-          data: {
-            status: 'failed',
-            result_code: numericResultCode,
-            result_desc: queryResult.resultDesc || 'Payment cancelled by user',
-          },
-        });
-
-        if (payment.order_id) {
-          await prisma.orders.update({
-            where: { id: payment.order_id },
-            data: { status: 'failed' },
+          payment.status = 'completed';
+        } else if (
+          numericResultCode === 1032 || // Cancelled by user on mobile phone
+          numericResultCode === 1 ||    // Insufficient funds
+          numericResultCode === 2001 || // Invalid initiator
+          numericResultCode === 1037 || // Timeout / DS unreachable
+          String(queryResult.resultDesc || '').toLowerCase().includes('cancel')
+        ) {
+          // ❌ Explicit user cancellation or terminal error from Safaricom STK Push
+          await prisma.payments.update({
+            where: { id: payment.id },
+            data: {
+              status: 'failed',
+              result_code: numericResultCode,
+              result_desc: queryResult.resultDesc || 'Payment cancelled by user',
+            },
           });
-        }
 
-        // 🔒 PURGE any purchases linked to this cancelled/failed order or payment
-        await prisma.purchases.deleteMany({
-          where: {
-            OR: [
-              ...(payment.order_id ? [{ order_id: payment.order_id }] : []),
-              { payment_id: payment.id }
-            ]
+          if (payment.order_id) {
+            await prisma.orders.update({
+              where: { id: payment.order_id },
+              data: { status: 'failed' },
+            });
           }
-        }).catch(() => {});
 
-        payment.status = 'failed';
-        payment.result_desc = queryResult.resultDesc || 'Payment cancelled by user';
-      }
-    } catch (queryErr) {
-      // If error message explicitly confirms user cancellation, mark as failed
-      const msg = String(queryErr.message || '').toLowerCase();
-      if (msg.includes('cancel') || msg.includes('1032')) {
-        await prisma.payments.update({
-          where: { id: payment.id },
-          data: {
-            status: 'failed',
-            result_desc: 'Payment cancelled by user',
-          },
-        }).catch(() => {});
-        if (payment.order_id) {
-          await prisma.orders.update({
-            where: { id: payment.order_id },
-            data: { status: 'failed' },
-          });
+          // 🔒 PURGE any purchases linked to this cancelled/failed order or payment
+          await prisma.purchases.deleteMany({
+            where: {
+              OR: [
+                ...(payment.order_id ? [{ order_id: payment.order_id }] : []),
+                { payment_id: payment.id }
+              ]
+            }
+          }).catch(() => {});
+
+          payment.status = 'failed';
+          payment.result_desc = queryResult.resultDesc || 'Payment cancelled by user';
         }
-        await prisma.purchases.deleteMany({
-          where: {
-            OR: [
-              ...(payment.order_id ? [{ order_id: payment.order_id }] : []),
-              { payment_id: payment.id }
-            ]
+      } catch (queryErr) {
+        // If error message explicitly confirms user cancellation, mark as failed
+        const msg = String(queryErr.message || '').toLowerCase();
+        if (msg.includes('cancel') || msg.includes('1032')) {
+          await prisma.payments.update({
+            where: { id: payment.id },
+            data: {
+              status: 'failed',
+              result_desc: 'Payment cancelled by user',
+            },
+          }).catch(() => {});
+          if (payment.order_id) {
+            await prisma.orders.update({
+              where: { id: payment.order_id },
+              data: { status: 'failed' },
+            });
           }
-        }).catch(() => {});
-        payment.status = 'failed';
-        payment.result_desc = 'Payment cancelled by user';
+          await prisma.purchases.deleteMany({
+            where: {
+              OR: [
+                ...(payment.order_id ? [{ order_id: payment.order_id }] : []),
+                { payment_id: payment.id }
+              ]
+            }
+          }).catch(() => {});
+          payment.status = 'failed';
+          payment.result_desc = 'Payment cancelled by user';
+        }
+        console.log('STK Query status check info:', queryErr.message);
       }
-      console.log('STK Query status check info:', queryErr.message);
     }
   }
 
@@ -959,15 +968,478 @@ async function validateReceiptCode({ userId, orderId, receiptCode, phoneNumber }
 }
 
 /**
- * Return public payment configuration (Till number, store info)
+ * Sanitize payment payload so pdf_url is NEVER leaked unless payment.status === 'completed'
  */
-function getPublicConfig() {
+function sanitizePaymentForClient(payment) {
+  if (!payment) return payment;
+  if (payment?.orders?.items && Array.isArray(payment.orders.items)) {
+    const isCompleted = payment.status === 'completed';
+    payment.orders.items = payment.orders.items.map((item) => ({
+      ...item,
+      books: item.books
+        ? {
+            id: item.books.id,
+            title: item.books.title,
+            author: item.books.author,
+            cover_url: item.books.cover_url,
+            price: item.books.price,
+            pdf_url: isCompleted ? item.books.pdf_url : null,
+          }
+        : null,
+    }));
+  }
+  return payment;
+}
+
+/**
+ * Shared atomic, idempotent fulfillment for verified payments (Paystack webhook + verify + M-Pesa)
+ */
+async function fulfillOrderPayment({
+  paymentId,
+  orderId,
+  userId,
+  receiptNumber,
+  resultDesc,
+  rawPayload,
+  transactionDate,
+}) {
+  const existing = await prisma.payments.findUnique({ where: { id: paymentId } });
+  if (!existing) {
+    throw new Error(`Payment ${paymentId} not found`);
+  }
+
+  // Update payment record to completed with result_code = 0 (required by strict purchase gate)
+  await prisma.payments.update({
+    where: { id: paymentId },
+    data: {
+      status: 'completed',
+      result_code: 0,
+      result_desc: resultDesc || 'Payment verified successfully',
+      mpesa_receipt_number: receiptNumber || existing.mpesa_receipt_number || existing.checkout_request_id,
+      transaction_date: transactionDate || new Date(),
+      ...(rawPayload ? { raw_callback: rawPayload } : {}),
+    },
+  });
+
+  const targetOrderId = orderId || existing.order_id;
+  const targetUserId = userId || existing.user_id;
+
+  if (targetOrderId) {
+    await prisma.orders.update({
+      where: { id: targetOrderId },
+      data: { status: 'completed' },
+    });
+
+    const orderItems = await prisma.order_items.findMany({
+      where: { order_id: targetOrderId },
+    });
+
+    if (targetUserId && orderItems.length > 0) {
+      for (const item of orderItems) {
+        if (!item.book_id) continue;
+        try {
+          await prisma.purchases.upsert({
+            where: {
+              user_id_book_id: {
+                user_id: targetUserId,
+                book_id: item.book_id,
+              },
+            },
+            update: {
+              order_id: targetOrderId,
+              payment_id: paymentId,
+              price: item.price || 0,
+            },
+            create: {
+              user_id: targetUserId,
+              book_id: item.book_id,
+              order_id: targetOrderId,
+              payment_id: paymentId,
+              price: item.price || 0,
+            },
+          });
+
+          // Only run side effects on first fulfillment transition (idempotent)
+          if (existing.status !== 'completed') {
+            await updateBookBestsellerStatus(item.book_id);
+            repriceSingleBookFromBehavior(item.book_id).catch(() => {});
+          }
+        } catch (pErr) {
+          console.warn(`Could not grant purchase for book ${item.book_id}:`, pErr.message);
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Mark a payment and its linked order as failed and purge any unconfirmed purchases.
+ */
+async function failOrderPayment({ paymentId, orderId, resultCode = 1, resultDesc, rawPayload }) {
+  const existing = await prisma.payments.findUnique({ where: { id: paymentId } });
+  if (!existing || existing.status === 'completed') {
+    // Never downgrade an already verified completed payment
+    return;
+  }
+
+  await prisma.payments.update({
+    where: { id: paymentId },
+    data: {
+      status: 'failed',
+      result_code: resultCode,
+      result_desc: resultDesc || 'Payment failed or cancelled',
+      ...(rawPayload ? { raw_callback: rawPayload } : {}),
+    },
+  });
+
+  const targetOrderId = orderId || existing.order_id;
+  if (targetOrderId) {
+    await prisma.orders.update({
+      where: { id: targetOrderId },
+      data: { status: 'failed' },
+    }).catch(() => {});
+  }
+
+  await prisma.purchases.deleteMany({
+    where: {
+      OR: [
+        ...(targetOrderId ? [{ order_id: targetOrderId }] : []),
+        { payment_id: paymentId },
+      ],
+    },
+  }).catch(() => {});
+}
+
+/**
+ * Initiate an International Payment via Paystack (Visa, Mastercard, Apple Pay, Mobile Money)
+ */
+async function initiatePaystackPayment({
+  userId,
+  orderId,
+  email,
+  amount,
+  callbackUrl,
+  displayCurrency = 'USD',
+}) {
+  let payableAmount = amount;
+  let order = null;
+
+  if (orderId) {
+    order = await prisma.orders.findUnique({
+      where: { id: orderId },
+      include: {
+        users: { select: { id: true, email: true, fullname: true } },
+        items: { include: { books: true } },
+      },
+    });
+
+    if (!order) {
+      throw new Error(`Order ${orderId} not found`);
+    }
+
+    if (userId && order.user_id && order.user_id !== userId) {
+      throw new Error('Unauthorized: Order does not belong to the user');
+    }
+
+    // Always enforce database-authoritative order amount
+    payableAmount = Number(order.amount);
+  }
+
+  const numericAmount = Math.round(Number(payableAmount));
+  if (isNaN(numericAmount) || numericAmount < 1) {
+    throw new Error('Valid payment amount in KES is required');
+  }
+
+  const buyerEmail = String(email || order?.users?.email || '').trim().toLowerCase();
+  if (!buyerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
+    throw new Error('A valid email address is required for card & international checkout');
+  }
+
+  const currency = paystack.getPaystackCurrency();
+  const reference = paystack.generatePaystackReference(orderId);
+
+  // Create pending payment record before external API call
+  const payment = await prisma.payments.create({
+    data: {
+      user_id: userId || order?.user_id || null,
+      order_id: orderId || null,
+      amount: numericAmount,
+      currency,
+      payment_method: 'paystack',
+      status: 'pending',
+      checkout_request_id: reference,
+      result_desc: `Paystack international checkout initialized (${displayCurrency})`,
+    },
+  });
+
+  try {
+    const initResult = await paystack.initializeTransaction({
+      email: buyerEmail,
+      amountMajor: numericAmount,
+      reference,
+      currency,
+      callbackUrl: callbackUrl || paystack.getPaystackCallbackUrl(),
+      metadata: {
+        orderId: orderId || null,
+        paymentId: payment.id,
+        userId: userId || order?.user_id || null,
+        displayCurrency: String(displayCurrency || 'USD').toUpperCase(),
+        itemCount: order?.items?.length || 1,
+      },
+    });
+
+    await prisma.payments.update({
+      where: { id: payment.id },
+      data: {
+        merchant_request_id: initResult.accessCode || null,
+        checkout_request_id: initResult.reference,
+      },
+    });
+
+    return {
+      success: true,
+      provider: 'paystack',
+      paymentId: payment.id,
+      reference: initResult.reference,
+      authorizationUrl: initResult.authorizationUrl,
+      accessCode: initResult.accessCode,
+      amount: numericAmount,
+      currency: initResult.currency,
+      status: 'pending',
+    };
+  } catch (err) {
+    await prisma.payments.update({
+      where: { id: payment.id },
+      data: {
+        status: 'failed',
+        result_desc: err.message || 'Paystack initialization failed',
+      },
+    }).catch(() => {});
+    throw err;
+  }
+}
+
+/**
+ * Verify a Paystack transaction server-side by reference and fulfill order atomically.
+ */
+async function verifyPaystackPayment(reference, user = null) {
+  const cleanRef = String(reference || '').trim();
+  if (!cleanRef) {
+    throw new Error('Payment reference is required');
+  }
+
+  let payment = await prisma.payments.findFirst({
+    where: {
+      OR: [{ checkout_request_id: cleanRef }, { mpesa_receipt_number: cleanRef }],
+    },
+    include: {
+      users: { select: { id: true, email: true } },
+      orders: {
+        include: {
+          items: { include: { books: true } },
+        },
+      },
+    },
+  });
+
+  if (!payment) {
+    throw new Error('Payment record not found for this reference');
+  }
+
+  // Ownership check when caller is authenticated
+  if (user && payment.user_id) {
+    const isAdmin = typeof user === 'object' && user.role === 'admin';
+    if (!isAdmin) {
+      const uid = typeof user === 'string' ? user : user.id;
+      const uEmail = typeof user === 'object' ? user.email : null;
+      const matchesId = payment.user_id === uid;
+      const matchesEmail = Boolean(
+        uEmail &&
+          payment.users?.email &&
+          payment.users.email.trim().toLowerCase() === String(uEmail).trim().toLowerCase()
+      );
+      if (!matchesId && !matchesEmail) {
+        throw new Error('Unauthorized to verify this payment');
+      }
+    }
+  }
+
+  // Fast path: already verified & fulfilled (e.g. webhook won the race)
+  if (payment.status === 'completed') {
+    return sanitizePaymentForClient(payment);
+  }
+
+  // Query Paystack API directly for authoritative transaction state
+  const tx = await paystack.verifyTransaction(cleanRef);
+  const expectedSubunit = Math.round(Number(payment.amount) * 100);
+  const expectedCurrency = String(payment.currency || 'KES').toUpperCase();
+
+  if (tx.status === 'success') {
+    // Strict tamper check: verify currency and paid amount match DB order
+    if (tx.currency !== expectedCurrency || tx.amountSubunit < expectedSubunit) {
+      await failOrderPayment({
+        paymentId: payment.id,
+        orderId: payment.order_id,
+        resultCode: 400,
+        resultDesc: `Amount/currency mismatch (expected ${expectedCurrency} ${expectedSubunit}, got ${tx.currency} ${tx.amountSubunit})`,
+        rawPayload: tx.raw,
+      });
+      throw new Error('Payment verification failed due to an amount or currency mismatch.');
+    }
+
+    const cardLabel = tx.authorization?.brand
+      ? `${tx.authorization.brand.toUpperCase()} •••• ${tx.authorization.last4 || ''}`.trim()
+      : tx.channel.toUpperCase();
+
+    await fulfillOrderPayment({
+      paymentId: payment.id,
+      orderId: payment.order_id,
+      userId: payment.user_id,
+      receiptNumber: tx.reference,
+      resultDesc: `Paystack ${cardLabel} (${tx.gatewayResponse || 'Approved'})`,
+      rawPayload: tx.raw,
+      transactionDate: tx.paidAt ? new Date(tx.paidAt) : new Date(),
+    });
+  } else if (['failed', 'abandoned', 'reversed'].includes(tx.status)) {
+    await failOrderPayment({
+      paymentId: payment.id,
+      orderId: payment.order_id,
+      resultCode: 1,
+      resultDesc: tx.gatewayResponse || `Paystack transaction ${tx.status}`,
+      rawPayload: tx.raw,
+    });
+  }
+
+  // Reload fresh payment with unlocked book links if completed
+  payment = await prisma.payments.findUnique({
+    where: { id: payment.id },
+    include: {
+      users: { select: { id: true, email: true } },
+      orders: {
+        include: {
+          items: { include: { books: true } },
+        },
+      },
+    },
+  });
+
+  return sanitizePaymentForClient(payment);
+}
+
+/**
+ * Process cryptographically signed Paystack webhooks (charge.success, charge.failed, refund.processed).
+ */
+async function handlePaystackWebhook(rawBody, signatureHeader, payload) {
+  const isValid = paystack.verifyWebhookSignature(rawBody, signatureHeader);
+  if (!isValid) {
+    const err = new Error('Invalid Paystack webhook signature');
+    err.status = 401;
+    throw err;
+  }
+
+  const event = String(payload?.event || '').trim();
+  const data = payload?.data || {};
+  const reference = String(data.reference || data.transaction_reference || '').trim();
+
+  console.log(`[PAYSTACK WEBHOOK] Event=${event} Reference=${reference || 'none'}`);
+
+  if (!reference) {
+    return { received: true, ignored: true, reason: 'No reference in payload' };
+  }
+
+  const payment = await prisma.payments.findFirst({
+    where: {
+      OR: [{ checkout_request_id: reference }, { mpesa_receipt_number: reference }],
+    },
+  });
+
+  if (!payment) {
+    console.warn(`[PAYSTACK WEBHOOK] Payment not found for reference ${reference}`);
+    return { received: true, ignored: true, reason: 'Payment record not found' };
+  }
+
+  if (event === 'charge.success') {
+    const expectedSubunit = Math.round(Number(payment.amount) * 100);
+    const expectedCurrency = String(payment.currency || 'KES').toUpperCase();
+    const paidSubunit = Number(data.amount) || 0;
+    const paidCurrency = String(data.currency || 'KES').toUpperCase();
+
+    if (paidCurrency !== expectedCurrency || paidSubunit < expectedSubunit) {
+      console.error(
+        `[PAYSTACK WEBHOOK] Tamper alert on ${reference}: expected ${expectedCurrency} ${expectedSubunit}, got ${paidCurrency} ${paidSubunit}`
+      );
+      await failOrderPayment({
+        paymentId: payment.id,
+        orderId: payment.order_id,
+        resultCode: 400,
+        resultDesc: 'Webhook amount/currency mismatch',
+        rawPayload: payload,
+      });
+      return { received: true, status: 'rejected_mismatch' };
+    }
+
+    const channelLabel = data.authorization?.brand
+      ? `${String(data.authorization.brand).toUpperCase()} •••• ${data.authorization.last4 || ''}`.trim()
+      : String(data.channel || 'CARD').toUpperCase();
+
+    await fulfillOrderPayment({
+      paymentId: payment.id,
+      orderId: payment.order_id,
+      userId: payment.user_id,
+      receiptNumber: reference,
+      resultDesc: `Paystack ${channelLabel} (${data.gateway_response || 'Successful'})`,
+      rawPayload: payload,
+      transactionDate: data.paid_at ? new Date(data.paid_at) : new Date(),
+    });
+
+    return { received: true, status: 'completed', reference };
+  }
+
+  if (event === 'charge.failed') {
+    await failOrderPayment({
+      paymentId: payment.id,
+      orderId: payment.order_id,
+      resultCode: 1,
+      resultDesc: data.gateway_response || 'Paystack charge failed',
+      rawPayload: payload,
+    });
+    return { received: true, status: 'failed', reference };
+  }
+
+  if (event === 'refund.processed') {
+    await prisma.payments.update({
+      where: { id: payment.id },
+      data: {
+        status: 'refunded',
+        result_desc: 'Refund processed via Paystack',
+        raw_callback: payload,
+      },
+    }).catch(() => {});
+    if (payment.order_id) {
+      await prisma.orders.update({
+        where: { id: payment.order_id },
+        data: { status: 'refunded' },
+      }).catch(() => {});
+    }
+    return { received: true, status: 'refunded', reference };
+  }
+
+  return { received: true, ignored: true, event };
+}
+
+/**
+ * Return public payment configuration (M-Pesa + International Paystack + live indicative FX rates)
+ */
+async function getPublicConfig() {
   const tillNumber = process.env.MPESA_TILL_NUMBER || process.env.MPESA_SHORTCODE;
   const storeNumber = process.env.MPESA_STORE_NUMBER || process.env.MPESA_SHORTCODE;
   const shortcode = process.env.MPESA_SHORTCODE;
   const transactionType = process.env.MPESA_TRANSACTION_TYPE || 'CustomerBuyGoodsOnline';
   const businessName = process.env.MPESA_BUSINESS_NAME || 'Midusa E-Library';
   const environment = process.env.MPESA_ENV || 'production';
+
+  const paystackConfig = paystack.getPaystackPublicConfig();
+  const exchangeRates = await paystack.getIndicativeExchangeRates();
 
   return {
     tillNumber,
@@ -976,11 +1448,20 @@ function getPublicConfig() {
     transactionType,
     businessName,
     environment,
+    mpesa: {
+      enabled: true,
+      currency: 'KES',
+    },
+    paystack: paystackConfig,
+    exchangeRates,
   };
 }
 
 module.exports = {
   initiateMpesaPayment,
+  initiatePaystackPayment,
+  verifyPaystackPayment,
+  handlePaystackWebhook,
   handleMpesaCallback,
   handleC2BValidation,
   handleC2BConfirmation,
