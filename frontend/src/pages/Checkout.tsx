@@ -818,11 +818,6 @@ export default function Checkout() {
               </p>
             </div>
           </div>
-
-          <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-[#64748b] bg-[#f8f9fa] border border-[#e8eaed] px-3 py-1.5 rounded-full">
-            <Lock className="w-3.5 h-3.5 text-[#16a34a]" />
-            <span>Encrypted checkout</span>
-          </span>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
