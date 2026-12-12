@@ -135,23 +135,23 @@ export default function AuthModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/65 backdrop-blur-md transition-opacity"
+            className="fixed inset-0 bg-black/45 transition-opacity"
             aria-hidden="true"
           />
 
-          {/* Modal Container */}
+          {/* Material 3 Dialog Container */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 15 }}
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 15 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-            className="relative w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-slate-100 p-6 sm:p-8 overflow-hidden z-10 text-center my-auto"
+            exit={{ opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
+            className="relative w-full max-w-sm bg-white rounded-3xl shadow-[0_8px_28px_rgba(60,64,67,0.22)] border border-[#dadce0] p-6 sm:p-8 overflow-hidden z-10 text-center my-auto"
           >
             {/* Close button */}
             <button
               type="button"
               onClick={onClose}
-              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-black hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              className="absolute top-4 right-4 p-2 text-[#5f6368] hover:text-[#202124] hover:bg-[#f1f3f4] rounded-full transition-colors cursor-pointer"
               aria-label="Close modal"
             >
               <X className="w-5 h-5" />
@@ -159,31 +159,31 @@ export default function AuthModal({
 
             {/* Logo & Brand Header */}
             <div className="flex flex-col items-center mb-6">
-              <div className="w-14 h-14 rounded-md bg-white flex items-center justify-center border border-slate-200 mb-3 overflow-hidden">
-                <img src={Logo} alt="Midusa Elibrary" className="w-full h-full object-cover rounded-md" />
+              <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center border border-[#dadce0] mb-3 overflow-hidden">
+                <img src={Logo} alt="Midusa Elibrary" className="w-full h-full object-cover" />
               </div>
-              <h2 className="text-xl sm:text-2xl font-black text-black tracking-tight">
-                Sign In to Midusa <span className="text-[#1E90FF]">eLibrary</span>
+              <h2 className="text-xl font-semibold text-[#202124] tracking-tight font-display">
+                Sign in to Midusa<span className="text-[#1E90FF]">Elibrary</span>
               </h2>
-              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed max-w-xs">
-                Sign in with your Google account to access your eBooks, manage downloads, and read instantly.
+              <p className="text-xs text-[#64748b] mt-1.5 leading-relaxed max-w-xs">
+                Use your Google account to access your library and instant eBook downloads.
               </p>
             </div>
 
-            {/* Error Banner with User-Friendly Message */}
+            {/* Error Banner */}
             {errorMessage && (
-              <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2 text-left animate-in fade-in">
-                <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0 text-[#F40009]" />
+              <div className="mb-5 p-3 rounded-xl bg-[#dc2626]/10 border border-[#dc2626]/25 text-[#dc2626] text-xs flex items-start gap-2 text-left">
+                <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0 text-[#dc2626]" />
                 <span className="flex-1 leading-relaxed">{errorMessage}</span>
               </div>
             )}
 
-            {/* Google Sign In Button (Single One-Click Sign In) */}
+            {/* Official Google Sign-In Pill Button */}
             <button
               type="button"
               onClick={handleGoogleSignIn}
               disabled={isLoading}
-              className="w-full flex items-center justify-center gap-3 py-3.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 hover:border-[#1E90FF] text-slate-800 text-sm font-bold transition-all duration-200 active:scale-[0.98] cursor-pointer disabled:opacity-60 shadow-xs hover:shadow-md"
+              className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-full border border-[#dadce0] bg-white hover:bg-[#f8f9fa] hover:border-[#1E90FF]/60 text-[#202124] text-sm font-medium transition-all duration-150 active:scale-[0.98] cursor-pointer disabled:opacity-60"
             >
               {isLoading ? (
                 <div className="w-5 h-5 border-2 border-[#1E90FF] border-t-transparent rounded-full animate-spin" />
@@ -207,18 +207,12 @@ export default function AuthModal({
                   />
                 </svg>
               )}
-              <span>{isLoading ? 'Connecting to Google…' : 'Sign in with Google'}</span>
+              <span>{isLoading ? 'Connecting to Google…' : 'Continue with Google'}</span>
             </button>
 
-            {/* Reassurance text */}
-            <p className="text-[11px] text-slate-400 mt-4 leading-relaxed">
-              Fast, secure one-click sign-in. No separate password or account creation needed.
-            </p>
-
-            {/* Trust badge footer */}
-            <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-center gap-2 text-[11px] text-slate-400">
-              <ShieldCheck className="w-4 h-4 text-[#00A651]" />
-              <span>Official Google OAuth 2.0 &amp; SSL Encrypted</span>
+            <div className="mt-5 pt-4 border-t border-[#e8eaed] flex items-center justify-center gap-1.5 text-xs text-[#64748b]">
+              <ShieldCheck className="w-4 h-4 text-[#16a34a]" />
+              <span>Secured by Google OAuth 2.0</span>
             </div>
           </motion.div>
         </div>

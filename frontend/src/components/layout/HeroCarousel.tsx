@@ -8,10 +8,10 @@ import {
   ShoppingCart,
   Star,
   Check,
-  Flame
+  Sparkles,
 } from 'lucide-react';
 import { formatPrice } from '../../utils/currency';
-import { resolveCoverUrl } from '../../utils/imageUrl';
+import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
 import { getBookPath } from '../../utils/seo';
 import { HeroCarouselSkeleton } from '../ui/LoadingSkeleton';
 import { useToast } from '../../context/ToastContext';
@@ -50,7 +50,7 @@ export default function HeroCarousel({
     if (carouselBooks.length <= 1 || isPaused) return;
     const interval = setInterval(() => {
       setCurrentIndex((prev) => (prev + 1) % carouselBooks.length);
-    }, 5000);
+    }, 5500);
     return () => clearInterval(interval);
   }, [currentIndex, isPaused, carouselBooks.length]);
 
@@ -80,113 +80,94 @@ export default function HeroCarousel({
 
   return (
     <div className="max-w-[1440px] mx-auto px-3 sm:px-6 pt-4 sm:pt-6">
-      <div className="relative bg-[#14171c] text-white overflow-hidden rounded-3xl border border-[#e2e8f0] shadow-[0_8px_28px_rgba(32,33,36,0.12)] select-none">
-        {/* Full-Bleed Animated Book Cover Background with Smooth Cross-Fade */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          {carouselBooks.map((b, idx) => {
-            const isActive = idx === currentIndex;
-            return (
-              <div
-                key={b.id || idx}
-                className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
-                  isActive ? 'opacity-100 z-10' : 'opacity-0 z-0'
-                }`}
-              >
-                <img
-                  src={resolveCoverUrl(b.coverImage)}
-                  alt={b.title ? `${b.title} cover preview` : 'eBook cover preview'}
-                  loading={idx === 0 ? 'eager' : 'lazy'}
-                  fetchPriority={idx === 0 ? 'high' : 'low'}
-                  decoding="async"
-                  className={`w-full h-full object-cover object-center md:object-right transition-transform duration-7000 ease-out ${
-                    isActive ? 'scale-105' : 'scale-100'
-                  }`}
-                />
-                <div className="absolute inset-0 bg-gradient-to-r from-[#14171c] via-[#14171c]/88 md:via-[#14171c]/75 to-[#14171c]/30" />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#14171c]/90 via-transparent to-[#14171c]/50" />
-              </div>
-            );
-          })}
-        </div>
+      <div
+        className="relative bg-[#f8f9fa] text-[#202124] overflow-hidden rounded-3xl border border-[#dadce0] select-none"
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+      >
+        {/* Subtle Material 3 Tonal Wash on Right Half */}
+        <div
+          className="absolute inset-y-0 right-0 w-1/2 hidden md:block pointer-events-none"
+          style={{
+            background: 'linear-gradient(135deg, rgba(232,243,255,0.45) 0%, rgba(232,243,255,0.85) 100%)',
+          }}
+        />
 
-        {/* Subtle Brand Accent Glow */}
-        <div className="absolute -top-32 -left-32 w-96 h-96 bg-[#1E90FF]/20 rounded-full blur-[120px] pointer-events-none z-10" />
-
-        {/* Main Slide Content */}
-        <div className="px-6 sm:px-10 lg:px-14 py-9 sm:py-14 min-h-[360px] sm:min-h-[430px] flex items-center relative z-20">
+        {/* Editorial Slide Content */}
+        <div className="px-6 sm:px-12 lg:px-16 py-8 sm:py-12 min-h-[340px] sm:min-h-[400px] flex items-center relative z-10">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 items-center w-full">
-            {/* Left Column: Typography & Material 3 Pill CTAs */}
+            {/* Left Column: Crisp Google Store Editorial Copy */}
             <div className="md:col-span-7 flex flex-col items-start text-left">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={currentBook.id}
-                  initial={{ opacity: 0, y: 14 }}
+                  initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -14 }}
-                  transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.28, ease: [0.2, 0, 0, 1] }}
                   className="space-y-3.5 w-full"
                 >
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1E90FF] text-white text-[11px] font-semibold tracking-wide">
-                      <Flame className="w-3.5 h-3.5 fill-white" />
-                      <span>New arrival</span>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8F3FF] text-[#1063B0] text-xs font-semibold">
+                      <Sparkles className="w-3.5 h-3.5 text-[#1E90FF]" />
+                      <span>Featured eBook</span>
                     </span>
-                    <span className="text-xs font-medium text-white/75">
-                      Featured eBook
-                    </span>
+                    {currentBook.category && (
+                      <span className="text-xs font-medium text-[#64748b]">
+                        {currentBook.category}
+                      </span>
+                    )}
                   </div>
 
-                  <h2 className="text-2xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-white line-clamp-2 leading-[1.15] font-display">
+                  <h2 className="text-2xl sm:text-4xl lg:text-[40px] font-bold tracking-tight text-[#202124] line-clamp-2 leading-[1.15] font-display">
                     {currentBook.title}
                   </h2>
 
-                  <p className="text-xs sm:text-sm text-slate-300 font-medium">
-                    By <span className="text-white font-semibold">{currentBook.author}</span>
+                  <p className="text-sm text-[#5f6368] font-medium">
+                    {currentBook.author}
                   </p>
 
-                  <p className="text-xs sm:text-sm text-slate-300/90 line-clamp-3 max-w-xl leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#5f6368] line-clamp-2 sm:line-clamp-3 max-w-xl leading-relaxed">
                     {currentBook.description ||
-                      'Explore this featured digital edition with instant M-PESA delivery on MidusaElibrary.'}
+                      'Instant digital PDF edition available with automated M-PESA checkout on MidusaElibrary.'}
                   </p>
 
-                  {/* Price & Rating */}
+                  {/* Clean Price & Rating Row */}
                   <div className="flex items-center gap-3.5 flex-wrap pt-1">
                     <div className="flex items-baseline gap-2">
-                      <span className="text-2xl sm:text-3xl font-bold text-white font-display">
+                      <span className="text-2xl sm:text-[28px] font-bold text-[#202124] font-display">
                         {formatPrice(currentBook.price)}
                       </span>
                       {(currentBook.originalPrice ?? 0) > currentBook.price && (
-                        <span className="text-sm text-slate-400 line-through">
+                        <span className="text-sm text-[#64748b] line-through">
                           {formatPrice(currentBook.originalPrice)}
                         </span>
                       )}
                     </div>
 
                     {(currentBook.discountPercent ?? 0) > 0 && (
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#16a34a] text-white text-[11px] font-semibold">
-                        -{currentBook.discountPercent}% off
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#16a34a]/12 text-[#16a34a] text-xs font-semibold">
+                        Save {currentBook.discountPercent}%
                       </span>
                     )}
 
-                    <div className="flex items-center gap-1 text-xs bg-white/10 backdrop-blur-md border border-white/15 px-2.5 py-1 rounded-full">
-                      <span className="font-semibold text-white">{currentBook.rating || 4.9}</span>
+                    <div className="inline-flex items-center gap-1 text-xs text-[#5f6368] bg-white border border-[#dadce0] px-2.5 py-1 rounded-full">
+                      <span className="font-semibold text-[#202124]">
+                        {Number(currentBook.rating || 4.9).toFixed(1)}
+                      </span>
                       <Star className="w-3.5 h-3.5 fill-[#fbbc04] text-[#fbbc04]" />
                     </div>
                   </div>
 
                   {/* Material 3 Pill Action Buttons */}
-                  <div
-                    className="flex flex-wrap items-center gap-3 pt-2"
-                    onMouseEnter={() => setIsPaused(true)}
-                    onMouseLeave={() => setIsPaused(false)}
-                  >
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
                     <button
                       type="button"
                       onClick={(e) => handleQuickAdd(e, currentBook)}
-                      className={`inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer shadow-md active:scale-[0.98] ${
+                      className={`inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer active:scale-[0.98] ${
                         addedIds[currentBook.id]
                           ? 'bg-[#16a34a] text-white'
-                          : 'bg-[#1E90FF] hover:bg-[#167CD9] text-white'
+                          : 'bg-[#1E90FF] hover:bg-[#167CD9] text-white shadow-xs'
                       }`}
                     >
                       {addedIds[currentBook.id] ? (
@@ -204,7 +185,7 @@ export default function HeroCarousel({
 
                     <Link
                       to={getBookPath(currentBook)}
-                      className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-white hover:bg-[#f1f3f4] text-[#202124] text-xs sm:text-sm font-semibold transition-all cursor-pointer shadow-sm active:scale-[0.98]"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-[#f1f3f4] text-[#202124] border border-[#dadce0] text-xs sm:text-sm font-medium transition-colors cursor-pointer"
                     >
                       <BookOpen className="w-4 h-4 text-[#1E90FF]" />
                       <span>Details</span>
@@ -214,35 +195,33 @@ export default function HeroCarousel({
               </AnimatePresence>
             </div>
 
-            {/* Right Column: Clean Elevated Cover Artwork */}
-            <div className="md:col-span-5 hidden sm:flex items-center justify-center relative">
+            {/* Right Column: Sharp Editorial Book Cover */}
+            <div className="md:col-span-5 hidden sm:flex items-center justify-center">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={currentBook.id}
-                  initial={{ opacity: 0, scale: 0.94, y: 12 }}
+                  initial={{ opacity: 0, scale: 0.96, y: 8 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.96, y: -12 }}
-                  transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-                  className="relative"
+                  exit={{ opacity: 0, scale: 0.97, y: -8 }}
+                  transition={{ duration: 0.3, ease: [0.2, 0, 0, 1] }}
                 >
                   <Link
                     to={getBookPath(currentBook)}
-                    className="relative group block cursor-pointer transition-transform duration-300 hover:scale-[1.03]"
+                    className="group block cursor-pointer"
                   >
-                    <div
-                      className="absolute -inset-6 rounded-full blur-3xl opacity-50 group-hover:opacity-75 transition-opacity duration-500 pointer-events-none"
-                      style={{
-                        background: 'radial-gradient(circle, rgba(30,144,255,0.4) 0%, transparent 72%)',
-                      }}
-                    />
                     <img
                       src={resolveCoverUrl(currentBook.coverImage)}
                       alt={`${currentBook.title} by ${currentBook.author}`}
-                      width={260}
-                      height={346}
-                      loading="lazy"
+                      width={240}
+                      height={320}
+                      loading="eager"
+                      fetchPriority="high"
                       decoding="async"
-                      className="relative w-52 sm:w-60 md:w-64 aspect-[3/4] object-cover rounded-2xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.85)] border border-white/10"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = DEFAULT_BOOK_COVER;
+                      }}
+                      className="w-48 sm:w-56 md:w-60 aspect-[3/4] object-cover rounded-2xl shadow-[0_16px_40px_rgba(32,33,36,0.2)] border border-[#dadce0]/80 transition-transform duration-300 group-hover:-translate-y-1"
                     />
                   </Link>
                 </motion.div>
@@ -251,57 +230,53 @@ export default function HeroCarousel({
           </div>
         </div>
 
-        {/* Material 3 Circular Edge Arrows */}
+        {/* Clean Material 3 Circular Navigation Arrows */}
         {carouselBooks.length > 1 && (
           <>
             <button
               type="button"
               onClick={prevSlide}
               aria-label="Previous slide"
-              onMouseEnter={() => setIsPaused(true)}
-              onMouseLeave={() => setIsPaused(false)}
-              className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-black/50 hover:bg-black/80 backdrop-blur-md border border-white/15 flex items-center justify-center text-white transition-all cursor-pointer"
+              className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white hover:bg-[#f1f3f4] border border-[#dadce0] shadow-xs items-center justify-center text-[#3c4043] transition-colors cursor-pointer"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-4 h-4" />
             </button>
 
             <button
               type="button"
               onClick={nextSlide}
               aria-label="Next slide"
-              onMouseEnter={() => setIsPaused(true)}
-              onMouseLeave={() => setIsPaused(false)}
-              className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 rounded-full bg-black/50 hover:bg-black/80 backdrop-blur-md border border-white/15 flex items-center justify-center text-white transition-all cursor-pointer"
+              className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white hover:bg-[#f1f3f4] border border-[#dadce0] shadow-xs items-center justify-center text-[#3c4043] transition-colors cursor-pointer"
             >
-              <ChevronRight className="w-5 h-5" />
+              <ChevronRight className="w-4 h-4" />
             </button>
           </>
         )}
 
-        {/* Progress Indicator Pills */}
+        {/* Minimalist Material 3 Progress Pills */}
         {carouselBooks.length > 1 && (
-          <div className="absolute bottom-4 right-6 sm:right-10 z-30 flex items-center gap-2">
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:right-10 z-20 flex items-center gap-1.5">
             {carouselBooks.map((b, idx) => (
               <button
                 key={b.id || idx}
                 type="button"
                 onClick={() => setCurrentIndex(idx)}
                 aria-label={`Go to slide ${idx + 1}`}
-                className="h-1.5 rounded-full cursor-pointer overflow-hidden bg-white/30 transition-all duration-300"
-                style={{ width: idx === currentIndex ? 36 : 10 }}
+                className="h-1.5 rounded-full cursor-pointer overflow-hidden bg-[#dadce0] transition-all duration-300"
+                style={{ width: idx === currentIndex ? 32 : 8 }}
               >
                 {idx === currentIndex ? (
                   <motion.div
                     key={`progress-${currentIndex}-${isPaused}`}
                     initial={{ width: '0%' }}
                     animate={{ width: isPaused ? '0%' : '100%' }}
-                    transition={{ duration: 5, ease: 'linear' }}
+                    transition={{ duration: 5.5, ease: 'linear' }}
                     className="h-full bg-[#1E90FF]"
                   />
                 ) : (
                   <div
                     className={`h-full bg-[#1E90FF] ${
-                      idx < currentIndex ? 'w-full opacity-60' : 'w-0'
+                      idx < currentIndex ? 'w-full opacity-40' : 'w-0'
                     }`}
                   />
                 )}

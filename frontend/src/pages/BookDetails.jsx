@@ -346,7 +346,7 @@ export default function BookDetails() {
           
           {/* Large Cover Image */}
           <div className="md:col-span-5 lg:col-span-5">
-            <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-slate-100/70 border border-white/80 shadow-md">
+            <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#f8f9fa] border border-[#dadce0] shadow-[0_8px_24px_rgba(32,33,36,0.12)]">
               <img
                 src={resolveCoverUrl(book.coverImage)}
                 alt={`${book.title} by ${book.author} eBook cover`}
@@ -359,35 +359,32 @@ export default function BookDetails() {
                   e.currentTarget.src = DEFAULT_BOOK_COVER;
                 }}
               />
-              <span className="absolute top-3.5 left-3.5 liquid-glass-pill text-black text-xs font-bold px-3 py-1 rounded-xl border border-white/80">
-                {book.category}
-              </span>
               {book.bestseller && (
-                <span className="absolute top-3.5 right-3.5 bg-[#F40009] text-white text-xs font-bold px-3 py-1 rounded-xl shadow-xs">
-                  Bestseller
+                <span className="absolute top-3.5 right-3.5 bg-white/95 border border-[#dadce0] text-[#202124] text-xs font-semibold px-3 py-1 rounded-full">
+                  Top seller
                 </span>
               )}
             </div>
 
             {/* Sub-actions below cover */}
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3.5 flex gap-2.5">
               <Button
                 variant="outline"
                 size="sm"
-                className="flex-1 text-xs rounded-xl"
+                className="flex-1 text-xs"
                 onClick={handleFavorite}
               >
-                <FiHeart className={`mr-1.5 ${isFavorite ? 'fill-[#F40009] text-[#F40009]' : ''}`} />
-                {isFavorite ? 'Saved to Wishlist' : 'Add to Wishlist'}
+                <FiHeart className={`mr-1.5 ${isFavorite ? 'fill-[#dc2626] text-[#dc2626]' : ''}`} />
+                {isFavorite ? 'Saved' : 'Add to wishlist'}
               </Button>
               <Button
                 variant="outline"
                 size="sm"
-                className="flex-1 text-xs rounded-xl"
+                className="flex-1 text-xs"
                 onClick={handleShare}
               >
                 <FiShare2 className="mr-1.5" />
-                {shareFeedback ? 'Copied Link!' : 'Share Title'}
+                {shareFeedback ? 'Link copied' : 'Share'}
               </Button>
             </div>
           </div>
@@ -395,92 +392,90 @@ export default function BookDetails() {
           {/* Core Info Above Fold */}
           <div className="md:col-span-7 lg:col-span-7 flex flex-col justify-between">
             <div>
-              {/* Category Pill */}
+              {/* Category Chip */}
               <Link
                 to={getCategoryPath(book.category, book.categorySlug)}
-                className="inline-block text-xs font-bold text-[#1E90FF] hover:underline uppercase tracking-wider liquid-glass-pill px-3 py-1 rounded-xl mb-3 border border-white/80"
+                className="inline-block text-xs font-medium text-[#1063B0] bg-[#E8F3FF] hover:bg-[#D5E9FF] px-3 py-1 rounded-full mb-3 transition-colors"
               >
                 {book.category}
               </Link>
 
               {/* Title */}
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-black tracking-tight leading-tight mb-2">
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[#202124] tracking-tight leading-tight mb-2 font-display">
                 {book.title}
               </h1>
 
               {/* Author */}
-              <div className="flex items-center gap-2 mb-4">
-                <span className="text-sm sm:text-base text-slate-600">By</span>
+              <div className="flex items-center gap-1.5 mb-4">
+                <span className="text-sm text-[#64748b]">By</span>
                 <Link
                   to={`/author/${encodeURIComponent(book.author)}`}
-                  className="text-sm sm:text-base font-bold text-black hover:text-[#1E90FF] hover:underline transition-colors"
+                  className="text-sm font-medium text-[#1E90FF] hover:underline transition-colors"
                 >
                   {book.author}
                 </Link>
               </div>
 
-              {/* Rating */}
-              <div className="flex items-center gap-3 py-3 border-y border-slate-100/80 mb-6">
+              {/* Rating & Delivery Bar */}
+              <div className="flex items-center gap-3 py-3 border-y border-[#e8eaed] mb-6">
                 {Number(book.rating) > 0 || reviewsList.length > 0 ? (
                   <>
-                    <div className="flex items-center text-amber-500 font-bold text-sm">
-                      <FiStar className="fill-amber-400 text-amber-400 w-4 h-4 mr-1.5" />
+                    <div className="flex items-center text-[#202124] font-semibold text-sm">
+                      <FiStar className="fill-[#fbbc04] text-[#fbbc04] w-4 h-4 mr-1" />
                       <span>
                         {Number(book.rating) > 0
                           ? Number(book.rating).toFixed(1)
                           : (reviewsList.reduce((s, r) => s + (Number(r.rating) || 0), 0) / reviewsList.length).toFixed(1)}
                       </span>
                     </div>
-                    <span className="text-slate-300">|</span>
-                    <span className="text-xs text-slate-600 font-medium">
-                      {reviewsList.length} reader {reviewsList.length === 1 ? 'review' : 'reviews'}
+                    <span className="text-[#dadce0]">|</span>
+                    <span className="text-xs text-[#64748b]">
+                      {reviewsList.length} {reviewsList.length === 1 ? 'review' : 'reviews'}
                     </span>
                   </>
                 ) : (
-                  <span className="text-xs text-slate-500 font-medium">
-                    No reader reviews yet
-                  </span>
+                  <span className="text-xs text-[#64748b]">No reviews yet</span>
                 )}
-                <span className="text-slate-300">|</span>
-                <span className="text-xs text-[#00A651] font-semibold flex items-center">
-                  <FiCheck className="mr-1" /> Instant Digital Delivery
+                <span className="text-[#dadce0]">|</span>
+                <span className="text-xs text-[#16a34a] font-medium flex items-center">
+                  <FiCheck className="mr-1" /> Instant PDF download
                 </span>
               </div>
 
-              {/* Price Display in Kenyan Shillings — Liquid Glass */}
-              <div className="p-6 rounded-2xl liquid-glass specular-sheen mb-6 border border-white/70 shadow-sm">
+              {/* Clean Material 3 Price & Buy Card */}
+              <div className="p-6 rounded-2xl bg-white border border-[#dadce0] mb-6">
                 <div className="flex items-baseline justify-between mb-4">
                   <div>
                     {flashPricing && (
-                      <div className="mb-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-50 text-red-700 text-xs font-bold border border-red-200 animate-pulse">
-                        <Flame className="w-3.5 h-3.5 fill-red-600 text-red-600" />
-                        <span>FLASH SALE: -{flashPricing.discountPercent}% OFF • Ends in {flashCountdown.hours}h {flashCountdown.minutes}m {flashCountdown.seconds}s</span>
+                      <div className="mb-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#dc2626]/10 text-[#dc2626] text-xs font-semibold">
+                        <Flame className="w-3.5 h-3.5 fill-[#dc2626]" />
+                        <span>Flash sale: -{flashPricing.discountPercent}% · Ends in {flashCountdown.hours}h {flashCountdown.minutes}m</span>
                       </div>
                     )}
-                    <span className="text-xs font-semibold text-slate-500 block uppercase tracking-wider mb-1">
-                      Price
+                    <span className="text-xs font-medium text-[#64748b] block mb-1">
+                      eBook price
                     </span>
-                    <div className="flex flex-wrap items-baseline gap-3">
-                      <span className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${flashPricing ? 'text-red-600' : 'text-black'}`}>
+                    <div className="flex flex-wrap items-baseline gap-2.5">
+                      <span className="text-3xl font-bold tracking-tight text-[#202124] font-display">
                         {formatPrice(effectivePrice)}
                       </span>
                       {flashPricing ? (
                         <>
-                          <span className="text-lg sm:text-xl text-slate-400 line-through">
+                          <span className="text-base text-[#64748b] line-through">
                             {formatPrice(flashPricing.originalPrice)}
                           </span>
-                          <span className="text-xs font-extrabold text-white bg-red-600 px-2 py-0.5 rounded-lg shadow-xs">
-                            SAVE {formatPrice(flashPricing.savings)}
+                          <span className="text-xs font-semibold text-[#16a34a] bg-[#16a34a]/10 px-2.5 py-0.5 rounded-full">
+                            Save {formatPrice(flashPricing.savings)}
                           </span>
                         </>
                       ) : (
                         book.discountPercent > 0 && book.originalPrice > book.price && (
                           <>
-                            <span className="text-lg sm:text-xl text-slate-400 line-through">
+                            <span className="text-base text-[#64748b] line-through">
                               {formatPrice(book.originalPrice)}
                             </span>
-                            <span className="text-xs font-extrabold text-[#F40009] bg-red-50 px-2 py-0.5 rounded-xl border border-red-200">
-                              {book.discountPercent}% OFF
+                            <span className="text-xs font-semibold text-[#16a34a] bg-[#16a34a]/10 px-2.5 py-0.5 rounded-full">
+                              {book.discountPercent}% off
                             </span>
                           </>
                         )
@@ -489,26 +484,26 @@ export default function BookDetails() {
                   </div>
                 </div>
 
-                {/* Purchase Buttons - Add to Cart and View Cart */}
+                {/* Material 3 Pill Purchase Buttons */}
                 <div className="flex flex-col sm:flex-row gap-3">
                   <button
                     type="button"
-                    className={`flex-1 py-3.5 px-6 rounded-xl text-sm sm:text-base font-bold cursor-pointer transition-all flex items-center justify-center text-white ${
+                    className={`flex-1 py-3 px-6 rounded-full text-sm font-semibold cursor-pointer transition-all flex items-center justify-center text-white active:scale-[0.98] ${
                       isAdded
-                        ? 'bg-[#00A651] hover:bg-[#008f44]'
-                        : 'bg-[#F40009] hover:bg-[#d00008]'
+                        ? 'bg-[#16a34a] hover:bg-[#15803d]'
+                        : 'bg-[#1E90FF] hover:bg-[#167CD9]'
                     }`}
                     onClick={handleAddToCart}
                   >
                     {isAdded ? (
                       <>
-                        <FiCheck className="mr-2 w-5 h-5" />
-                        Added to Cart ({formatPrice(effectivePrice)})
+                        <FiCheck className="mr-2 w-4 h-4" />
+                        Added to cart · {formatPrice(effectivePrice)}
                       </>
                     ) : (
                       <>
-                        <FiShoppingCart className="mr-2 w-5 h-5" />
-                        Add to Cart ({formatPrice(effectivePrice)})
+                        <FiShoppingCart className="mr-2 w-4 h-4" />
+                        Add to cart · {formatPrice(effectivePrice)}
                       </>
                     )}
                   </button>
@@ -516,20 +511,20 @@ export default function BookDetails() {
                   {(isAdded || (cart && cart.some(item => item.id === book?.id))) && (
                     <Link
                       to="/cart"
-                      className="py-3.5 px-6 rounded-xl text-sm sm:text-base font-bold transition-all flex items-center justify-center bg-slate-900 hover:bg-black text-white cursor-pointer shadow-md flex-shrink-0"
+                      className="py-3 px-6 rounded-full text-sm font-medium transition-all flex items-center justify-center bg-[#f1f3f4] hover:bg-[#e8eaed] text-[#202124] cursor-pointer flex-shrink-0"
                     >
                       <FiShoppingCart className="mr-2 w-4 h-4 text-[#1E90FF]" />
-                      <span>View Cart</span>
+                      <span>View cart</span>
                     </Link>
                   )}
                 </div>
 
-                <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                <div className="mt-4 pt-4 border-t border-[#e8eaed] flex items-center justify-between text-xs text-[#64748b]">
                   <div className="flex items-center gap-1.5">
-                    <FiShield className="text-[#00A651] w-4 h-4" />
-                    <span>Secure M-PESA Checkout · Instant Digital Delivery</span>
+                    <FiShield className="text-[#16a34a] w-4 h-4" />
+                    <span>M-PESA checkout · Instant delivery</span>
                   </div>
-                  <span>Lifetime Access</span>
+                  <span>Lifetime access</span>
                 </div>
               </div>
 

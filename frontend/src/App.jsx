@@ -12,9 +12,7 @@ import { WishlistProvider } from './context/WishlistContext';
 import { FlashSaleProvider, useFlashSale } from './context/FlashSaleContext';
 import Navigation from './components/Navigation';
 import Footer from './components/layout/Footer';
-import ScrollProgressBar from './components/common/ScrollProgressBar';
 import WhatsAppButton from './components/common/WhatsAppButton';
-import FloatingCartButton from './components/common/FloatingCartButton';
 import CookieConsentModal from './components/common/CookieConsentModal';
 import { PageSkeleton } from './components/ui/LoadingSkeleton';
 
@@ -196,10 +194,8 @@ export default function App() {
                   <WishlistProvider>
                     <FlashSaleProvider>
                       <AppLifecycleHandlers />
-                      {/* Global UI overlays */}
-                      <ScrollProgressBar />
+                      {/* Minimal global overlays (removed redundant floating cart & scroll bar) */}
                       <WhatsAppButton />
-                      <FloatingCartButton />
                       <AuthModal />
                     <div className="min-h-screen flex flex-col bg-white text-slate-900 overflow-x-hidden w-full relative">
                       <div className="fixed inset-0 pointer-events-none -z-10 bg-white" aria-hidden="true" />
