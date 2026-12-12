@@ -6,6 +6,7 @@ const fs = require('fs');
 const { prisma, supabase } = require('../config/database');
 const { adminAuth } = require('../middleware/auth');
 const { scanBufferForMalware } = require('../utils/malwareScanner');
+const { verifyFileDownloadToken } = require('../utils/pdfAccess');
 
 // Multer memory storage configuration for PDF (up to 150 MB)
 const uploadPdfMulter = multer({
@@ -98,9 +99,22 @@ router.get('/file/:id', async (req, res) => {
     const totalSize = dataBuffer.length;
     const contentType = file.mimetype || 'application/pdf';
 
+    // Require valid short-lived signed download token for PDF documents (public cover images stay accessible)
+    const isPdf = String(contentType).toLowerCase().includes('pdf') || String(file.filename || '').toLowerCase().endsWith('.pdf');
+    if (isPdf) {
+      const hasValidSignature = verifyFileDownloadToken(id, req.query?.exp, req.query?.sig);
+      if (!hasValidSignature) {
+        return res.status(403).json({
+          error: 'Download link has expired or is unauthorized. Please open the eBook from your library.',
+        });
+      }
+      res.setHeader('Cache-Control', 'private, no-store');
+    } else {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    }
+
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.filename || 'document.pdf')}"`);
 
     // Handle HTTP Range header for streaming

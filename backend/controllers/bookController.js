@@ -1,4 +1,5 @@
 const { prisma, supabase } = require('../config/database');
+const { resolveSignedPdfUrl } = require('../utils/pdfAccess');
 const { getCache, setCache, delCachePattern, pushAsyncTask } = require('../config/redis');
 const { previewBookPricing } = require('../services/pricingEngine');
 const { slugify, generateUniqueBookSlug } = require('../utils/seo');
@@ -807,10 +808,14 @@ const verifyBookAccess = async (req, res) => {
     }
 
     if (isAdmin) {
+      const formatted = formatBook(book, true);
+      if (formatted.pdfUrl) {
+        formatted.pdfUrl = await resolveSignedPdfUrl(formatted.pdfUrl);
+      }
       return res.json({
         hasAccess: true,
         reason: 'admin',
-        book: formatBook(book, true)
+        book: formatted
       });
     }
 
@@ -853,11 +858,15 @@ const verifyBookAccess = async (req, res) => {
         });
       }
 
+      const formatted = formatBook(book, true);
+      if (formatted.pdfUrl) {
+        formatted.pdfUrl = await resolveSignedPdfUrl(formatted.pdfUrl);
+      }
       return res.json({
         hasAccess: true,
         reason: 'purchased',
         purchasedAt: purchase.created_at,
-        book: formatBook(book, true)
+        book: formatted
       });
     }
 

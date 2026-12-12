@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { prisma } = require('../config/database');
 const { verifyFirebaseIdToken } = require('../utils/verifyFirebaseToken');
+const { getJwtSecret } = require('../utils/jwtSecret');
 
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'midusabrian@gmail.com').trim().toLowerCase();
 
@@ -40,7 +41,7 @@ function getAdmin() {
 function signToken(user) {
   return jwt.sign(
     { id: user.id, email: user.email, role: user.role },
-    process.env.JWT_SECRET || 'midusa-elibrary-jwt-secret-key-2026',
+    getJwtSecret(),
     { expiresIn: process.env.JWT_EXPIRE || '365d' }
   );
 }
@@ -288,7 +289,7 @@ exports.refreshToken = async (req, res) => {
       return res.status(400).json({ error: 'No token provided for refresh', code: 'NO_TOKEN' });
     }
 
-    const JWT_SECRET = process.env.JWT_SECRET || 'midusa-elibrary-jwt-secret-key-2026';
+    const JWT_SECRET = getJwtSecret();
     let decoded;
     try {
       decoded = jwt.verify(token, JWT_SECRET);
@@ -406,7 +407,7 @@ exports.verifyResetToken = async (req, res) => {
       return res.status(400).json({ error: 'Reset token is required.', valid: false });
     }
 
-    const JWT_SECRET = process.env.JWT_SECRET || 'midusa-elibrary-jwt-secret-key-2026';
+    const JWT_SECRET = getJwtSecret();
     let decoded;
     try {
       decoded = jwt.verify(token, JWT_SECRET);
@@ -455,7 +456,7 @@ exports.resetPassword = async (req, res) => {
       });
     }
 
-    const JWT_SECRET = process.env.JWT_SECRET || 'midusa-elibrary-jwt-secret-key-2026';
+    const JWT_SECRET = getJwtSecret();
     let decoded;
     try {
       decoded = jwt.verify(token, JWT_SECRET);

@@ -4,13 +4,14 @@ import type { AuthenticatedRequest, AuthenticatedUser } from '../types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { verifyFirebaseIdToken } = require('../utils/verifyFirebaseToken');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { getJwtSecret } = require('../utils/jwtSecret');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'midusa-elibrary-jwt-secret-key-2026';
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'midusabrian@gmail.com').trim().toLowerCase();
 
 async function verifyBearerToken(token: string): Promise<Record<string, unknown> | null> {
   try {
-    const verified = jwt.verify(token, JWT_SECRET) as Record<string, unknown>;
+    const verified = jwt.verify(token, getJwtSecret()) as Record<string, unknown>;
     // Prevent password-reset tokens from being accepted as session Bearer tokens
     if (verified.purpose === 'password_reset') {
       return null;

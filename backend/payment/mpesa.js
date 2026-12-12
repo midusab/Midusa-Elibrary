@@ -3,6 +3,7 @@ if (dns.setDefaultResultOrder) {
   dns.setDefaultResultOrder('ipv4first');
 }
 const https = require('https');
+const crypto = require('crypto');
 const axios = require('axios');
 
 // Persistent HTTPS agent with keep-alive and IPv4 forcing for reliable Daraja connections
@@ -22,6 +23,26 @@ const getBaseUrl = () => {
     ? 'https://api.safaricom.co.ke'
     : 'https://sandbox.safaricom.co.ke';
 };
+
+/**
+ * Generates an unpredictable webhook authentication token for M-Pesa callbacks.
+ * Uses MPESA_CALLBACK_SECRET if configured, otherwise derives one via HMAC from
+ * private Daraja credentials so callbacks are protected automatically out of the box.
+ */
+function getCallbackSecret() {
+  const explicit = (process.env.MPESA_CALLBACK_SECRET || '').trim();
+  if (explicit) return explicit;
+  const seed = `${process.env.MPESA_PASSKEY || ''}:${process.env.MPESA_CONSUMER_SECRET || ''}:${process.env.MPESA_SHORTCODE || ''}`;
+  if (!seed.replace(/:/g, '')) return '';
+  return crypto.createHash('sha256').update(`midusa-mpesa-cb:${seed}`).digest('hex').slice(0, 32);
+}
+
+function buildAuthenticatedCallbackUrl(baseCallbackUrl) {
+  const secret = getCallbackSecret();
+  if (!secret || !baseCallbackUrl) return baseCallbackUrl;
+  const sep = baseCallbackUrl.includes('?') ? '&' : '?';
+  return `${baseCallbackUrl}${sep}token=${encodeURIComponent(secret)}`;
+}
 
 /**
  * Format phone number to Safaricom standard: 254XXXXXXXXX
@@ -165,6 +186,7 @@ async function stkPush({
   const cleanDesc = String(transactionDesc || 'Book Purchase').replace(/[^a-zA-Z0-9 ]/g, '').trim().substring(0, 20) || 'Books';
 
   try {
+    const authenticatedCallbackUrl = buildAuthenticatedCallbackUrl(callbackUrl);
     const payload = {
       BusinessShortCode: shortcode,
       Password: password,
@@ -174,14 +196,14 @@ async function stkPush({
       PartyA: formattedPhone,
       PartyB: partyB,
       PhoneNumber: formattedPhone,
-      CallBackURL: callbackUrl,
+      CallBackURL: authenticatedCallbackUrl,
       AccountReference: cleanRef,
       TransactionDesc: cleanDesc,
     };
 
     console.log(`[M-PESA STK PUSH] Initiating ${transactionType} to ${formattedPhone} for KES ${parsedAmount}`);
     console.log(`[M-PESA STK PUSH] Shortcode: ${shortcode}, PartyB (Till): ${partyB}, CallbackURL: ${callbackUrl}`);
-    console.log('[M-PESA STK PUSH] Payload:', JSON.stringify(payload));
+    console.log('[M-PESA STK PUSH] Payload:', JSON.stringify({ ...payload, Password: '[REDACTED]', CallBackURL: callbackUrl }));
 
     const response = await axios.post(
       `${baseUrl}/mpesa/stkpush/v1/processrequest`,
@@ -369,5 +391,6 @@ module.exports = {
   registerC2BUrl,
   formatPhoneNumber,
   getMpesaTimestamp,
+  getCallbackSecret,
 };
 

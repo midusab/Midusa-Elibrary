@@ -161,15 +161,34 @@ async function handleMpesaCallback(callbackBody) {
     return { success: false, message: 'Payment record not found' };
   }
 
+  // Idempotency guard: never reprocess an already completed payment
+  if (payment.status === 'completed') {
+    return { success: true, status: 'completed', mpesaReceipt: payment.mpesa_receipt_number };
+  }
+
   // ResultCode 0 indicates payment success
   if (ResultCode === 0 && CallbackMetadata?.Item) {
     const metadataItems = CallbackMetadata.Item;
     const getValue = (name) => metadataItems.find((it) => it.Name === name)?.Value;
 
-    const mpesaReceipt = String(getValue('MpesaReceiptNumber') || '');
+    const mpesaReceipt = String(getValue('MpesaReceiptNumber') || '').trim();
     const transactionDateRaw = getValue('TransactionDate');
     const transactionDate = parseMpesaDate(transactionDateRaw);
-    const amountPaid = getValue('Amount') || payment.amount;
+    const rawAmountPaid = getValue('Amount');
+    const amountPaid = rawAmountPaid !== undefined && rawAmountPaid !== null ? Number(rawAmountPaid) : NaN;
+    const expectedAmount = Math.floor(Number(payment.amount || 0));
+
+    // Reject forged/malformed receipts or underpaid callbacks
+    if (!/^[A-Z0-9]{6,20}$/i.test(mpesaReceipt)) {
+      console.warn(`[SECURITY] Rejected M-Pesa callback with invalid receipt format: "${mpesaReceipt}"`);
+      return { success: false, message: 'Invalid M-Pesa receipt format' };
+    }
+    if (expectedAmount > 0 && (!Number.isFinite(amountPaid) || amountPaid < expectedAmount)) {
+      console.warn(
+        `[SECURITY] Rejected underpaid M-Pesa callback for payment ${payment.id}: paid ${amountPaid}, expected >= ${expectedAmount}`
+      );
+      return { success: false, message: 'Paid amount is less than expected order total' };
+    }
 
     // 1. Update Payment record to completed
     await prisma.payments.update({

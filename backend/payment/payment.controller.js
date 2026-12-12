@@ -1,4 +1,6 @@
+const crypto = require('crypto');
 const paymentService = require('./payment.service');
+const { getCallbackSecret } = require('./mpesa');
 
 /**
  * Payment HTTP Controller & Request Validation
@@ -44,7 +46,28 @@ const initiatePayment = async (req, res) => {
 // Safaricom Webhook Callback Handler
 const mpesaCallback = async (req, res) => {
   try {
-    console.log('[M-PESA] Webhook received from Safaricom');
+    const expectedSecret = getCallbackSecret();
+    if (expectedSecret) {
+      const providedToken = String(req.query?.token || req.headers['x-callback-token'] || '');
+      let tokenMatches = false;
+      try {
+        const a = Buffer.from(providedToken, 'utf8');
+        const b = Buffer.from(expectedSecret, 'utf8');
+        tokenMatches = a.length === b.length && crypto.timingSafeEqual(a, b);
+      } catch {
+        tokenMatches = false;
+      }
+
+      if (!tokenMatches) {
+        console.warn('[SECURITY] Rejected M-Pesa callback with invalid or missing webhook token');
+        return res.status(200).json({
+          ResultCode: 0,
+          ResultDesc: 'Accepted',
+        });
+      }
+    }
+
+    console.log('[M-PESA] Verified webhook received from Safaricom');
     const result = await paymentService.handleMpesaCallback(req.body);
 
     // Safaricom expects a standard JSON acknowledgment

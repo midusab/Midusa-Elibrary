@@ -105,12 +105,14 @@ app.use(
 );
 app.use(express.urlencoded({ extended: true }));
 
-// Serve local uploaded images and files statically
+// Serve ONLY public cover images statically — never expose raw PDFs publicly
 const uploadsDir = path.join(__dirname, 'uploads');
+const coversDir = path.join(uploadsDir, 'covers');
+const pdfsDir = path.join(uploadsDir, 'pdfs');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-if (!fs.existsSync(path.join(uploadsDir, 'covers'))) fs.mkdirSync(path.join(uploadsDir, 'covers'), { recursive: true });
-if (!fs.existsSync(path.join(uploadsDir, 'pdfs'))) fs.mkdirSync(path.join(uploadsDir, 'pdfs'), { recursive: true });
-app.use('/uploads', express.static(uploadsDir));
+if (!fs.existsSync(coversDir)) fs.mkdirSync(coversDir, { recursive: true });
+if (!fs.existsSync(pdfsDir)) fs.mkdirSync(pdfsDir, { recursive: true });
+app.use('/uploads/covers', express.static(coversDir));
 
 app.get('/', (_req: Request, res: Response) => {
   res.json({

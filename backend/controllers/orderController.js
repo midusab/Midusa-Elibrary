@@ -2,6 +2,7 @@ const { prisma } = require('../config/database');
 const paymentService = require('../payment/payment.service');
 const paystack = require('../payment/paystack');
 const { getDiscountedPriceForBook } = require('./flashSaleController');
+const { resolveSignedPdfUrl } = require('../utils/pdfAccess');
 
 const isUuid = (str) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str || ''));
@@ -396,46 +397,52 @@ const getUserOrders = async (req, res) => {
       }
     });
 
-    const formattedOrders = orders.map(order => {
-      const latestPayment = order.payments?.[0] || null;
-      return {
-        ...order,
-        userId: order.user_id,
-        createdAt: order.created_at,
-        updatedAt: order.updated_at,
-        mpesaReceipt: latestPayment?.mpesa_receipt_number || null,
-        phoneNumber: latestPayment?.phone_number || null,
-        paymentMethod: latestPayment?.payment_method || 'mpesa',
-        paymentStatus: latestPayment?.status || order.status,
-        transactionDate: latestPayment?.transaction_date || order.created_at,
-        payment: latestPayment ? {
-          id: latestPayment.id,
-          status: latestPayment.status,
-          amount: latestPayment.amount,
-          currency: latestPayment.currency,
-          phoneNumber: latestPayment.phone_number,
-          mpesaReceipt: latestPayment.mpesa_receipt_number,
-          transactionDate: latestPayment.transaction_date,
-          resultDesc: latestPayment.result_desc,
-        } : null,
-        items: (order.items || []).map(it => {
-          const isPaid = order.status === 'completed' || order.status === 'success';
-          const { books, ...rest } = it;
-          return {
-            ...rest,
-            bookId: it.book_id,
-            book: books ? {
-              id: books.id,
-              title: books.title,
-              author: books.author,
-              price: books.price,
-              coverImage: books.cover_url,
-              pdfUrl: isPaid ? books.pdf_url : null
-            } : null
-          };
-        })
-      };
-    });
+    const formattedOrders = await Promise.all(
+      orders.map(async (order) => {
+        const latestPayment = order.payments?.[0] || null;
+        const isPaid = order.status === 'completed' || order.status === 'success' || order.status === 'paid';
+        const formattedItems = await Promise.all(
+          (order.items || []).map(async (it) => {
+            const { books, ...rest } = it;
+            const signedPdf = isPaid && books?.pdf_url ? await resolveSignedPdfUrl(books.pdf_url) : null;
+            return {
+              ...rest,
+              bookId: it.book_id,
+              book: books ? {
+                id: books.id,
+                title: books.title,
+                author: books.author,
+                price: books.price,
+                coverImage: books.cover_url,
+                pdfUrl: signedPdf
+              } : null
+            };
+          })
+        );
+        return {
+          ...order,
+          userId: order.user_id,
+          createdAt: order.created_at,
+          updatedAt: order.updated_at,
+          mpesaReceipt: latestPayment?.mpesa_receipt_number || null,
+          phoneNumber: latestPayment?.phone_number || null,
+          paymentMethod: latestPayment?.payment_method || 'mpesa',
+          paymentStatus: latestPayment?.status || order.status,
+          transactionDate: latestPayment?.transaction_date || order.created_at,
+          payment: latestPayment ? {
+            id: latestPayment.id,
+            status: latestPayment.status,
+            amount: latestPayment.amount,
+            currency: latestPayment.currency,
+            phoneNumber: latestPayment.phone_number,
+            mpesaReceipt: latestPayment.mpesa_receipt_number,
+            transactionDate: latestPayment.transaction_date,
+            resultDesc: latestPayment.result_desc,
+          } : null,
+          items: formattedItems
+        };
+      })
+    );
 
     res.json(formattedOrders);
   } catch (error) {
@@ -477,13 +484,10 @@ const getOrderById = async (req, res) => {
     }
 
     const isPaid = order.status === 'completed' || order.status === 'success' || isAdmin;
-    const formattedOrder = {
-      ...order,
-      userId: order.user_id,
-      createdAt: order.created_at,
-      updatedAt: order.updated_at,
-      items: (order.items || []).map(it => {
+    const formattedItems = await Promise.all(
+      (order.items || []).map(async (it) => {
         const { books, ...rest } = it;
+        const signedPdf = isPaid && books?.pdf_url ? await resolveSignedPdfUrl(books.pdf_url) : null;
         return {
           ...rest,
           bookId: it.book_id,
@@ -493,10 +497,17 @@ const getOrderById = async (req, res) => {
             author: books.author,
             price: books.price,
             coverImage: books.cover_url,
-            pdfUrl: isPaid ? books.pdf_url : null
+            pdfUrl: signedPdf
           } : null
         };
       })
+    );
+    const formattedOrder = {
+      ...order,
+      userId: order.user_id,
+      createdAt: order.created_at,
+      updatedAt: order.updated_at,
+      items: formattedItems
     };
 
     res.json(formattedOrder);
@@ -646,19 +657,21 @@ const getUserPurchases = async (req, res) => {
       return true;
     });
 
-    const books = validPurchases.map(p => ({
-      id: p.books.id,
-      title: p.books.title,
-      author: p.books.author,
-      description: p.books.description || '',
-      category: p.books.categories?.name || '',
-      coverImage: p.books.cover_url || '',
-      pdfUrl: p.books.pdf_url || '',
-      price: p.books.price,
-      rating: p.books.rating ? parseFloat(p.books.rating) : 0,
-      purchasedAt: p.created_at,
-      purchaseId: p.id
-    }));
+    const books = await Promise.all(
+      validPurchases.map(async (p) => ({
+        id: p.books.id,
+        title: p.books.title,
+        author: p.books.author,
+        description: p.books.description || '',
+        category: p.books.categories?.name || '',
+        coverImage: p.books.cover_url || '',
+        pdfUrl: await resolveSignedPdfUrl(p.books.pdf_url || ''),
+        price: p.books.price,
+        rating: p.books.rating ? parseFloat(p.books.rating) : 0,
+        purchasedAt: p.created_at,
+        purchaseId: p.id
+      }))
+    );
 
     res.json(books);
   } catch (error) {
