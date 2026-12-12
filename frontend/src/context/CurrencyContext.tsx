@@ -52,6 +52,19 @@ export interface CurrencyContextValue {
 
 const VALID_CODES = new Set(DISPLAY_CURRENCIES.map((c) => c.code));
 
+/**
+ * Search & Shopping crawlers (Googlebot, Storebot-Google, AdsBot-Google, etc.)
+ * crawl from US IPs and US timezones. Always lock their display currency to KES
+ * so rendered page prices match our KES Product JSON-LD & Merchant Center feed.
+ */
+function isSearchOrShoppingCrawler(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /googlebot|storebot-google|adsbot-google|google-inspectiontool|googleother|mediapartners-google|bingbot|applebot|duckduckbot|yandexbot/i.test(
+    ua
+  );
+}
+
 function sanitizeCurrencyCode(code?: string | null): string {
   const upper = String(code || '').trim().toUpperCase();
   return VALID_CODES.has(upper) ? upper : 'KES';
@@ -113,6 +126,17 @@ const CurrencyContext = createContext<CurrencyContextValue>({
 export function CurrencyProvider({ children }: { children: ReactNode }) {
   const [manualOverride, setManualOverride] = useState<string | null>(() => readManualOverride());
   const [geo, setGeo] = useState<GeoDetectionState>(() => {
+    if (isSearchOrShoppingCrawler()) {
+      return {
+        countryCode: 'KE',
+        countryName: 'Kenya',
+        city: 'Nairobi',
+        detectedCurrency: 'KES',
+        isKenya: true,
+        detected: true,
+        source: 'default',
+      };
+    }
     const cached = readCachedGeo();
     if (cached) return cached;
     const tzFallback = detectRegionalPaymentPreference();
@@ -130,6 +154,8 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   const [paymentConfig, setPaymentConfig] = useState<PaymentPublicConfig | null>(null);
 
   useEffect(() => {
+    // Keep Google / Shopping crawlers locked to KES so page prices always match Merchant Center feed
+    if (isSearchOrShoppingCrawler()) return;
     let active = true;
 
     async function resolveGeolocationAndRates() {

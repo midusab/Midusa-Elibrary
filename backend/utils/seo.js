@@ -81,12 +81,15 @@ function toAbsoluteUrl(urlOrPath) {
   if (!urlOrPath || typeof urlOrPath !== 'string' || !urlOrPath.trim()) {
     return DEFAULT_OG_IMAGE;
   }
-  const trimmed = urlOrPath.trim();
+  let trimmed = urlOrPath.trim();
+  const backendBase = (process.env.PUBLIC_API_URL || 'https://midusa-elibrary-api.onrender.com').replace(/\/+$/, '');
+  if (/^https?:\/\/(localhost|127\.0\.0\.1):5000/i.test(trimmed)) {
+    trimmed = trimmed.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/i, backendBase);
+  }
   if (trimmed.startsWith('https://')) return trimmed;
   if (trimmed.startsWith('http://')) {
-    return trimmed.includes('localhost') ? trimmed : trimmed.replace(/^http:\/\//i, 'https://');
+    return trimmed.replace(/^http:\/\//i, 'https://');
   }
-  const backendBase = (process.env.PUBLIC_API_URL || 'https://midusa-elibrary-api.onrender.com').replace(/\/+$/, '');
   if (trimmed.startsWith('/uploads') || trimmed.startsWith('uploads') || trimmed.startsWith('/api/upload')) {
     return `${backendBase}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
   }

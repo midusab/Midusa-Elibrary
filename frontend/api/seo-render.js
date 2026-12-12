@@ -249,6 +249,10 @@ export default async function handler(req, res) {
 
   const templateHtml = await loadIndexTemplate(host);
   const cleanTargetPath = targetPath.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
+  const userAgent = String(req.headers['user-agent'] || '');
+  const isCrawler = /googlebot|storebot-google|adsbot-google|google-inspectiontool|googleother|bingbot|applebot|duckduckbot|yandexbot/i.test(
+    userAgent
+  );
 
   // Fast-path private/restricted routes directly without waiting on backend cold starts
   if (isPrivatePath(cleanTargetPath)) {
@@ -270,7 +274,7 @@ export default async function handler(req, res) {
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8500);
+    const timeout = setTimeout(() => controller.abort(), 12000);
     const seoRes = await fetch(
       `${API_ORIGIN}/api/seo/page?path=${encodeURIComponent(cleanTargetPath)}`,
       { signal: controller.signal }
@@ -278,10 +282,17 @@ export default async function handler(req, res) {
     clearTimeout(timeout);
 
     if (!seoRes.ok) {
+      // Never serve homepage HTML with a book/category canonical to a crawler — ask crawler to retry instead
+      if (isCrawler && cleanTargetPath !== '/') {
+        res.setHeader('Retry-After', '30');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(503).send('Service temporarily warming up. Please retry shortly.');
+      }
+      const fallbackCanonical = cleanTargetPath === '/' ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}${cleanTargetPath}`;
       const fallbackHtml = replaceOrInsertTag(
         templateHtml,
         /<link[^>]*rel=["']canonical["'][^>]*>/i,
-        `<link data-rh="true" rel="canonical" href="${escapeHtmlAttr(`${SITE_ORIGIN}${cleanTargetPath === '/' ? '' : cleanTargetPath}`)}" />`
+        `<link data-rh="true" rel="canonical" href="${escapeHtmlAttr(fallbackCanonical)}" />`
       );
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('X-Robots-Tag', 'index, follow');
@@ -314,11 +325,17 @@ export default async function handler(req, res) {
 
     return res.status(statusCode).send(renderedHtml);
   } catch {
-    // Graceful fallback to SPA HTML if API is temporarily waking up (never inject noindex on public routes)
+    // Ask crawlers to retry on subpage cold-start timeout instead of serving homepage HTML under a subpage canonical
+    if (isCrawler && cleanTargetPath !== '/') {
+      res.setHeader('Retry-After', '30');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(503).send('Service temporarily warming up. Please retry shortly.');
+    }
+    const fallbackCanonical = cleanTargetPath === '/' ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}${cleanTargetPath}`;
     const fallbackHtml = replaceOrInsertTag(
       templateHtml,
       /<link[^>]*rel=["']canonical["'][^>]*>/i,
-      `<link data-rh="true" rel="canonical" href="${escapeHtmlAttr(`${SITE_ORIGIN}${cleanTargetPath === '/' ? '' : cleanTargetPath}`)}" />`
+      `<link data-rh="true" rel="canonical" href="${escapeHtmlAttr(fallbackCanonical)}" />`
     );
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('X-Robots-Tag', 'index, follow');

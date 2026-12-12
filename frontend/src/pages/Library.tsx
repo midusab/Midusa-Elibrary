@@ -288,6 +288,15 @@ export default function Library() {
     }
   };
 
+  const hasFilterParams = Boolean(
+    selectedCategory !== 'all' ||
+      selectedAuthor ||
+      urlSearch ||
+      searchParams.get('bestseller') ||
+      (sortBy && sortBy !== 'featured') ||
+      currentPage > 1
+  );
+
   return (
     <div className="min-h-screen py-6 sm:py-10">
       <SEO
@@ -295,6 +304,7 @@ export default function Library() {
         description="Browse affordable Kenyan eBooks for sale from KES 80–105 — cheaper than a second hand book store. Instant PDF download via M-PESA on Psychology, Finance, Fiction & Self-Improvement."
         keywords="ebooks for sale, m-pesa ebooks, kenyan ebooks, affordable ebooks Kenya, second hand book store alternative, pdf ebooks M-PESA, The Alchemist, Dopamine Discipline pdf, The Let Them Theory"
         canonical="https://midusaelibrary.co.ke/library"
+        noindex={hasFilterParams}
         schema={{
           "@context": "https://schema.org",
           "@type": "CollectionPage",

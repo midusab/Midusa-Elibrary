@@ -34,7 +34,7 @@ export default function SEO({
 
   const cleanPath = (location?.pathname || '/').replace(/\/+$/, '') || '/';
   const siteUrl = DEFAULT_ORIGIN;
-  const canonicalUrl = canonical || (cleanPath === '/' ? siteUrl : `${siteUrl}${cleanPath}`);
+  const canonicalUrl = canonical || (cleanPath === '/' ? `${siteUrl}/` : `${siteUrl}${cleanPath}`);
 
   let fullImageUrl = ogImage || DEFAULT_OG_IMAGE;
   if (!fullImageUrl.startsWith('http://') && !fullImageUrl.startsWith('https://')) {

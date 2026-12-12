@@ -17,6 +17,7 @@ import BookCard from '../components/books/BookCard';
 import SEO from '../components/seo/SEO';
 import { getBooks } from '../services/api';
 import { useCart } from '../context/CartContext';
+import { getCategoryPath } from '../utils/seo';
 import type { Book } from '../types';
 
 interface BookShelfProps {
@@ -236,7 +237,7 @@ export default function Hero() {
             {categoryNames.map((cat) => (
               <Link
                 key={cat}
-                to={`/library?category=${encodeURIComponent(cat)}`}
+                to={getCategoryPath(cat)}
                 className="px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium bg-white text-[#3c4043] border border-[#dadce0] hover:bg-[#f8f9fa] hover:border-[#1E90FF]/50 hover:text-[#1E90FF] transition-colors whitespace-nowrap"
               >
                 {cat}
@@ -300,7 +301,7 @@ export default function Hero() {
               accentColor="#1E90FF"
               books={catBooks}
               loading={false}
-              viewAllLink={`/library?category=${encodeURIComponent(catName)}`}
+              viewAllLink={getCategoryPath(catName)}
               onAddToCart={addToCart}
             />
           ))}
