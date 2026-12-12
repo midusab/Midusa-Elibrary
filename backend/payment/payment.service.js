@@ -1428,9 +1428,23 @@ async function handlePaystackWebhook(rawBody, signatureHeader, payload) {
 }
 
 /**
- * Return public payment configuration (M-Pesa + International Paystack + live indicative FX rates)
+ * Explicit IP geolocation + live indicative FX rates for the requesting visitor
  */
-async function getPublicConfig() {
+async function getVisitorGeo(req) {
+  const [geo, exchangeRates] = await Promise.all([
+    paystack.detectVisitorGeo(req),
+    paystack.getIndicativeExchangeRates(),
+  ]);
+  return {
+    ...geo,
+    exchangeRates,
+  };
+}
+
+/**
+ * Return public payment configuration (M-Pesa + International Paystack + live indicative FX rates + visitor geo)
+ */
+async function getPublicConfig(req = null) {
   const tillNumber = process.env.MPESA_TILL_NUMBER || process.env.MPESA_SHORTCODE;
   const storeNumber = process.env.MPESA_STORE_NUMBER || process.env.MPESA_SHORTCODE;
   const shortcode = process.env.MPESA_SHORTCODE;
@@ -1439,7 +1453,10 @@ async function getPublicConfig() {
   const environment = process.env.MPESA_ENV || 'production';
 
   const paystackConfig = paystack.getPaystackPublicConfig();
-  const exchangeRates = await paystack.getIndicativeExchangeRates();
+  const [exchangeRates, visitorGeo] = await Promise.all([
+    paystack.getIndicativeExchangeRates(),
+    req ? paystack.detectVisitorGeo(req) : Promise.resolve(null),
+  ]);
 
   return {
     tillNumber,
@@ -1454,6 +1471,7 @@ async function getPublicConfig() {
     },
     paystack: paystackConfig,
     exchangeRates,
+    visitorGeo,
   };
 }
 
@@ -1470,6 +1488,7 @@ module.exports = {
   getUserPayments,
   getAllPayments,
   updateBookBestsellerStatus,
+  getVisitorGeo,
   getPublicConfig,
 };
 

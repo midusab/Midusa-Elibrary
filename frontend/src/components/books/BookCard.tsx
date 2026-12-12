@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Heart, Star, Plus, Check, Flame } from 'lucide-react';
-import { formatPrice } from '../../utils/currency';
+import { useCurrency } from '../../context/CurrencyContext';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useFlashSale } from '../../context/FlashSaleContext';
@@ -25,6 +25,7 @@ export default function BookCard({ book, onAddToCart }: BookCardProps) {
   const { addToCart } = useCart();
   const { isLive, isBookInFlashSale, getDiscountedPrice } = useFlashSale();
   const { success, info } = useToast();
+  const { formatPrice } = useCurrency();
 
   if (!book) return null;
 

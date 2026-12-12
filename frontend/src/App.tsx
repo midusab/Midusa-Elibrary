@@ -9,6 +9,7 @@ import { CookieProvider } from './context/CookieContext';
 import { CategoryProvider } from './context/CategoryContext';
 import { WishlistProvider } from './context/WishlistContext';
 import { FlashSaleProvider, useFlashSale } from './context/FlashSaleContext';
+import { CurrencyProvider } from './context/CurrencyContext';
 import Navigation from './components/Navigation';
 import Footer from './components/layout/Footer';
 import WhatsAppButton from './components/common/WhatsAppButton';
@@ -194,6 +195,7 @@ export default function App() {
               <CookieProvider>
                 <CategoryProvider>
                   <WishlistProvider>
+                    <CurrencyProvider>
                     <FlashSaleProvider>
                       <AppLifecycleHandlers />
                       {/* Minimal global overlays (code-split so initial load stays ultra-fast) */}
@@ -268,6 +270,7 @@ export default function App() {
                       <Footer />
                     </div>
                     </FlashSaleProvider>
+                    </CurrencyProvider>
                   </WishlistProvider>
                 </CategoryProvider>
               </CookieProvider>

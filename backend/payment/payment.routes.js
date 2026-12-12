@@ -32,8 +32,9 @@ router.post('/confirmation', paymentController.c2bConfirmation);
 router.post('/validate-receipt', optionalAuth, paymentController.validateReceiptCode);
 router.post('/validate-code', optionalAuth, paymentController.validateReceiptCode);
 
-// 6. Public Payment Configuration (Till Number, business info)
+// 6. Public Payment Configuration & Explicit IP Geolocation
 router.get('/config', paymentController.getPublicPaymentConfig);
+router.get('/geo', paymentController.getVisitorGeo);
 
 // 7. Query Payment Status (Polling / verification - allows optionalAuth so polling never fails on token refresh)
 router.get('/status/:id', optionalAuth, paymentController.getPaymentStatus);

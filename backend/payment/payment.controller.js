@@ -275,10 +275,35 @@ const paystackWebhook = async (req, res) => {
   }
 };
 
-// Public payment configuration (M-Pesa + International Paystack + FX rates)
+// Explicit IP Geolocation endpoint (returns country, currency, and live FX rates)
+const getVisitorGeo = async (req, res) => {
+  try {
+    res.set('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+    const data = await paymentService.getVisitorGeo(req);
+    res.status(200).json({
+      success: true,
+      ...data,
+    });
+  } catch (error) {
+    console.error('Error detecting visitor geolocation:', error.message);
+    res.status(200).json({
+      success: true,
+      detected: false,
+      source: 'fallback',
+      countryCode: 'KE',
+      countryName: 'Kenya',
+      city: '',
+      currency: 'KES',
+      isKenya: true,
+    });
+  }
+};
+
+// Public payment configuration (M-Pesa + International Paystack + FX rates + visitor geo)
 const getPublicPaymentConfig = async (req, res) => {
   try {
-    const config = await paymentService.getPublicConfig();
+    res.set('Cache-Control', 'private, no-store');
+    const config = await paymentService.getPublicConfig(req);
     res.status(200).json({
       success: true,
       ...config,
@@ -301,6 +326,7 @@ module.exports = {
   c2bConfirmation,
   validateReceiptCode,
   registerC2bUrl,
+  getVisitorGeo,
   getPublicPaymentConfig,
   getPaymentStatus,
   getUserPayments,

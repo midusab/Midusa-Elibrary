@@ -19,7 +19,7 @@ import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Breadcrumb from '../components/common/Breadcrumb';
 import { getBookById, getSsrBookData, getBooks, getAuthorByName, recordBookClick, getBookReviews, createReview, deleteReview } from '../services/api';
-import { formatPrice } from '../utils/currency';
+import { useCurrency } from '../context/CurrencyContext';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../utils/imageUrl';
 import { buildBookSeo, getCategoryPath, humanizeSlug } from '../utils/seo';
 import { useAuth } from '../context/AuthContext';
@@ -59,6 +59,7 @@ export default function BookDetails() {
   const { cart, addToCart } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const { isBookInFlashSale, getDiscountedPrice, countdown: flashCountdown } = useFlashSale();
+  const { formatPrice } = useCurrency();
 
   const isFavorite = book ? isInWishlist(book.id) : false;
   const flashPricing = book ? getDiscountedPrice(book) : null;

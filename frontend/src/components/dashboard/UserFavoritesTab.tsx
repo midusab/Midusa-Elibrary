@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FiTrash2, FiShoppingCart, FiArrowRight, FiCheck } from 'react-icons/fi';
 import Card from '../ui/Card';
-import { formatPrice } from '../../utils/currency';
+import { useCurrency } from '../../context/CurrencyContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useCart } from '../../context/CartContext';
 import { resolveCoverUrl } from '../../utils/imageUrl';
@@ -14,6 +14,7 @@ export default function UserFavoritesTab({
 }) {
   const { removeFromWishlist } = useWishlist();
   const { addToCart } = useCart();
+  const { formatPrice } = useCurrency();
   const [addedId, setAddedId] = useState(null);
 
   const handleAddToCart = (book) => {

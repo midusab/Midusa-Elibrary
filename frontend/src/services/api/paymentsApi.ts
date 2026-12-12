@@ -21,6 +21,15 @@ export interface PaymentPublicConfig {
   };
   paystack: PaystackPublicConfig;
   exchangeRates: Record<string, number>;
+  visitorGeo?: {
+    detected: boolean;
+    source: string;
+    countryCode: string;
+    countryName: string;
+    city: string;
+    currency: string;
+    isKenya: boolean;
+  } | null;
 }
 
 /**

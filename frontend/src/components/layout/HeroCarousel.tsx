@@ -10,7 +10,7 @@ import {
   Check,
   Sparkles,
 } from 'lucide-react';
-import { formatPrice } from '../../utils/currency';
+import { useCurrency } from '../../context/CurrencyContext';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
 import { getBookPath } from '../../utils/seo';
 import { HeroCarouselSkeleton } from '../ui/LoadingSkeleton';
@@ -52,6 +52,7 @@ export default function HeroCarousel({
   const touchStartYRef = useRef<number | null>(null);
   const navigate = useNavigate();
   const { success } = useToast();
+  const { formatPrice } = useCurrency();
 
   // Defer downloading the 529 kB Three.js chunk until after initial paint / LCP
   useEffect(() => {

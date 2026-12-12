@@ -123,6 +123,10 @@
       "destination": "/api/seo-render?path=/register"
     },
     {
+      "source": "/api/geo",
+      "destination": "/api/geo"
+    },
+    {
       "source": "/(.*)",
       "destination": "/"
     }

@@ -12,6 +12,12 @@ export const DEFAULT_EXCHANGE_RATES_FROM_KES: Record<string, number> = {
   ZAR: 0.142,
   UGX: 28.5,
   TZS: 20.4,
+  RWF: 10.7,
+  GHS: 0.118,
+  CAD: 0.0108,
+  AUD: 0.0119,
+  INR: 0.655,
+  AED: 0.0285,
 };
 
 export const SUPPORTED_DISPLAY_CURRENCIES = [
@@ -23,7 +29,167 @@ export const SUPPORTED_DISPLAY_CURRENCIES = [
   'ZAR',
   'UGX',
   'TZS',
+  'RWF',
+  'GHS',
+  'CAD',
+  'AUD',
+  'INR',
+  'AED',
 ] as const;
+
+const EUROZONE_COUNTRIES = new Set([
+  'AT', 'BE', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR',
+  'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK',
+]);
+
+const COUNTRY_CURRENCY_MAP: Record<string, { currency: string; name: string }> = {
+  KE: { currency: 'KES', name: 'Kenya' },
+  US: { currency: 'USD', name: 'United States' },
+  GB: { currency: 'GBP', name: 'United Kingdom' },
+  NG: { currency: 'NGN', name: 'Nigeria' },
+  ZA: { currency: 'ZAR', name: 'South Africa' },
+  UG: { currency: 'UGX', name: 'Uganda' },
+  TZ: { currency: 'TZS', name: 'Tanzania' },
+  RW: { currency: 'RWF', name: 'Rwanda' },
+  GH: { currency: 'GHS', name: 'Ghana' },
+  CA: { currency: 'CAD', name: 'Canada' },
+  AU: { currency: 'AUD', name: 'Australia' },
+  IN: { currency: 'INR', name: 'India' },
+  AE: { currency: 'AED', name: 'United Arab Emirates' },
+};
+
+export interface VisitorGeoResult {
+  detected: boolean;
+  source: 'edge-header' | 'ip-lookup' | 'fallback';
+  countryCode: string;
+  countryName: string;
+  city: string;
+  currency: string;
+  isKenya: boolean;
+}
+
+const ipGeoCache = new Map<string, { value: VisitorGeoResult; timestamp: number }>();
+const IP_GEO_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+
+function mapCountryToGeo(
+  countryCode: string,
+  countryName?: string,
+  city?: string,
+  source: VisitorGeoResult['source'] = 'edge-header'
+): VisitorGeoResult {
+  const code = String(countryCode || '').trim().toUpperCase();
+  if (!code || code.length !== 2 || code === 'XX') {
+    return {
+      detected: false,
+      source: 'fallback',
+      countryCode: 'KE',
+      countryName: 'Kenya',
+      city: '',
+      currency: 'KES',
+      isKenya: true,
+    };
+  }
+
+  let currency = 'USD';
+  let resolvedName = countryName || code;
+  if (COUNTRY_CURRENCY_MAP[code]) {
+    currency = COUNTRY_CURRENCY_MAP[code].currency;
+    resolvedName = countryName || COUNTRY_CURRENCY_MAP[code].name;
+  } else if (EUROZONE_COUNTRIES.has(code)) {
+    currency = 'EUR';
+  }
+
+  return {
+    detected: true,
+    source,
+    countryCode: code,
+    countryName: resolvedName,
+    city: city || '',
+    currency,
+    isKenya: code === 'KE',
+  };
+}
+
+function isPrivateOrLocalIp(ip: string): boolean {
+  const clean = ip.replace(/^::ffff:/, '').trim();
+  if (!clean) return true;
+  if (clean === '127.0.0.1' || clean === '::1' || clean === 'localhost') return true;
+  if (clean.startsWith('10.') || clean.startsWith('192.168.') || clean.startsWith('169.254.')) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(clean)) return true;
+  return false;
+}
+
+/**
+ * Explicit IP Geolocation resolver:
+ * 1. Reads trusted edge/CDN country headers if present (0ms).
+ * 2. Otherwise resolves the visitor's real public IP via ipwho.is (cached 12h per IP).
+ */
+export async function detectVisitorGeo(req?: any): Promise<VisitorGeoResult> {
+  const headers = req?.headers || {};
+
+  // 1. Check edge proxy headers (Vercel / Cloudflare / Render / Fastly)
+  const headerCountry = String(
+    headers['x-vercel-ip-country'] ||
+      headers['cf-ipcountry'] ||
+      headers['x-country-code'] ||
+      ''
+  )
+    .trim()
+    .toUpperCase();
+
+  if (headerCountry && headerCountry.length === 2 && headerCountry !== 'XX') {
+    const rawCity = headers['x-vercel-ip-city'] ? String(headers['x-vercel-ip-city']) : '';
+    let decodedCity = '';
+    try {
+      decodedCity = rawCity ? decodeURIComponent(rawCity) : '';
+    } catch {
+      decodedCity = rawCity;
+    }
+    return mapCountryToGeo(headerCountry, undefined, decodedCity, 'edge-header');
+  }
+
+  // 2. Extract real public client IP from X-Forwarded-For / req.ip
+  const xff = String(headers['x-forwarded-for'] || '');
+  const clientIp = (xff.split(',')[0] || req?.ip || req?.socket?.remoteAddress || '')
+    .replace(/^::ffff:/, '')
+    .trim();
+
+  if (clientIp && !isPrivateOrLocalIp(clientIp)) {
+    const cached = ipGeoCache.get(clientIp);
+    if (cached && Date.now() - cached.timestamp < IP_GEO_TTL_MS) {
+      return cached.value;
+    }
+
+    try {
+      const res = await axios.get(`https://ipwho.is/${encodeURIComponent(clientIp)}`, {
+        timeout: 2500,
+      });
+      if (res.data?.success && res.data?.country_code) {
+        const result = mapCountryToGeo(
+          res.data.country_code,
+          res.data.country,
+          res.data.city,
+          'ip-lookup'
+        );
+        if (ipGeoCache.size > 5000) ipGeoCache.clear();
+        ipGeoCache.set(clientIp, { value: result, timestamp: Date.now() });
+        return result;
+      }
+    } catch {
+      // Fallback safely without blocking checkout
+    }
+  }
+
+  return {
+    detected: false,
+    source: 'fallback',
+    countryCode: 'KE',
+    countryName: 'Kenya',
+    city: '',
+    currency: 'KES',
+    isKenya: true,
+  };
+}
 
 export const DEFAULT_PAYSTACK_CHANNELS = [
   'card',
@@ -362,4 +528,5 @@ export default {
   getPaystackCurrency,
   getPaystackCallbackUrl,
   getIndicativeExchangeRates,
+  detectVisitorGeo,
 };

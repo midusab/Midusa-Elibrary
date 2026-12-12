@@ -18,7 +18,7 @@ import { useCart } from '../context/CartContext';
 import { useFlashSale } from '../context/FlashSaleContext';
 import { useToast } from '../context/ToastContext';
 import { quoteOrder, getBooks } from '../services/api';
-import { formatPrice } from '../utils/currency';
+import { useCurrency } from '../context/CurrencyContext';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../utils/imageUrl';
 import { getBookPath } from '../utils/seo';
 import type { Book, CartItem, FlashPricing } from '../types';
@@ -35,6 +35,7 @@ export default function Cart() {
   } = useCart();
   const { getDiscountedPrice } = useFlashSale();
   const { success, info } = useToast();
+  const { formatPrice } = useCurrency();
 
   const [catalogBooks, setCatalogBooks] = useState<Book[]>([]);
   const [recentlyAddedIds, setRecentlyAddedIds] = useState<Record<string, boolean>>({});
@@ -449,6 +450,7 @@ interface RecommendationCardProps {
 }
 
 function RecommendationCard({ book, added, onAdd }: RecommendationCardProps) {
+  const { formatPrice } = useCurrency();
   return (
     <div className="bg-white border border-[#dadce0] hover:border-[#1E90FF]/50 rounded-2xl p-3 flex flex-col transition-all hover:shadow-[0_4px_12px_rgba(60,64,67,0.1)]">
       <Link to={getBookPath(book)} className="block group">

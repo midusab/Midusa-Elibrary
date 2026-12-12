@@ -5,7 +5,7 @@ import { Package, ShoppingCart, Check, BookOpen } from 'lucide-react';
 import { getBundles } from '../../services/api';
 import { useCart } from '../../context/CartContext';
 import { useToast } from '../../context/ToastContext';
-import { formatPrice } from '../../utils/currency';
+import { useCurrency } from '../../context/CurrencyContext';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
 import { getBookPath } from '../../utils/seo';
 
@@ -15,6 +15,7 @@ export default function BundlePacksSection({ className = '' }) {
   const [addedIds, setAddedIds] = useState({});
   const { addToCart } = useCart();
   const { success } = useToast();
+  const { formatPrice } = useCurrency();
   const navigate = useNavigate();
 
   useEffect(() => {

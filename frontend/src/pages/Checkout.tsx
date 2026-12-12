@@ -22,20 +22,13 @@ import { useCart } from '../context/CartContext';
 import { useFlashSale } from '../context/FlashSaleContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import {
-  formatPrice,
-  formatCurrencyEstimate,
-  detectRegionalPaymentPreference,
-  DISPLAY_CURRENCIES,
-  FALLBACK_EXCHANGE_RATES,
-} from '../utils/currency';
+import { useCurrency } from '../context/CurrencyContext';
+import { DISPLAY_CURRENCIES } from '../utils/currency';
 import {
   createOrder,
   quoteOrder,
-  getPaymentConfig,
   verifyPaystackPayment,
   getPaymentStatus,
-  type PaymentPublicConfig,
 } from '../services/api';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../utils/imageUrl';
 import SEO from '../components/seo/SEO';
@@ -136,15 +129,24 @@ export default function Checkout() {
   const { getDiscountedPrice } = useFlashSale();
   const { user, openAuthModal } = useAuth();
   const { success, error } = useToast();
+  const {
+    currency: displayCurrency,
+    countryName,
+    city,
+    isKenya,
+    geoDetected,
+    paymentConfig,
+    setCurrency: setDisplayCurrency,
+    formatPrice,
+    formatKes,
+    formatEstimate,
+  } = useCurrency();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const regionalRef = useRef(detectRegionalPaymentPreference());
-
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodTab>('mpesa');
-  const [paymentConfig, setPaymentConfig] = useState<PaymentPublicConfig | null>(null);
-  const [displayCurrency, setDisplayCurrency] = useState<string>(
-    regionalRef.current.suggestedCurrency || 'USD'
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodTab>(() =>
+    isKenya ? 'mpesa' : 'paystack'
   );
+  const userToggledMethodRef = useRef(false);
   const [buyerEmail, setBuyerEmail] = useState<string>(user?.email || '');
   const [emailError, setEmailError] = useState('');
   const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
@@ -178,19 +180,15 @@ export default function Checkout() {
     }
   }, [user?.email, buyerEmail]);
 
+  // Auto-select payment gateway based on explicit IP geolocation (unless user already switched manually)
   useEffect(() => {
-    let active = true;
-    getPaymentConfig().then((cfg) => {
-      if (!active) return;
-      setPaymentConfig(cfg);
-      if (cfg.paystack?.enabled && !regionalRef.current.isLikelyKenya) {
-        setPaymentMethod('paystack');
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+    if (userToggledMethodRef.current) return;
+    if (!isKenya && paymentConfig?.paystack?.enabled) {
+      setPaymentMethod('paystack');
+    } else if (isKenya) {
+      setPaymentMethod('mpesa');
+    }
+  }, [isKenya, paymentConfig?.paystack?.enabled]);
 
   // Verify Paystack redirect return (?reference=... or ?trxref=...)
   const paystackReturnRef = searchParams.get('reference') || searchParams.get('trxref') || '';
@@ -266,7 +264,6 @@ export default function Checkout() {
     0
   );
   const liveTotal = syncedQuoteTotal !== null ? syncedQuoteTotal : computedLiveTotal;
-  const exchangeRates = paymentConfig?.exchangeRates || FALLBACK_EXCHANGE_RATES;
   const paystackEnabled = Boolean(paymentConfig?.paystack?.enabled);
   const paystackMode = paymentConfig?.paystack?.mode || 'unconfigured';
 
@@ -714,7 +711,7 @@ export default function Checkout() {
   }
 
   // ── Main App-Style Checkout (Stripe / Google Pay / Uber Inspired) ──────────
-  const estimatedForeignTotal = formatCurrencyEstimate(liveTotal, displayCurrency, exchangeRates);
+  const estimatedForeignTotal = formatEstimate(liveTotal, displayCurrency);
   const isSubmitDisabled =
     isProcessing ||
     isQuoteLoading ||
@@ -729,8 +726,10 @@ export default function Checkout() {
     : isQuoteLoading
     ? 'Updating total…'
     : paymentMethod === 'paystack'
-    ? `Pay ${formatPrice(liveTotal)}${displayCurrency !== 'KES' ? ` · ≈ ${estimatedForeignTotal}` : ''}`
-    : `Pay ${formatPrice(liveTotal)}`;
+    ? displayCurrency !== 'KES'
+      ? `Pay ${estimatedForeignTotal} (${formatKes(liveTotal)})`
+      : `Pay ${formatKes(liveTotal)}`
+    : `Pay ${formatKes(liveTotal)}`;
 
   return (
     <div className="min-h-screen bg-white pb-28 lg:pb-16">
@@ -759,8 +758,8 @@ export default function Checkout() {
               <span className="text-sm font-bold text-[#202124] font-display">
                 {formatPrice(liveTotal)}
               </span>
-              {paymentMethod === 'paystack' && displayCurrency !== 'KES' && (
-                <span className="block text-[10px] text-[#64748b]">≈ {estimatedForeignTotal}</span>
+              {displayCurrency !== 'KES' && (
+                <span className="block text-[10px] text-[#64748b]">{formatKes(liveTotal)}</span>
               )}
             </div>
           </button>
@@ -845,6 +844,7 @@ export default function Checkout() {
                 <button
                   type="button"
                   onClick={() => {
+                    userToggledMethodRef.current = true;
                     setPaymentMethod('mpesa');
                     setEmailError('');
                   }}
@@ -925,6 +925,7 @@ export default function Checkout() {
                 <button
                   type="button"
                   onClick={() => {
+                    userToggledMethodRef.current = true;
                     setPaymentMethod('paystack');
                     setPhoneError('');
                   }}
@@ -1016,7 +1017,7 @@ export default function Checkout() {
                         </span>
                       </div>
                       <span className="text-[11px] text-[#64748b] flex-shrink-0">
-                        Billed in KES
+                        {geoDetected && countryName ? `${city ? `${city}, ` : ''}${countryName}` : 'Billed in KES'}
                       </span>
                     </div>
 
@@ -1136,8 +1137,8 @@ export default function Checkout() {
                     <span className="text-lg font-bold text-[#202124] font-display">
                       {formatPrice(liveTotal)}
                     </span>
-                    {paymentMethod === 'paystack' && displayCurrency !== 'KES' && (
-                      <p className="text-[11px] text-[#64748b]">≈ {estimatedForeignTotal}</p>
+                    {displayCurrency !== 'KES' && (
+                      <p className="text-[11px] text-[#64748b]">Settled as {formatKes(liveTotal)}</p>
                     )}
                   </div>
                 </div>

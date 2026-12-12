@@ -10,7 +10,7 @@ import {
 import CategoryIcon from '../components/ui/CategoryIcon';
 import Breadcrumb from '../components/common/Breadcrumb';
 import { getBooks, recordBookClick } from '../services/api';
-import { formatPrice } from '../utils/currency';
+import { useCurrency } from '../context/CurrencyContext';
 import { generateDynamicPriceRanges, PRICE_RANGES, SORT_OPTIONS } from '../constants/categories';
 import { useCategories } from '../context/CategoryContext';
 import { useCart } from '../context/CartContext';
@@ -29,6 +29,7 @@ export default function Library() {
   const { categories } = useCategories();
   const { addToCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
+  const { formatPrice } = useCurrency();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Category horizontal scroll ref and state
