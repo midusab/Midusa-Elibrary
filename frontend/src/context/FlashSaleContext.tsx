@@ -1,7 +1,26 @@
-import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode } from 'react';
 import { getActiveFlashSale } from '../services/api';
+import type { FlashPricing } from '../types';
 
-const FlashSaleContext = createContext({
+export interface FlashSaleCountdown {
+  hours: string;
+  minutes: string;
+  seconds: string;
+  totalHours?: number;
+}
+
+export interface FlashSaleContextValue {
+  flashSale: any;
+  isLive: boolean;
+  discountPercent: number;
+  countdown: FlashSaleCountdown;
+  remainingSeconds: number;
+  refreshFlashSale: () => Promise<void>;
+  isBookInFlashSale: (bookId?: string) => boolean;
+  getDiscountedPrice: (book: any) => FlashPricing | null;
+}
+
+const FlashSaleContext = createContext<FlashSaleContextValue>({
   flashSale: null,
   isLive: false,
   discountPercent: 0,
@@ -12,8 +31,8 @@ const FlashSaleContext = createContext({
   getDiscountedPrice: () => null
 });
 
-export function FlashSaleProvider({ children }) {
-  const [flashSale, setFlashSale] = useState(null);
+export function FlashSaleProvider({ children }: { children: ReactNode }) {
+  const [flashSale, setFlashSale] = useState<any>(null);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
 
   const refreshFlashSale = useCallback(async () => {

@@ -52,10 +52,15 @@ export async function getCurrentUser(token) {
   return res.json();
 }
 
+interface ApiError extends Error {
+  code?: string;
+  status?: number;
+}
+
 /**
  * Session Management: Refresh and reset active session token
  */
-export async function refreshTokenApi(token) {
+export async function refreshTokenApi(token?: string) {
   const res = await fetch(`${API_BASE_URL}/auth/refresh-token`, {
     method: 'POST',
     headers: {
@@ -66,7 +71,7 @@ export async function refreshTokenApi(token) {
   });
   const data = await res.json();
   if (!res.ok) {
-    const err = new Error(data.error || 'Failed to refresh token');
+    const err: ApiError = new Error(data.error || 'Failed to refresh token');
     err.code = data.code;
     throw err;
   }
@@ -124,7 +129,7 @@ export async function verifyResetToken(token) {
   });
   const data = await res.json();
   if (!res.ok) {
-    const err = new Error(data.error || 'Invalid reset token');
+    const err: ApiError = new Error(data.error || 'Invalid reset token');
     err.code = data.code;
     throw err;
   }
@@ -144,7 +149,7 @@ export async function resetPasswordWithToken(token, newPassword, confirmPassword
   });
   const data = await res.json();
   if (!res.ok) {
-    const err = new Error(data.error || 'Failed to reset password');
+    const err: ApiError = new Error(data.error || 'Failed to reset password');
     err.code = data.code;
     throw err;
   }

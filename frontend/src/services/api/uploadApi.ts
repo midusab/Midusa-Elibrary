@@ -9,8 +9,14 @@ import { API_BASE_URL } from './client';
  * @param {function} onProgress - optional (pct: 0-100) => void callback
  * @returns {Promise<string>} public URL of the uploaded file
  */
-export function uploadWithProgress(endpoint, fieldName, file, token, onProgress) {
-  return new Promise((resolve, reject) => {
+export function uploadWithProgress(
+  endpoint: string,
+  fieldName: string,
+  file: File,
+  token?: string,
+  onProgress?: (pct: number) => void
+): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
     const formData = new FormData();
     formData.append(fieldName, file);
 
@@ -73,13 +79,21 @@ export function uploadWithProgress(endpoint, fieldName, file, token, onProgress)
 /**
  * Upload a PDF file via the backend to storage.
  */
-export async function uploadPdf(file, token, onProgress) {
+export async function uploadPdf(
+  file: File,
+  token?: string,
+  onProgress?: (pct: number) => void
+): Promise<string> {
   return uploadWithProgress('pdf', 'pdf', file, token, onProgress);
 }
 
 /**
  * Upload a cover image via the backend to storage.
  */
-export async function uploadImage(file, token, onProgress) {
+export async function uploadImage(
+  file: File,
+  token?: string,
+  onProgress?: (pct: number) => void
+): Promise<string> {
   return uploadWithProgress('image', 'image', file, token, onProgress);
 }

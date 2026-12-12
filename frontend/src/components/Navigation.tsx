@@ -107,11 +107,12 @@ export default function Navigation() {
     }, 800);
 
     const handleGlobalKey = (e) => {
+      const activeEl = document.activeElement as HTMLElement | null;
       if (
         e.key === '/' &&
-        document.activeElement?.tagName !== 'INPUT' &&
-        document.activeElement?.tagName !== 'TEXTAREA' &&
-        !document.activeElement?.isContentEditable
+        activeEl?.tagName !== 'INPUT' &&
+        activeEl?.tagName !== 'TEXTAREA' &&
+        !activeEl?.isContentEditable
       ) {
         e.preventDefault();
         searchInputRef.current?.focus();
@@ -180,7 +181,7 @@ export default function Navigation() {
     }
   };
 
-  const handleSearchSubmit = useCallback((e) => {
+  const handleSearchSubmit = useCallback((e?: any) => {
     if (e) e.preventDefault();
     const trimmed = searchQuery.trim();
     setIsSuggestionsOpen(false);

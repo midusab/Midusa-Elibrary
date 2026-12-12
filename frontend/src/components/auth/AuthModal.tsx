@@ -9,11 +9,17 @@ import { ADMIN_EMAIL } from '../../constants/auth';
 import { storeOAuthRedirect, popOAuthRedirect } from '../../utils/redirectProtection';
 import Logo from '../../assets/logo.jpg';
 
+export interface AuthModalProps {
+  isOpen?: boolean;
+  onClose?: () => void;
+  redirectPath?: string | null;
+}
+
 export default function AuthModal({
   isOpen: propIsOpen,
   onClose: propOnClose,
   redirectPath: propRedirectPath,
-}) {
+}: AuthModalProps = {}) {
   const {
     authModalState,
     closeAuthModal,

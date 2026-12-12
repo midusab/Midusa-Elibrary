@@ -14,11 +14,19 @@ import DynamicTrendChart from './charts/DynamicTrendChart';
 import { formatPrice } from '../../utils/currency';
 import { resolveCoverUrl } from '../../utils/imageUrl';
 
+export interface AdminOverviewTabProps {
+  derivedStats?: Record<string, any>;
+  categories?: any[];
+  books?: any[];
+  trendViewMetric?: string;
+  setTrendViewMetric?: (metric: string) => void;
+}
+
 export default function AdminOverviewTab({
   derivedStats = {},
   trendViewMetric = 'totalWebsiteClicks',
   setTrendViewMetric
-}) {
+}: AdminOverviewTabProps) {
   const [selectedMonth, setSelectedMonth] = useState('all');
   const stats = derivedStats || {};
   const dailyTrends = stats.dailyTrends || [];

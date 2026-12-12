@@ -67,9 +67,9 @@ export function useAdminData(token) {
     const totalMembers = usersList.length;
 
     // Calculate most purchased book from real order items
-    const purchaseCounts = {};
-    orders.forEach((o) => {
-      (o.items || []).forEach((item) => {
+    const purchaseCounts: Record<string, number> = {};
+    orders.forEach((o: any) => {
+      (o.items || []).forEach((item: any) => {
         const id = item.bookId || item.book?.id;
         if (id) {
           purchaseCounts[id] = (purchaseCounts[id] || 0) + (item.quantity || 1);
@@ -77,12 +77,12 @@ export function useAdminData(token) {
       });
     });
 
-    let topPurchasedBook = null;
+    let topPurchasedBook: any = null;
     let maxPurchases = 0;
     Object.entries(purchaseCounts).forEach(([bId, count]) => {
       if (count > maxPurchases) {
         maxPurchases = count;
-        const bObj = books.find((b) => b.id === bId);
+        const bObj = books.find((b: any) => b.id === bId);
         if (bObj) topPurchasedBook = { ...bObj, salesCount: count };
       }
     });

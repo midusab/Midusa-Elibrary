@@ -11,6 +11,9 @@ import { formatPrice } from '../../../utils/currency';
 export default function DynamicConversionFunnel({
   derivedStats = {},
   books = []
+}: {
+  derivedStats?: Record<string, any>;
+  books?: any[];
 }) {
   const [filterMode, setFilterMode] = useState('clicks'); // 'clicks' | 'sales' | 'conversion'
 

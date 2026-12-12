@@ -3,7 +3,7 @@ import { API_BASE_URL, authHeader } from './client';
 /**
  * Get live synchronized quote from backend before checkout
  */
-export async function quoteOrder(items, token) {
+export async function quoteOrder(items: any[], token?: string) {
   const res = await fetch(`${API_BASE_URL}/orders/quote`, {
     method: 'POST',
     headers: {
@@ -101,12 +101,15 @@ export async function getOrderById(id, token) {
 /**
  * Fetch all orders for admin
  */
-export async function getAllOrders(token, params = {}) {
+export async function getAllOrders(
+  token?: string,
+  params: { status?: string; page?: number | string; limit?: number | string } = {}
+) {
   try {
     const query = new URLSearchParams();
     if (params.status && params.status !== 'all') query.append('status', params.status);
-    if (params.page) query.append('page', params.page);
-    if (params.limit) query.append('limit', params.limit);
+    if (params.page) query.append('page', String(params.page));
+    if (params.limit) query.append('limit', String(params.limit));
 
     const res = await fetch(`${API_BASE_URL}/orders/admin/all?${query.toString()}`, {
       headers: {

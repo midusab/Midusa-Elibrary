@@ -19,7 +19,7 @@ import UserFavoritesTab from '../components/dashboard/UserFavoritesTab';
 import UserOrdersTab from '../components/dashboard/UserOrdersTab';
 import UserAdminTab from '../components/dashboard/UserAdminTab';
 
-export default function Dashboard({ initialTab }) {
+export default function Dashboard({ initialTab }: { initialTab?: string } = {}) {
   const { user, logout, updateProfile, isAdmin, openAuthModal } = useAuth();
   const { categories } = useCategories();
   const { wishlist } = useWishlist();

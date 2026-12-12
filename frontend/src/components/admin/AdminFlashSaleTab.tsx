@@ -149,7 +149,7 @@ export default function AdminFlashSaleTab({ token, books = [] }) {
         ...(saleStatus.sale?.id ? { id: saleStatus.sale.id } : {}),
         title: title.trim(),
         description: description.trim(),
-        discountPercent: parseInt(discountPercent, 10),
+        discountPercent: parseInt(String(discountPercent), 10),
         startTime: startTime ? new Date(startTime).toISOString() : new Date().toISOString(),
         endTime: new Date(endTime).toISOString(),
         isActive: true,
@@ -339,7 +339,7 @@ export default function AdminFlashSaleTab({ token, books = [] }) {
                   max="90"
                   required
                   value={discountPercent}
-                  onChange={(e) => setDiscountPercent(e.target.value)}
+                  onChange={(e) => setDiscountPercent(Number(e.target.value))}
                   className="w-full pl-3.5 pr-8 py-2.5 border border-slate-200 rounded-lg text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 font-bold"
                 />
                 <Percent className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />

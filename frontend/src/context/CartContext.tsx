@@ -1,8 +1,22 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import { useAuth } from './AuthContext';
 import { quoteOrder } from '../services/api';
+import type { CartItem } from '../types';
 
-const CartContext = createContext();
+export interface CartContextValue {
+  cart: CartItem[];
+  addToCart: (book: any) => void;
+  removeFromCart: (bookId: string) => void;
+  updateQuantity: (bookId: string, quantity: number) => void;
+  clearCart: () => void;
+  syncCartPrices: (quotedItems: any[]) => void;
+  cartTotal: number;
+  cartCount: number;
+  accountKey: string;
+  isAccountTied: boolean;
+}
+
+const CartContext = createContext<CartContextValue | null>(null);
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const useCart = () => {
@@ -22,12 +36,12 @@ function getAccountCartKey(user) {
   return `cart_account_${accountIdentifier}`;
 }
 
-export const CartProvider = ({ children }) => {
+export const CartProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth();
   const currentKey = getAccountCartKey(user);
 
   const [prevKey, setPrevKey] = useState(currentKey);
-  const [cart, setCart] = useState(() => {
+  const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem(currentKey);
       return saved ? JSON.parse(saved) : [];

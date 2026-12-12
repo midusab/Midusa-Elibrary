@@ -38,7 +38,7 @@ export default function DynamicCategoryChart({
     }
 
     // Fallback: derive directly from books and categories
-    const catMap = {};
+    const catMap: Record<string, any> = {};
     categories.forEach((cat, idx) => {
       catMap[cat.name] = {
         name: cat.name,
@@ -102,8 +102,8 @@ export default function DynamicCategoryChart({
   const currentConfig = metricConfigs[metric];
 
   // Total value for currently selected metric
-  const totalValue = useMemo(() => {
-    return data.reduce((sum, item) => sum + currentConfig.getValue(item), 0);
+  const totalValue: number = useMemo(() => {
+    return data.reduce((sum: number, item: any) => sum + Number(currentConfig.getValue(item) || 0), 0);
   }, [data, currentConfig]);
 
   // Donut SVG Slices geometry

@@ -160,7 +160,7 @@ export default function Library() {
     // Sorting
     switch (sortBy) {
       case 'newest':
-        list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+        list.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
         break;
       case 'price-low':
         list.sort((a, b) => a.price - b.price);

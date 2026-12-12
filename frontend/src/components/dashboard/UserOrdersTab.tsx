@@ -19,9 +19,16 @@ import { resolveCoverUrl } from '../../utils/imageUrl';
 import { deleteOrder } from '../../services/api/ordersApi';
 import { useAuth } from '../../context/AuthContext';
 
-export default function UserOrdersTab({ orders = [], isLoading = false, onOrderDeleted }) {
-  const { session } = useAuth();
-  const token = session?.access_token;
+export interface UserOrdersTabProps {
+  orders?: any[];
+  isLoading?: boolean;
+  user?: any;
+  onOrderDeleted?: (deletedId: string) => void;
+}
+
+export default function UserOrdersTab({ orders = [], isLoading = false, user, onOrderDeleted }: UserOrdersTabProps) {
+  const { user: authUser } = useAuth();
+  const token = (user || authUser)?.token;
   const [filter, setFilter] = useState('all');
   const [copiedReceipt, setCopiedReceipt] = useState(null);
   const [deletingId, setDeletingId] = useState(null);

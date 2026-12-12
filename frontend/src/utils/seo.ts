@@ -118,7 +118,7 @@ export function buildBookSeo(book, effectivePrice, reviewsList = []) {
   const sku = `MEL-${String(book.id || slug).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12).toUpperCase()}`;
   const priceValidUntil = `${new Date().getFullYear() + 1}-12-31`;
 
-  const productSchema = {
+  const productSchema: Record<string, any> = {
     '@type': ['Product', 'Book'],
     '@id': `${canonical}#book`,
     name: book.title,

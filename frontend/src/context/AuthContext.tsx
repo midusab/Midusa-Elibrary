@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import {
   signInWithPopup,
   signInWithRedirect,
@@ -6,6 +6,7 @@ import {
   signOut as firebaseSignOut,
   getIdToken,
   onAuthStateChanged,
+  type UserCredential,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../firebase';
 import { ADMIN_EMAIL, checkIsAdmin } from '../constants/auth';
@@ -15,6 +16,39 @@ import {
   requestPasswordReset as apiRequestPasswordReset,
   resetPasswordWithToken as apiResetPasswordWithToken
 } from '../services/api';
+import type { AuthUser } from '../types';
+
+export interface AuthModalOptions {
+  initialMode?: 'signin' | 'signup' | 'forgot' | string;
+  redirectPath?: string | null;
+}
+
+export interface AuthModalState {
+  isOpen: boolean;
+  initialMode: string;
+  redirectPath: string | null;
+}
+
+export interface AuthContextValue {
+  user: (AuthUser & { avatar?: string; [key: string]: any }) | null;
+  loading: boolean;
+  login: (userData: any) => void;
+  logout: (reasonMessage?: string) => Promise<void>;
+  loginWithEmail: (email: string, password: string) => Promise<{ success: boolean; user: any }>;
+  registerWithEmail: (fullname: string, email: string, password: string, confirmPassword?: string) => Promise<{ success: boolean; user: any }>;
+  updateProfile: (updatedData: { fullname?: string; avatar?: string; [key: string]: any }) => Promise<any>;
+  signInWithGoogle: () => Promise<{ success?: boolean; user?: any; redirecting?: boolean; error?: string } | undefined>;
+  refreshSessionToken: () => Promise<any>;
+  checkSessionValidity: () => Promise<boolean>;
+  requestPasswordReset: (email: string) => Promise<any>;
+  resetPasswordWithToken: (token: string, newPassword: string, confirmPassword?: string) => Promise<any>;
+  authModalState: AuthModalState;
+  openAuthModal: (options?: AuthModalOptions) => void;
+  closeAuthModal: () => void;
+  isAuthenticated: boolean;
+  isAdmin: boolean;
+  adminEmail: string;
+}
 
 /** 5 Hours of Inactivity Timeout in milliseconds */
 const INACTIVITY_TIMEOUT_MS = 5 * 60 * 60 * 1000; // 5 hours (18,000,000 ms)
@@ -67,7 +101,7 @@ function getLastActivity() {
   }
 }
 
-const AuthContext = createContext();
+const AuthContext = createContext<AuthContextValue | null>(null);
 
 const API_BASE =
   import.meta.env.VITE_API_URL ||
@@ -82,20 +116,20 @@ export const useAuth = () => {
   return context;
 };
 
-export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
+export const AuthProvider = ({ children }: { children: ReactNode }) => {
+  const [user, setUser] = useState<(AuthUser & { avatar?: string; [key: string]: any }) | null>(null);
   const [loading, setLoading] = useState(true);
-  const inactivityTimerRef = useRef(null);
+  const inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastThrottleRef = useRef(0);
 
   // Global authentication popup modal state
-  const [authModalState, setAuthModalState] = useState({
+  const [authModalState, setAuthModalState] = useState<AuthModalState>({
     isOpen: false,
     initialMode: 'signin',
     redirectPath: null
   });
 
-  const openAuthModal = useCallback((options = {}) => {
+  const openAuthModal = useCallback((options: AuthModalOptions = {}) => {
     setAuthModalState({
       isOpen: true,
       initialMode: options.initialMode || 'signin',
@@ -121,7 +155,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   /** Sign out and clear stored session */
-  const logout = useCallback(async (reasonMessage) => {
+  const logout = useCallback(async (reasonMessage?: string) => {
     if (inactivityTimerRef.current) {
       clearTimeout(inactivityTimerRef.current);
       inactivityTimerRef.current = null;
@@ -138,7 +172,7 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
-  const scheduleInactivityCheckRef = useRef(null);
+  const scheduleInactivityCheckRef = useRef<(() => void) | null>(null);
 
   /**
    * Evaluates 5-hour inactivity timeout.
@@ -245,7 +279,7 @@ export const AuthProvider = ({ children }) => {
   /**
    * Exchange Firebase credential for backend JWT
    */
-  async function exchangeFirebaseToken(result) {
+  async function exchangeFirebaseToken(result: UserCredential) {
     const idToken = await result.user.getIdToken();
     const email = (result.user.email || '').trim().toLowerCase();
     const name = result.user.displayName || email.split('@')[0] || 'User';

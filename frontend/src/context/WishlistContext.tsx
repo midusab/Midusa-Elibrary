@@ -1,7 +1,30 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import { useAuth } from './AuthContext';
 
-const WishlistContext = createContext();
+export interface WishlistItem {
+  id: string;
+  title: string;
+  author?: string;
+  price?: number;
+  category?: string;
+  coverImage?: string;
+  rating?: number;
+  addedAt?: string;
+  [key: string]: any;
+}
+
+export interface WishlistContextValue {
+  wishlist: WishlistItem[];
+  wishlistCount: number;
+  isInWishlist: (bookId?: string) => boolean;
+  addToWishlist: (book: any) => void;
+  removeFromWishlist: (bookId?: string) => void;
+  toggleWishlist: (book: any) => void;
+  clearWishlist: () => void;
+  isAccountTied: boolean;
+}
+
+const WishlistContext = createContext<WishlistContextValue | null>(null);
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const useWishlist = () => {
@@ -21,12 +44,12 @@ function getAccountWishlistKey(user) {
   return `wishlist_account_${accountIdentifier}`;
 }
 
-export const WishlistProvider = ({ children }) => {
+export const WishlistProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth();
   const currentKey = getAccountWishlistKey(user);
 
   const [prevKey, setPrevKey] = useState(currentKey);
-  const [wishlist, setWishlist] = useState(() => {
+  const [wishlist, setWishlist] = useState<WishlistItem[]>(() => {
     try {
       const saved = localStorage.getItem(currentKey);
       return saved ? JSON.parse(saved) : [];

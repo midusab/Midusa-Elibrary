@@ -14,8 +14,8 @@
     "noEmit": true,
     "jsx": "react-jsx",
 
-    /* Incremental JS -> TS migration */
-    "allowJs": true,
+    /* Pure TypeScript frontend */
+    "allowJs": false,
     "checkJs": false,
 
     /* Linting & Type Safety */

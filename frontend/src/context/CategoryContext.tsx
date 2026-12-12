@@ -1,14 +1,21 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import { getCategories } from '../services/api';
+import type { Category } from '../types';
 
-const CategoryContext = createContext({
+export interface CategoryContextValue {
+  categories: Category[];
+  isLoading: boolean;
+  refreshCategories: () => Promise<Category[]>;
+}
+
+const CategoryContext = createContext<CategoryContextValue>({
   categories: [],
   isLoading: true,
   refreshCategories: () => Promise.resolve([])
 });
 
-export function CategoryProvider({ children }) {
-  const [categories, setCategories] = useState([]);
+export function CategoryProvider({ children }: { children: ReactNode }) {
+  const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const refreshCategories = useCallback(async () => {

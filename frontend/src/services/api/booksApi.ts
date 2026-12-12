@@ -99,14 +99,32 @@ export function getSsrBookData(identifier) {
   }
 }
 
-function filterFallbackBooks(params = {}) {
+export interface BookQueryParams {
+  search?: string;
+  category?: string;
+  sortBy?: string;
+  sortOrder?: string;
+  featured?: boolean;
+  bestseller?: boolean;
+  limit?: number | string;
+  page?: number | string;
+  compact?: boolean;
+}
+
+interface BooksApiError extends Error {
+  status?: number;
+  code?: string;
+  isTransient?: boolean;
+}
+
+function filterFallbackBooks(params: BookQueryParams = {}) {
   let list = [...DEFAULT_BOOKS];
   if (params.search) {
     const s = params.search.toLowerCase();
     list = list.filter(b => b.title.toLowerCase().includes(s) || b.author.toLowerCase().includes(s));
   }
   if (params.category && params.category !== 'all') {
-    list = list.filter(b => b.category.toLowerCase() === params.category.toLowerCase());
+    list = list.filter(b => b.category.toLowerCase() === params.category!.toLowerCase());
   }
   if (params.featured) {
     list = list.filter(b => b.featured);
@@ -115,12 +133,12 @@ function filterFallbackBooks(params = {}) {
     list = list.filter(b => b.bestseller);
   }
   if (params.limit) {
-    list = list.slice(0, parseInt(params.limit));
+    list = list.slice(0, parseInt(String(params.limit), 10));
   }
   return {
     books: list,
     total: list.length,
-    pagination: { page: 1, limit: params.limit || list.length, total: list.length, totalPages: 1 }
+    pagination: { page: 1, limit: Number(params.limit) || list.length, total: list.length, totalPages: 1 }
   };
 }
 
@@ -168,7 +186,7 @@ async function fetchBooksFromNetwork(params, cacheKey) {
 /**
  * Fetch books from backend API with SWR caching, request deduplication, and indexing
  */
-export async function getBooks(params = {}) {
+export async function getBooks(params: BookQueryParams = {}) {
   const cacheKey = getCacheKey(params);
   const now = Date.now();
 
@@ -280,7 +298,10 @@ export function searchBooksInstantSync(query, limit = 6) {
  * Fast search for autocomplete: uses the complete catalog index in memory (0ms, typo-tolerant),
  * falling back to compact relevance-ranked backend search with AbortSignal cancellation.
  */
-export async function searchBooksFast(query, { limit = 6, signal } = {}) {
+export async function searchBooksFast(
+  query: string,
+  { limit = 6, signal }: { limit?: number; signal?: AbortSignal } = {}
+) {
   const trimmed = String(query || '').trim();
   if (trimmed.length < 2) return [];
 
@@ -407,7 +428,7 @@ export async function getBookById(id) {
     // Only return null on a confirmed 404; throw on transient network/5xx errors
     // so BookDetails does not falsely render a 404 noindex page.
     if (!confirmedNotFound && lastError) {
-      const transientErr = new Error(lastError.message || 'Temporary error loading book');
+      const transientErr: BooksApiError = new Error(lastError.message || 'Temporary error loading book');
       transientErr.isTransient = true;
       throw transientErr;
     }
@@ -468,7 +489,7 @@ export async function createBook(bookData, token) {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    const errorObj = new Error(err.error || 'Failed to create book');
+    const errorObj: BooksApiError = new Error(err.error || 'Failed to create book');
     errorObj.status = res.status;
     errorObj.code = err.code;
     throw errorObj;
@@ -491,7 +512,7 @@ export async function updateBook(id, bookData, token) {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    const errorObj = new Error(err.error || 'Failed to update book');
+    const errorObj: BooksApiError = new Error(err.error || 'Failed to update book');
     errorObj.status = res.status;
     errorObj.code = err.code;
     throw errorObj;

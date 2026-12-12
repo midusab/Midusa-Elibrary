@@ -11,7 +11,13 @@ import {
 import { getAdminAuthors, saveAuthorBio } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 
-export default function AdminAuthorsTab({ token, _books = [], onRefresh }) {
+export interface AdminAuthorsTabProps {
+  token?: string;
+  books?: any[];
+  onRefresh?: () => void | Promise<void>;
+}
+
+export default function AdminAuthorsTab({ token, books: _books = [], onRefresh }: AdminAuthorsTabProps) {
   const [authors, setAuthors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');

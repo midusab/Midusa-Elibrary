@@ -1,5 +1,22 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import { useAuth } from './AuthContext';
+
+export interface CookiePreferences {
+  essential: boolean;
+  analytics: boolean;
+  marketing: boolean;
+}
+
+export interface CookieContextValue {
+  consentDecided: boolean;
+  preferences: CookiePreferences;
+  isSettingsOpen: boolean;
+  acceptAll: () => void;
+  rejectAll: () => void;
+  saveCustomPreferences: (custom: Partial<CookiePreferences>) => void;
+  openCookieSettings: () => void;
+  closeCookieSettings: () => void;
+}
 
 const STORAGE_KEY = 'midusa_cookie_consent_v1';
 
@@ -15,9 +32,9 @@ const defaultPreferences = {
   marketing: false
 };
 
-const CookieContext = createContext(null);
+const CookieContext = createContext<CookieContextValue | null>(null);
 
-export function CookieProvider({ children }) {
+export function CookieProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [consentDecided, setConsentDecided] = useState(true); // Default true until checked
   const [preferences, setPreferences] = useState(defaultPreferences);

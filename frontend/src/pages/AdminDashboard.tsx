@@ -74,7 +74,7 @@ export default function AdminDashboard() {
   // Modals & Action States
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
   const [editingBook, setEditingBook] = useState(null);
-  const [bookForm, setBookForm] = useState({
+  const [bookForm, setBookForm] = useState<Record<string, any>>({
     title: '',
     author: '',
     authorBio: '',
@@ -83,6 +83,8 @@ export default function AdminDashboard() {
     coverImage: '',
     pdfUrl: '',
     price: '',
+    discount: 0,
+    autoPrice: true,
     rating: 5,
     featured: false,
     bestseller: false,
@@ -337,7 +339,7 @@ export default function AdminDashboard() {
       // 6. Stage 3: Publish to Database Catalog
       setUploadStage('saving');
       const defaultCover = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=800';
-      const payload = {
+      const payload: Record<string, any> = {
         ...bookForm,
         coverImage: coverImage?.trim() || defaultCover,
         pdfUrl: pdfUrl?.trim() || '',
@@ -349,9 +351,9 @@ export default function AdminDashboard() {
         autoPrice: useAutoPrice,
         ...(useAutoPrice ? {} : {
           price: parsedPrice,
-          discount: parseInt(bookForm.discount, 10) || 0,
+          discount: parseInt(String(bookForm.discount), 10) || 0,
         }),
-        rating: Math.min(5, Math.max(0, parseFloat(bookForm.rating || 5)))
+        rating: Math.min(5, Math.max(0, parseFloat(String(bookForm.rating || 5))))
       };
 
       if (editingBook) {
@@ -506,7 +508,7 @@ export default function AdminDashboard() {
     try {
       await updateBook(
         reviewBookTarget.id,
-        { rating: parseFloat(reviewForm.rating) },
+        { rating: parseFloat(String(reviewForm.rating)) },
         token
       );
       success(`Updated rating for "${reviewBookTarget.title}" to ${reviewForm.rating} ★`);

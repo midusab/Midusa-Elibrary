@@ -127,9 +127,9 @@ export default function AdminBundlesTab({ token, books = [] }) {
           title: title.trim(),
           description: description.trim(),
           category: category.trim(),
-          discountPercent: parseInt(discountPercent, 10) || 25,
+          discountPercent: parseInt(String(discountPercent), 10) || 25,
           autoPrice,
-          ...(autoPrice ? {} : { bundlePrice: parseInt(manualPrice, 10) || computedBundlePrice }),
+          ...(autoPrice ? {} : { bundlePrice: parseInt(String(manualPrice), 10) || computedBundlePrice }),
           isActive,
           featured,
           bookIds: selectedBookIds,
@@ -362,7 +362,7 @@ export default function AdminBundlesTab({ token, books = [] }) {
                 max="70"
                 required
                 value={discountPercent}
-                onChange={(e) => setDiscountPercent(e.target.value)}
+                onChange={(e) => setDiscountPercent(Number(e.target.value))}
                 className="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20"
               />
             </div>
