@@ -107,8 +107,8 @@ const getSeoPageData = async (req, res) => {
 
       const basePrice = Number(book.price) || 0;
       const discountPercent = Number(book.discount) || 0;
-      const originalPrice = discountPercent > 0
-        ? Math.round(basePrice / (1 - discountPercent / 100))
+      const originalPrice = discountPercent > 0 && basePrice < 105
+        ? Math.min(105, Math.max(basePrice + 5, Math.round((basePrice / (1 - discountPercent / 100)) / 5) * 5))
         : basePrice;
       const saleInfo = await getDiscountedPriceForBook(book.id);
       const effectivePrice = (saleInfo.inSale && saleInfo.discountPercent > 0)

@@ -114,14 +114,28 @@ export function buildBookSeo(book, effectivePrice, reviewsList = []) {
 
   const image = resolveCoverUrl(book.coverImage);
   const realReviews = Array.isArray(reviewsList) ? reviewsList : [];
+  const cleanIsbn = String(book.isbn || '').replace(/[^0-9Xx]/g, '').trim();
+  const sku = `MEL-${String(book.id || slug).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12).toUpperCase()}`;
+  const priceValidUntil = `${new Date().getFullYear() + 1}-12-31`;
 
   const productSchema = {
     '@type': ['Product', 'Book'],
     '@id': `${canonical}#book`,
     name: book.title,
     description: cleanBookDesc || description,
-    image,
+    image: [image],
     url: canonical,
+    sku,
+    mpn: sku,
+    brand: {
+      '@type': 'Brand',
+      name: 'MidusaElibrary',
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: 'MidusaElibrary',
+      url: SITE_ORIGIN,
+    },
     bookFormat: 'https://schema.org/EBook',
     inLanguage: 'en',
     ...(author ? {
@@ -130,22 +144,60 @@ export function buildBookSeo(book, effectivePrice, reviewsList = []) {
         name: author,
       },
     } : {}),
-    ...(book.isbn && String(book.isbn).trim() ? { isbn: String(book.isbn).trim() } : {}),
-    ...(book.category ? { genre: book.category } : {}),
+    ...(cleanIsbn ? { isbn: cleanIsbn } : {}),
+    ...(/^\d{13}$/.test(cleanIsbn) ? { gtin13: cleanIsbn } : {}),
+    ...(book.category ? { genre: book.category, category: book.category } : {}),
     offers: {
       '@type': 'Offer',
       url: canonical,
       priceCurrency: 'KES',
       price,
+      priceValidUntil,
       availability: 'https://schema.org/InStock',
       itemCondition: 'https://schema.org/NewCondition',
       seller: {
         '@id': `${SITE_ORIGIN}/#organization`,
       },
+      hasMerchantReturnPolicy: {
+        '@type': 'MerchantReturnPolicy',
+        applicableCountry: 'KE',
+        returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+        merchantReturnDays: 7,
+        returnMethod: 'https://schema.org/ReturnByMail',
+        returnFees: 'https://schema.org/FreeReturn',
+        merchantReturnLink: `${SITE_ORIGIN}/refund-policy`,
+      },
+      shippingDetails: {
+        '@type': 'OfferShippingDetails',
+        shippingRate: {
+          '@type': 'MonetaryAmount',
+          value: 0,
+          currency: 'KES',
+        },
+        shippingDestination: {
+          '@type': 'DefinedRegion',
+          addressCountry: 'KE',
+        },
+        deliveryTime: {
+          '@type': 'ShippingDeliveryTime',
+          handlingTime: {
+            '@type': 'QuantitativeValue',
+            minValue: 0,
+            maxValue: 0,
+            unitCode: 'DAY',
+          },
+          transitTime: {
+            '@type': 'QuantitativeValue',
+            minValue: 0,
+            maxValue: 0,
+            unitCode: 'DAY',
+          },
+        },
+      },
     },
   };
 
-  // Only include AggregateRating when genuine reader reviews exist in DB
+  // Only include AggregateRating & Review when genuine reader reviews exist in DB
   if (realReviews.length > 0) {
     const avg = realReviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / realReviews.length;
     if (avg > 0) {
@@ -153,8 +205,25 @@ export function buildBookSeo(book, effectivePrice, reviewsList = []) {
         '@type': 'AggregateRating',
         ratingValue: Number(avg.toFixed(1)),
         reviewCount: realReviews.length,
+        bestRating: 5,
+        worstRating: 1,
       };
     }
+    productSchema.review = realReviews.slice(0, 5).map((r) => ({
+      '@type': 'Review',
+      author: {
+        '@type': 'Person',
+        name: r.reviewerName || r.user || 'Verified Reader',
+      },
+      reviewRating: {
+        '@type': 'Rating',
+        ratingValue: Number(r.rating) || 5,
+        bestRating: 5,
+        worstRating: 1,
+      },
+      reviewBody: truncateAtWord(r.comment || 'Great digital eBook on MidusaElibrary.', 300),
+      ...(r.createdAt ? { datePublished: new Date(r.createdAt).toISOString().split('T')[0] } : {}),
+    }));
   }
 
   const categoryName = (book.category || '').trim();
