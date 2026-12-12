@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, type MouseEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronLeft,
@@ -14,6 +14,7 @@ import { formatPrice } from '../../utils/currency';
 import { resolveCoverUrl } from '../../utils/imageUrl';
 import { getBookPath } from '../../utils/seo';
 import { HeroCarouselSkeleton } from '../ui/LoadingSkeleton';
+import { useToast } from '../../context/ToastContext';
 import type { Book } from '../../types';
 
 export interface HeroCarouselProps {
@@ -30,6 +31,8 @@ export default function HeroCarousel({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
+  const navigate = useNavigate();
+  const { success } = useToast();
 
   const carouselBooks = books.slice(0, 5);
 
@@ -56,6 +59,10 @@ export default function HeroCarousel({
     e.stopPropagation();
     if (onAddToCart) onAddToCart(book);
     setAddedIds((prev) => ({ ...prev, [book.id]: true }));
+    success('Added to cart', {
+      label: 'View cart',
+      onClick: () => navigate('/cart'),
+    });
     setTimeout(() => {
       setAddedIds((prev) => ({ ...prev, [book.id]: false }));
     }, 1800);

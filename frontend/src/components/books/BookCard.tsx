@@ -1,10 +1,11 @@
 import { useState, type MouseEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Heart, Star, ShoppingCart, Check, Flame } from 'lucide-react';
 import { formatPrice } from '../../utils/currency';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useFlashSale } from '../../context/FlashSaleContext';
+import { useToast } from '../../context/ToastContext';
 import { recordBookClick } from '../../services/api';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
 import { getBookPath } from '../../utils/seo';
@@ -17,9 +18,11 @@ export interface BookCardProps {
 
 export default function BookCard({ book, onAddToCart }: BookCardProps) {
   const [added, setAdded] = useState(false);
+  const navigate = useNavigate();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const { addToCart } = useCart();
   const { isLive, isBookInFlashSale, getDiscountedPrice } = useFlashSale();
+  const { success, info } = useToast();
 
   if (!book) return null;
 
@@ -65,6 +68,10 @@ export default function BookCard({ book, onAddToCart }: BookCardProps) {
     }
 
     setAdded(true);
+    success('Added to cart', {
+      label: 'View cart',
+      onClick: () => navigate('/cart'),
+    });
     setTimeout(() => setAdded(false), 1800);
   };
 
@@ -100,7 +107,13 @@ export default function BookCard({ book, onAddToCart }: BookCardProps) {
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            const wasInWishlist = isInWishlist(book.id);
             toggleWishlist(book);
+            if (wasInWishlist) {
+              info('Removed from wishlist');
+            } else {
+              success('Saved to wishlist');
+            }
           }}
           aria-label={inWishlist ? 'Remove from wishlist' : 'Add to wishlist'}
           className={`absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer z-10 shadow-xs ${
