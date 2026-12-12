@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useWishlist } from '../../context/WishlistContext';
-import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
+import { resolveCoverUrl, buildCoverSrcSet, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
 import { getBookPath } from '../../utils/seo';
 import { HeroCarouselSkeleton } from '../ui/LoadingSkeleton';
 import { useToast } from '../../context/ToastContext';
@@ -209,26 +209,28 @@ export default function HeroCarousel({
             className="absolute inset-0"
           >
             <motion.img
-              src={resolveCoverUrl(currentBook.coverImage, 1280)}
+              src={resolveCoverUrl(currentBook.coverImage, 1920)}
+              srcSet={buildCoverSrcSet(currentBook.coverImage, [960, 1440, 1920])}
+              sizes="100vw"
               alt={`${currentBook.title} by ${currentBook.author}`}
               loading="eager"
               fetchPriority="high"
               decoding="async"
               initial={{ scale: 1 }}
-              animate={{ scale: 1.07 }}
+              animate={{ scale: 1.05 }}
               transition={{ duration: AUTOPLAY_MS / 1000, ease: 'linear' }}
               onError={(e) => {
                 e.currentTarget.onerror = null;
                 e.currentTarget.src = DEFAULT_BOOK_COVER;
               }}
-              className="w-full h-full object-cover object-center"
+              className="w-full h-full object-cover object-[center_22%] contrast-[1.03] saturate-[1.05]"
             />
           </motion.div>
         </AnimatePresence>
 
         {/* Cinematic Directional Vignettes for Clean Readability Over Full Cover Art */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#090b10]/95 via-[#090b10]/70 to-[#090b10]/20" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#090b10] via-[#090b10]/30 to-[#090b10]/35" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#090b10]/90 via-[#090b10]/45 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#090b10]/95 via-[#090b10]/15 to-transparent" />
       </div>
 
       {/* ── Main Hero Content Stage ── */}

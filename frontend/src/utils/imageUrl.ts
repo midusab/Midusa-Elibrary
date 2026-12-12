@@ -1,24 +1,35 @@
 export const DEFAULT_BOOK_COVER =
-  'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=75&w=480';
+  'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=90&w=960';
 
 /**
- * Applies automatic CDN resizing & WebP/AVIF format negotiation for Unsplash and Cloudinary
- * cover images so mobile devices download 3-4x smaller image payloads.
+ * Applies high-clarity CDN optimization (AVIF/WebP auto format, best quality,
+ * HiDPI DPR support, subtle sharpening, and responsive width) for Cloudinary & Unsplash.
  */
 function optimizeCdnImageUrl(url: string, width?: number): string {
-  if (!width || width <= 0) return url;
   try {
-    // Cloudinary: inject f_auto,q_auto,w_<width>,c_limit after /upload/
-    if (url.includes('res.cloudinary.com') && url.includes('/upload/') && !url.includes('/upload/f_auto')) {
-      return url.replace('/upload/', `/upload/f_auto,q_auto,w_${width},c_limit/`);
+    // Cloudinary: inject crisp high-clarity transforms after /upload/
+    if (
+      url.includes('res.cloudinary.com') &&
+      url.includes('/upload/') &&
+      !url.includes('/upload/f_auto')
+    ) {
+      const transforms =
+        width && width > 0
+          ? `f_auto,q_auto:best,dpr_auto,e_sharpen:35,w_${width},c_limit`
+          : `f_auto,q_auto:best,dpr_auto,e_sharpen:35`;
+      return url.replace('/upload/', `/upload/${transforms}/`);
     }
-    // Unsplash: update or append w & q & auto=format
+
+    // Unsplash: high quality + HiDPI support
     if (url.includes('images.unsplash.com')) {
       const parsed = new URL(url);
       parsed.searchParams.set('auto', 'format');
       parsed.searchParams.set('fit', 'crop');
-      parsed.searchParams.set('q', '75');
-      parsed.searchParams.set('w', String(width));
+      parsed.searchParams.set('q', '90');
+      parsed.searchParams.set('dpr', '2');
+      if (width && width > 0) {
+        parsed.searchParams.set('w', String(width));
+      }
       return parsed.toString();
     }
   } catch {
@@ -31,7 +42,7 @@ function optimizeCdnImageUrl(url: string, width?: number): string {
  * Resolves local and remote book cover image URLs cleanly.
  * Handles relative paths (/uploads/..., /api/upload/...),
  * replaces localhost:5000 URLs with the active production backend base,
- * upgrades insecure HTTP to HTTPS, applies responsive CDN sizing when `width` is provided,
+ * upgrades insecure HTTP to HTTPS, applies responsive high-clarity CDN sizing,
  * and provides safe fallbacks.
  */
 export function resolveCoverUrl(url?: string | null, width?: number): string {
@@ -76,4 +87,19 @@ export function resolveCoverUrl(url?: string | null, width?: number): string {
   }
 
   return optimizeCdnImageUrl(trimmed, width);
+}
+
+/**
+ * Builds a responsive srcSet for CDN-hosted cover images so Retina/HiDPI screens
+ * always receive sharp, crystal-clear artwork.
+ */
+export function buildCoverSrcSet(
+  url?: string | null,
+  widths: number[] = [400, 640, 960]
+): string | undefined {
+  if (!url || typeof url !== 'string') return undefined;
+  if (!url.includes('res.cloudinary.com') && !url.includes('images.unsplash.com')) {
+    return undefined;
+  }
+  return widths.map((w) => `${resolveCoverUrl(url, w)} ${w}w`).join(', ');
 }

@@ -716,7 +716,7 @@ export default function Navigation() {
                       className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-[#f1f3f4] text-left cursor-pointer"
                     >
                       <img
-                        src={resolveCoverUrl(book.coverImage, 120)}
+                        src={resolveCoverUrl(book.coverImage, 240)}
                         alt={`${book.title} cover`}
                         width="34"
                         height="44"
@@ -794,7 +794,7 @@ export default function Navigation() {
                     className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-[#f1f3f4] text-left cursor-pointer"
                   >
                     <img
-                      src={resolveCoverUrl(book.coverImage, 120)}
+                      src={resolveCoverUrl(book.coverImage, 240)}
                       alt={`${book.title} cover`}
                       width="32"
                       height="42"

@@ -7,7 +7,7 @@ import { useWishlist } from '../../context/WishlistContext';
 import { useFlashSale } from '../../context/FlashSaleContext';
 import { useToast } from '../../context/ToastContext';
 import { recordBookClick } from '../../services/api';
-import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
+import { resolveCoverUrl, buildCoverSrcSet, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
 import { getBookPath } from '../../utils/seo';
 import type { Book, CartItem, FlashPricing } from '../../types';
 
@@ -91,7 +91,9 @@ export default function BookCard({ book, onAddToCart }: BookCardProps) {
       {/* Google Play Books Clean Cover Frame */}
       <div className="relative bg-[#f8f9fa] flex items-center justify-center overflow-hidden aspect-[3/4]">
         <img
-          src={resolveCoverUrl(book.coverImage, 360)}
+          src={resolveCoverUrl(book.coverImage, 600)}
+          srcSet={buildCoverSrcSet(book.coverImage, [360, 600, 800])}
+          sizes="(max-width: 640px) 46vw, 220px"
           alt={`${book.title} by ${book.author} eBook cover`}
           width={240}
           height={320}

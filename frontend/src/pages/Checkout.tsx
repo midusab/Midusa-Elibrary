@@ -592,7 +592,7 @@ export default function Checkout() {
                 >
                   {book.coverImage && (
                     <img
-                      src={resolveCoverUrl(book.coverImage, 120)}
+                      src={resolveCoverUrl(book.coverImage, 240)}
                       alt={`${book.title} cover`}
                       width={28}
                       height={36}
@@ -775,7 +775,7 @@ export default function Checkout() {
               {cartItems.map((item) => (
                 <div key={item.id} className="flex items-center gap-3">
                   <img
-                    src={resolveCoverUrl(item.coverImage, 120)}
+                    src={resolveCoverUrl(item.coverImage, 240)}
                     alt={`${item.title} cover`}
                     width={36}
                     height={48}
@@ -1116,7 +1116,7 @@ export default function Checkout() {
                 {cartItems.map((item) => (
                   <div key={item.id} className="py-3 flex items-center gap-3 min-w-0">
                     <img
-                      src={resolveCoverUrl(item.coverImage, 120)}
+                      src={resolveCoverUrl(item.coverImage, 240)}
                       alt={`${item.title} cover`}
                       width={40}
                       height={54}
