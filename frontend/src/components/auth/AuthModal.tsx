@@ -165,11 +165,11 @@ export default function AuthModal({
 
             {/* Logo & Brand Header */}
             <div className="flex flex-col items-center mb-6">
-              <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center border border-[#dadce0] mb-3 overflow-hidden">
-                <img src={Logo} alt="Midusa Elibrary" className="w-full h-full object-cover" />
+              <div className="w-14 h-14 rounded-full bg-white flex items-center justify-center border-2 border-[#e2e8f0] shadow-xs mb-3 overflow-hidden">
+                <img src={Logo} alt="Midusa" className="w-full h-full object-cover" />
               </div>
-              <h2 className="text-xl font-semibold text-[#202124] tracking-tight font-display">
-                Sign in to Midusa<span className="text-[#1E90FF]">Elibrary</span>
+              <h2 className="text-xl font-bold text-[#202124] tracking-tight font-display">
+                Sign in to <span className="text-[#1E90FF]">Midusa</span>
               </h2>
               <p className="text-xs text-[#64748b] mt-1.5 leading-relaxed max-w-xs">
                 Use your Google account to access your library and instant eBook downloads.

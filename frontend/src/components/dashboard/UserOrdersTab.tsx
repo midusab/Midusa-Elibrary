@@ -1,23 +1,17 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  FiFileText,
-  FiCheckCircle,
-  FiClock,
-  FiAlertCircle,
-  FiDownload,
-  FiBookOpen,
-  FiCheck,
-  FiCopy,
-  FiTrash2,
-  FiLock
-} from 'react-icons/fi';
-import Card from '../ui/Card';
-import Button from '../ui/Button';
-import { formatPrice } from '../../utils/currency';
-import { resolveCoverUrl } from '../../utils/imageUrl';
-import { deleteOrder } from '../../services/api/ordersApi';
-import { useAuth } from '../../context/AuthContext';
+  Receipt,
+  CheckCircle2,
+  Download,
+  BookOpen,
+  Check,
+  Copy,
+  ArrowRight,
+  Sparkles,
+} from 'lucide-react';
+import { useCurrency } from '../../context/CurrencyContext';
+import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
 
 export interface UserOrdersTabProps {
   orders?: any[];
@@ -26,188 +20,110 @@ export interface UserOrdersTabProps {
   onOrderDeleted?: (deletedId: string) => void;
 }
 
-export default function UserOrdersTab({ orders = [], isLoading = false, user, onOrderDeleted }: UserOrdersTabProps) {
-  const { user: authUser } = useAuth();
-  const token = (user || authUser)?.token;
-  const [filter, setFilter] = useState('all');
-  const [copiedReceipt, setCopiedReceipt] = useState(null);
-  const [deletingId, setDeletingId] = useState(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+export default function UserOrdersTab({
+  orders = [],
+  isLoading = false,
+}: UserOrdersTabProps) {
+  const { formatPrice } = useCurrency();
+  const [copiedReceipt, setCopiedReceipt] = useState<string | null>(null);
 
-  const handleCopyReceipt = (code) => {
+  // Strictly show ONLY successful / completed payments
+  const successfulOrders = useMemo(() => {
+    return (Array.isArray(orders) ? orders : []).filter((o) => {
+      const s = String(o?.status || '').toLowerCase();
+      return s === 'completed' || s === 'success' || s === 'paid';
+    });
+  }, [orders]);
+
+  const totalSpent = useMemo(
+    () => successfulOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0),
+    [successfulOrders]
+  );
+
+  const totalBooksAcquired = useMemo(
+    () => successfulOrders.reduce((sum, o) => sum + (o.items?.length || 0), 0),
+    [successfulOrders]
+  );
+
+  const handleCopyReceipt = (code?: string | null) => {
     if (!code) return;
     navigator.clipboard.writeText(code);
     setCopiedReceipt(code);
     setTimeout(() => setCopiedReceipt(null), 2000);
   };
 
-  const handleDelete = async (orderId) => {
-    try {
-      setDeletingId(orderId);
-      await deleteOrder(orderId, token);
-      setConfirmDeleteId(null);
-      if (onOrderDeleted) onOrderDeleted(orderId);
-    } catch (err) {
-      alert(err.message || 'Failed to delete order');
-    } finally {
-      setDeletingId(null);
-    }
-  };
-
-  const getStatusBadge = (status) => {
-    const s = String(status || '').toLowerCase();
-    if (s === 'completed' || s === 'success' || s === 'paid') {
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-          <FiCheckCircle className="w-3.5 h-3.5" />
-          <span>Completed</span>
-        </span>
-      );
-    }
-    if (s === 'pending' || s === 'processing') {
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-          <FiClock className="w-3.5 h-3.5 animate-spin" />
-          <span>Pending</span>
-        </span>
-      );
-    }
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-        <FiAlertCircle className="w-3.5 h-3.5" />
-        <span>Cancelled</span>
-      </span>
-    );
-  };
-
-  const completedOrders = orders.filter(
-    (o) => (o.status === 'completed' || o.status === 'success') && Boolean(o.mpesaReceipt || o.payment?.mpesaReceipt)
-  );
-  const totalSpent = completedOrders.reduce((sum, o) => sum + parseFloat(o.amount || 0), 0);
-  const totalBooksAcquired = completedOrders.reduce(
-    (sum, o) => sum + (o.items?.length || 0),
-    0
-  );
-
-  const filteredOrders = orders.filter((o) => {
-    const s = String(o.status || '').toLowerCase();
-    if (filter === 'all') return true;
-    if (filter === 'completed') return s === 'completed' || s === 'success';
-    if (filter === 'pending') return s === 'pending' || s === 'processing';
-    if (filter === 'failed') return s === 'failed' || s === 'cancelled';
-    return true;
-  });
-
   return (
     <div className="space-y-6 animate-fadeIn">
-      {/* ── Top Summary Metrics ── */}
+      {/* ── Clean Summary Strip ── */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="p-4 bg-white border border-slate-200/90 rounded-lg shadow-none">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-500 font-medium">Total Orders</p>
-              <h3 className="text-xl font-extrabold text-slate-900 mt-1">
-                {orders.length}
-              </h3>
-            </div>
-            <div className="w-10 h-10 rounded-lg bg-blue-50 text-primary border border-blue-100 flex items-center justify-center">
-              <FiFileText className="w-5 h-5 text-[#1E90FF]" />
-            </div>
+        <div className="p-5 bg-white border border-[#e2e8f0] rounded-2xl shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-[#64748b]">Successful Orders</p>
+            <h3 className="text-2xl font-extrabold text-[#202124] font-display mt-1">
+              {successfulOrders.length}
+            </h3>
           </div>
-          <p className="text-[11px] text-slate-400 mt-2">
-            {completedOrders.length} settled purchases
-          </p>
-        </Card>
-
-        <Card className="p-4 bg-white border border-slate-200/90 rounded-lg shadow-none">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-500 font-medium">Total Spent</p>
-              <h3 className="text-xl font-extrabold text-slate-900 mt-1">
-                {formatPrice(totalSpent)}
-              </h3>
-            </div>
-            <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center">
-              <FiCheckCircle className="w-5 h-5" />
-            </div>
+          <div className="w-11 h-11 rounded-2xl bg-[#E8F3FF] text-[#1E90FF] flex items-center justify-center">
+            <Receipt className="w-5 h-5" />
           </div>
-          <p className="text-[11px] text-slate-400 mt-2">
-            Verified M-PESA transactions
-          </p>
-        </Card>
+        </div>
 
-        <Card className="p-4 bg-white border border-slate-200/90 rounded-lg shadow-none">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-500 font-medium">eBooks In Library</p>
-              <h3 className="text-xl font-extrabold text-slate-900 mt-1">
-                {totalBooksAcquired}
-              </h3>
-            </div>
-            <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center">
-              <FiBookOpen className="w-5 h-5" />
-            </div>
+        <div className="p-5 bg-white border border-[#e2e8f0] rounded-2xl shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-[#64748b]">Total Paid</p>
+            <h3 className="text-2xl font-extrabold text-[#202124] font-display mt-1">
+              {formatPrice(totalSpent)}
+            </h3>
           </div>
-          <p className="text-[11px] text-slate-400 mt-2">
-            Immediate digital download access
-          </p>
-        </Card>
-      </div>
+          <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <CheckCircle2 className="w-5 h-5" />
+          </div>
+        </div>
 
-      {/* ── Filter Bar ── */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-1.5 bg-white p-1 rounded-lg border border-slate-200/90">
-          {[
-            { id: 'all', label: `All Orders (${orders.length})` },
-            { id: 'completed', label: `Completed (${completedOrders.length})` },
-            { id: 'pending', label: 'Pending' },
-            { id: 'failed', label: 'Cancelled' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setFilter(tab.id)}
-              className={`px-3 py-1.5 rounded text-xs font-semibold transition-all cursor-pointer ${
-                filter === tab.id
-                  ? 'bg-slate-900 text-white font-bold'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="p-5 bg-white border border-[#e2e8f0] rounded-2xl shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-[#64748b]">eBooks Unlocked</p>
+            <h3 className="text-2xl font-extrabold text-[#202124] font-display mt-1">
+              {totalBooksAcquired}
+            </h3>
+          </div>
+          <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+            <BookOpen className="w-5 h-5" />
+          </div>
         </div>
       </div>
 
-      {/* ── Orders List ── */}
+      {/* ── Paid Receipts List ── */}
       {isLoading ? (
-        <div className="py-16 text-center bg-white border border-slate-200/80 rounded-lg">
-          <div className="w-7 h-7 border-2 border-[#1E90FF] border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-          <p className="text-xs text-slate-500 font-medium">Loading your orders...</p>
+        <div className="py-16 text-center bg-white border border-[#e2e8f0] rounded-3xl shadow-xs">
+          <div className="w-7 h-7 border-2 border-[#1E90FF] border-t-transparent rounded-full animate-spin mx-auto mb-2.5" />
+          <p className="text-xs text-[#64748b] font-medium">Loading your receipts...</p>
         </div>
-      ) : filteredOrders.length === 0 ? (
-        <div className="py-16 text-center bg-white border border-dashed border-slate-200 rounded-lg p-6">
-          <div className="w-12 h-12 rounded-lg bg-slate-50 text-slate-400 border border-slate-200 flex items-center justify-center mx-auto mb-3">
-            <FiFileText className="w-6 h-6" />
+      ) : successfulOrders.length === 0 ? (
+        <div className="py-14 px-6 text-center bg-white border border-[#e2e8f0] rounded-3xl shadow-xs">
+          <div className="w-16 h-16 rounded-3xl bg-[#E8F3FF] text-[#1E90FF] flex items-center justify-center mx-auto mb-4">
+            <Receipt className="w-7 h-7" />
           </div>
-          <h3 className="text-sm font-bold text-slate-800">No orders found</h3>
-          <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-            {filter === 'all'
-              ? 'When you purchase eBooks via M-PESA, verified records will appear here.'
-              : `No orders matching status filter "${filter}".`}
+          <h3 className="text-lg font-bold text-[#202124] font-display mb-1.5">
+            No completed orders yet
+          </h3>
+          <p className="text-xs sm:text-sm text-[#64748b] max-w-sm mx-auto mb-6 leading-relaxed">
+            Your confirmed payment receipts and instant PDF download links will appear here once you complete a purchase.
           </p>
-          <Link to="/library" className="mt-4 inline-block">
-            <Button size="sm" className="bg-[#1E90FF] hover:bg-[#1873cc] text-white text-xs px-4 py-2 rounded-md shadow-none">
-              Browse Shop
-            </Button>
+          <Link
+            to="/library"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>Explore eBooks</span>
+            <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredOrders.map((order) => {
+          {successfulOrders.map((order) => {
             const isPaystackOrder = String(order.paymentMethod || '').toLowerCase() === 'paystack';
-            const mpesaReceipt = order.mpesaReceipt || order.payment?.mpesaReceipt;
-            const isPaid = (order.status === 'completed' || order.status === 'success') && Boolean(mpesaReceipt);
-            const phoneNumber = order.phoneNumber || order.payment?.phoneNumber;
+            const receiptCode = order.mpesaReceipt || order.payment?.mpesaReceipt;
             const dateStr = order.createdAt
               ? new Date(order.createdAt).toLocaleString(undefined, {
                   year: 'numeric',
@@ -219,163 +135,127 @@ export default function UserOrdersTab({ orders = [], isLoading = false, user, on
               : 'Recent';
 
             return (
-              <Card
+              <div
                 key={order.id}
-                className="p-5 bg-white border border-slate-200/90 rounded-lg shadow-none transition-all"
+                className="p-5 sm:p-6 bg-white border border-[#e2e8f0] rounded-3xl shadow-xs space-y-4"
               >
-                {/* Order Top Bar */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-md bg-blue-50 text-[#1E90FF] border border-blue-100 flex items-center justify-center flex-shrink-0">
-                      <FiFileText className="w-4 h-4" />
+                {/* Order Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#f1f5f9]">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+                      <CheckCircle2 className="w-5 h-5" />
                     </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-slate-900">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs sm:text-sm font-bold text-[#202124]">
                           #{order.id.slice(0, 8).toUpperCase()}
                         </span>
-                        <span className="text-[11px] text-slate-400 font-medium">
-                          • {dateStr}
-                        </span>
+                        <span className="text-xs text-[#64748b]">• {dateStr}</span>
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {order.items?.length || 0} title(s) •{' '}
-                        {isPaystackOrder
-                          ? 'Paystack International (Card / Apple Pay)'
-                          : `M-PESA Express ${phoneNumber ? `(${phoneNumber})` : ''}`}
+                      <p className="text-xs text-[#64748b] mt-0.5">
+                        {order.items?.length || 0} {order.items?.length === 1 ? 'eBook' : 'eBooks'} •{' '}
+                        {isPaystackOrder ? 'Card / Global Payment' : 'M-Pesa Express'}
                       </p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-3 self-start sm:self-auto">
-                    {getStatusBadge(order.status)}
-                    <span className="text-base font-extrabold text-slate-900">
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Paid
+                    </span>
+                    <span className="text-base sm:text-lg font-extrabold text-[#202124] font-display">
                       {formatPrice(order.amount)}
                     </span>
-
-                    {/* Delete / Lock button */}
-                    {isPaid ? (
-                      <span
-                        title="Completed orders cannot be deleted"
-                        className="p-1.5 rounded-md text-slate-300 cursor-not-allowed"
-                      >
-                        <FiLock className="w-3.5 h-3.5" />
-                      </span>
-                    ) : confirmDeleteId === order.id ? (
-                      <span className="flex items-center gap-1.5 text-xs">
-                        <span className="text-slate-500 font-medium">Remove?</span>
-                        <button
-                          onClick={() => handleDelete(order.id)}
-                          disabled={deletingId === order.id}
-                          className="px-2 py-0.5 rounded bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
-                        >
-                          {deletingId === order.id ? '...' : 'Yes'}
-                        </button>
-                        <button
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-bold hover:bg-slate-200 cursor-pointer"
-                        >
-                          No
-                        </button>
-                      </span>
-                    ) : (
-                      <button
-                        onClick={() => setConfirmDeleteId(order.id)}
-                        title="Remove from history"
-                        className="p-1.5 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
-                      >
-                        <FiTrash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
                   </div>
                 </div>
 
-                {/* M-PESA Code Strip */}
-                {mpesaReceipt && (
-                  <div className="mt-3 p-2.5 rounded-md bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-bold uppercase text-slate-500 tracking-wider">
-                        {isPaystackOrder ? 'Paystack Ref:' : 'M-PESA Receipt:'}
+                {/* Receipt Reference Strip */}
+                {receiptCode && (
+                  <div className="px-4 py-2.5 rounded-2xl bg-[#f8f9fa] border border-[#e2e8f0] flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[11px] font-semibold uppercase text-[#64748b] tracking-wider flex-shrink-0">
+                        {isPaystackOrder ? 'Ref:' : 'Receipt:'}
                       </span>
-                      <code className="font-mono font-bold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200">
-                        {mpesaReceipt}
+                      <code className="font-mono font-bold text-[#202124] bg-white px-2.5 py-0.5 rounded-lg border border-[#e2e8f0] truncate">
+                        {receiptCode}
                       </code>
                     </div>
                     <button
-                      onClick={() => handleCopyReceipt(mpesaReceipt)}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E90FF] hover:underline cursor-pointer"
+                      type="button"
+                      onClick={() => handleCopyReceipt(receiptCode)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E90FF] hover:underline cursor-pointer flex-shrink-0"
                     >
-                      {copiedReceipt === mpesaReceipt ? (
+                      {copiedReceipt === receiptCode ? (
                         <>
-                          <FiCheck className="w-3 h-3 text-emerald-600" />
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
                           <span className="text-emerald-600">Copied</span>
                         </>
                       ) : (
                         <>
-                          <FiCopy className="w-3 h-3" />
-                          <span>Copy Code</span>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy</span>
                         </>
                       )}
                     </button>
                   </div>
                 )}
 
-                {/* Purchased Items List */}
-                <div className="mt-4 space-y-2.5">
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    Order Items ({order.items?.length || 0})
-                  </p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {(order.items || []).map((it, idx) => {
-                      const book = it.book;
-                      return (
-                        <div
-                          key={idx}
-                          className="flex items-center gap-3 p-2.5 rounded-md bg-slate-50/60 border border-slate-200/60"
-                        >
-                          {book?.coverImage ? (
-                            <img
-                              src={resolveCoverUrl(book.coverImage)}
-                              alt={book.title || 'Book'}
-                              className="w-12 h-16 object-cover rounded bg-slate-200 flex-shrink-0 border border-slate-200/80"
-                            />
-                          ) : (
-                            <div className="w-12 h-16 rounded bg-slate-100 flex items-center justify-center text-slate-400 flex-shrink-0">
-                              <FiBookOpen className="w-5 h-5" />
-                            </div>
-                          )}
-
-                          <div className="flex-1 min-w-0">
-                            <h4 className="text-xs font-bold text-slate-900 truncate">
-                              {book?.title || 'eBook Title'}
-                            </h4>
-                            <p className="text-[11px] text-slate-500 truncate">
-                              {book?.author || 'Author'}
-                            </p>
-                            <p className="text-[11px] font-bold text-slate-800 mt-1">
-                              {formatPrice(it.price || book?.price || 0)}
-                            </p>
+                {/* Purchased Items */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {(order.items || []).map((it: any, idx: number) => {
+                    const book = it.book;
+                    return (
+                      <div
+                        key={idx}
+                        className="flex items-center gap-3.5 p-3 rounded-2xl bg-[#f8f9fa] border border-[#eef2f6]"
+                      >
+                        {book?.coverImage ? (
+                          <img
+                            src={resolveCoverUrl(book.coverImage, 240)}
+                            alt={book.title || 'Book'}
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = DEFAULT_BOOK_COVER;
+                            }}
+                            className="w-12 h-16 object-cover rounded-xl bg-slate-200 flex-shrink-0 border border-[#e2e8f0]"
+                          />
+                        ) : (
+                          <div className="w-12 h-16 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 flex-shrink-0">
+                            <BookOpen className="w-5 h-5" />
                           </div>
+                        )}
 
-                          {isPaid && book?.pdfUrl && (
-                            <a
-                              href={book.pdfUrl}
-                              download={`${book.title}.pdf`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="p-2 rounded-md bg-white border border-slate-200 text-primary hover:bg-primary-50 transition-colors flex-shrink-0 text-xs font-semibold flex items-center gap-1 shadow-none"
-                              title="Download eBook"
-                            >
-                              <FiDownload className="w-3.5 h-3.5 text-[#1E90FF]" />
-                              <span className="hidden sm:inline">Download</span>
-                            </a>
-                          )}
+                        <div className="flex-1 min-w-0">
+                          <h4 className="text-xs sm:text-sm font-bold text-[#202124] truncate font-display">
+                            {book?.title || 'eBook Title'}
+                          </h4>
+                          <p className="text-[11px] text-[#64748b] truncate">
+                            {book?.author || 'Author'}
+                          </p>
+                          <p className="text-xs font-bold text-[#202124] mt-1">
+                            {formatPrice(it.price || book?.price || 0)}
+                          </p>
                         </div>
-                      );
-                    })}
-                  </div>
+
+                        {book?.pdfUrl && (
+                          <a
+                            href={book.pdfUrl}
+                            download={`${book.title}.pdf`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs font-semibold transition-colors flex-shrink-0 shadow-xs"
+                            title="Download PDF"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">PDF</span>
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-              </Card>
+              </div>
             );
           })}
         </div>

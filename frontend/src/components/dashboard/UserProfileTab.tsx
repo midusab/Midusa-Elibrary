@@ -117,13 +117,13 @@ export default function UserProfileTab({
                 <img
                   src={editAvatar}
                   alt="Avatar preview"
-                  className="w-14 h-14 rounded-2xl object-cover border-2 border-white shadow-sm ring-2 ring-[#1E90FF]/25"
+                  className="w-14 h-14 rounded-full object-cover border-2 border-white shadow-sm ring-2 ring-[#1E90FF]/25"
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
                   }}
                 />
               ) : (
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#1E90FF] to-[#1063B0] text-white font-bold text-xl flex items-center justify-center shadow-sm">
+                <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#1E90FF] to-[#1063B0] text-white font-bold text-xl flex items-center justify-center shadow-sm">
                   {editName?.[0]?.toUpperCase() || displayName[0]?.toUpperCase() || 'U'}
                 </div>
               )}

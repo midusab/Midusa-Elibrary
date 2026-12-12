@@ -45,13 +45,55 @@ app.use(
     },
   })
 );
+const ALLOWED_ORIGINS = [
+  'https://midusaelibrary.co.ke',
+  'https://www.midusaelibrary.co.ke',
+  'https://midusaelibrary.vercel.app',
+  'https://midusa-elibrary.vercel.app',
+  ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL.trim().replace(/\/$/, '')] : []),
+];
+
 app.use(
   cors({
-    origin: '*',
+    origin: (origin, callback) => {
+      // Allow server-to-server requests (M-Pesa/Paystack webhooks, curl, health checks)
+      if (!origin) return callback(null, true);
+      const normalized = origin.replace(/\/$/, '');
+      const isAllowed =
+        ALLOWED_ORIGINS.includes(normalized) ||
+        /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(normalized) ||
+        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized);
+      if (isAllowed) return callback(null, true);
+      return callback(new Error('CORS origin not allowed'));
+    },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'x-paystack-signature'],
   })
 );
+
+// Sliding-window rate limiter for authentication endpoints (30 requests / 15 min per IP)
+const authRateMap = new Map<string, { count: number; resetAt: number }>();
+const AUTH_WINDOW_MS = 15 * 60 * 1000;
+const AUTH_MAX_REQUESTS = 30;
+app.use('/api/auth', (req: Request, res: Response, next: NextFunction) => {
+  if (req.method === 'GET' && (req.path === '/session' || req.path === '/me')) {
+    return next();
+  }
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const entry = authRateMap.get(ip);
+  if (!entry || now > entry.resetAt) {
+    authRateMap.set(ip, { count: 1, resetAt: now + AUTH_WINDOW_MS });
+    return next();
+  }
+  entry.count += 1;
+  if (entry.count > AUTH_MAX_REQUESTS) {
+    return res.status(429).json({
+      error: 'Too many authentication attempts. Please wait a few minutes and try again.',
+    });
+  }
+  return next();
+});
 app.use(morgan('dev'));
 app.use(
   express.json({

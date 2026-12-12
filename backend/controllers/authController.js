@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { prisma } = require('../config/database');
+const { verifyFirebaseIdToken } = require('../utils/verifyFirebaseToken');
 
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'midusabrian@gmail.com').trim().toLowerCase();
 
@@ -162,20 +163,10 @@ exports.googleAuth = async (req, res) => {
 
     let decoded = null;
     try {
-      const admin = getAdmin();
-      decoded = await admin.auth().verifyIdToken(idToken);
-    } catch (adminErr) {
-      console.warn('Firebase Admin verification failed, trying client token decoding:', adminErr.message);
-      // Fallback: safely decode JWT payload to extract user details
-      try {
-        const parts = idToken.split('.');
-        if (parts.length === 3) {
-          const payloadJson = Buffer.from(parts[1], 'base64').toString('utf8');
-          decoded = JSON.parse(payloadJson);
-        }
-      } catch (parseErr) {
-        console.error('Failed to parse token payload:', parseErr.message);
-      }
+      decoded = await verifyFirebaseIdToken(idToken);
+    } catch (verifyErr) {
+      console.error('Google ID token verification rejected:', verifyErr.message);
+      return res.status(401).json({ error: 'Invalid or unverified Google authentication token.' });
     }
 
     if (!decoded || !decoded.email) {
@@ -256,11 +247,21 @@ exports.updateProfile = async (req, res) => {
       return res.status(400).json({ error: 'Full name is required' });
     }
 
+    // Sanitize avatar URL to allow only safe http(s) URLs (prevents javascript: XSS)
+    let safeAvatar;
+    if (typeof avatar === 'string' && avatar.trim()) {
+      const trimmedAvatar = avatar.trim();
+      if (!/^https?:\/\//i.test(trimmedAvatar)) {
+        return res.status(400).json({ error: 'Avatar URL must start with http:// or https://' });
+      }
+      safeAvatar = trimmedAvatar;
+    }
+
     const updatedUser = await prisma.users.update({
       where:  { id: req.user.id },
       data:   {
-        fullname: fullname.trim(),
-        ...(avatar ? { avatar } : {})
+        fullname: String(fullname).trim().slice(0, 120),
+        ...(safeAvatar !== undefined ? { avatar: safeAvatar } : {})
       },
       select: { id: true, email: true, fullname: true, avatar: true, role: true }
     });
@@ -292,9 +293,9 @@ exports.refreshToken = async (req, res) => {
     try {
       decoded = jwt.verify(token, JWT_SECRET);
     } catch (verifyErr) {
-      // Allow refresh if token expired within the last 24 hours (grace period)
+      // Allow refresh ONLY if signature is cryptographically valid and expired within 24 hours
       if (verifyErr.name === 'TokenExpiredError') {
-        decoded = jwt.decode(token);
+        decoded = jwt.verify(token, JWT_SECRET, { ignoreExpiration: true });
         const nowSeconds = Math.floor(Date.now() / 1000);
         if (!decoded || !decoded.exp || (nowSeconds - decoded.exp) >= 86400) {
           return res.status(401).json({ error: 'Session has fully expired. Please log in again.', code: 'TOKEN_EXPIRED' });
@@ -304,7 +305,7 @@ exports.refreshToken = async (req, res) => {
       }
     }
 
-    if (!decoded?.email) {
+    if (!decoded?.email || decoded.purpose === 'password_reset') {
       return res.status(401).json({ error: 'Malformed token payload', code: 'INVALID_TOKEN' });
     }
 
@@ -383,34 +384,10 @@ exports.forgotPassword = async (req, res) => {
       return res.status(400).json({ error: 'Please provide your account email address.' });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const isAdmin = normalizedEmail === ADMIN_EMAIL;
-
-    let user = null;
-    try {
-      user = await prisma.users.findUnique({ where: { email: normalizedEmail } });
-    } catch {
-      // DB offline — allow admin reset path below
-    }
-
-    if (!user && !isAdmin) {
-      return res.status(404).json({ error: 'No account found with this email address.' });
-    }
-
-    const userId = user?.id || (isAdmin ? 'admin-1' : 'user-temp');
-    const JWT_SECRET = process.env.JWT_SECRET || 'midusa-elibrary-jwt-secret-key-2026';
-
-    const resetToken = jwt.sign(
-      { id: userId, email: normalizedEmail, purpose: 'password_reset' },
-      JWT_SECRET,
-      { expiresIn: '15m' }
-    );
-
-    return res.json({
-      message:          'Password reset token generated successfully. Valid for 15 minutes.',
-      resetToken,
-      email:            normalizedEmail,
-      expiresInMinutes: 15
+    // Security hardening: never expose signed password-reset tokens in HTTP responses
+    // or enumerate whether an email exists. All accounts sign in securely via Google OAuth.
+    return res.status(200).json({
+      message: 'If an account exists for that email, please sign in using Google or contact support for password assistance.'
     });
   } catch (err) {
     console.error('Forgot password error:', err);

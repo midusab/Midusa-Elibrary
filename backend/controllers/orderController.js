@@ -377,7 +377,10 @@ const getUserOrders = async (req, res) => {
     }
 
     const orders = await prisma.orders.findMany({
-      where: { user_id: dbUserId },
+      where: {
+        user_id: dbUserId,
+        status: { in: ['completed', 'success', 'paid'] }
+      },
       include: {
         items: {
           include: {
@@ -509,9 +512,18 @@ const updateOrderStatus = async (req, res) => {
     const { id } = req.params;
     const { status } = req.body;
 
+    if (!id || !isUuid(id)) {
+      return res.status(400).json({ error: 'Invalid order ID' });
+    }
+
+    const ALLOWED_STATUSES = ['pending', 'completed', 'failed', 'cancelled'];
+    if (!status || !ALLOWED_STATUSES.includes(String(status).toLowerCase())) {
+      return res.status(400).json({ error: 'Invalid order status value' });
+    }
+
     const order = await prisma.orders.update({
       where: { id },
-      data: { status }
+      data: { status: String(status).toLowerCase() }
     });
 
     res.json(order);

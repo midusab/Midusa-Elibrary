@@ -2,21 +2,47 @@ import jwt from 'jsonwebtoken';
 import type { Response, NextFunction } from 'express';
 import type { AuthenticatedRequest, AuthenticatedUser } from '../types';
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { verifyFirebaseIdToken } = require('../utils/verifyFirebaseToken');
+
 const JWT_SECRET = process.env.JWT_SECRET || 'midusa-elibrary-jwt-secret-key-2026';
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'midusabrian@gmail.com').trim().toLowerCase();
 
-function decodeFallbackJwtPayload(token: string): Record<string, unknown> | null {
+async function verifyBearerToken(token: string): Promise<Record<string, unknown> | null> {
   try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return null;
-    const payloadJson = Buffer.from(parts[1], 'base64').toString('utf8');
-    return JSON.parse(payloadJson) as Record<string, unknown>;
-  } catch {
-    return null;
+    const verified = jwt.verify(token, JWT_SECRET) as Record<string, unknown>;
+    // Prevent password-reset tokens from being accepted as session Bearer tokens
+    if (verified.purpose === 'password_reset') {
+      return null;
+    }
+    return verified;
+  } catch (verifyErr: unknown) {
+    if (verifyErr instanceof Error && verifyErr.name === 'TokenExpiredError') {
+      throw verifyErr;
+    }
+
+    // Only allow cryptographically verified Firebase ID tokens (RS256 via Google public certs / Admin SDK)
+    try {
+      const fbPayload = await verifyFirebaseIdToken(token);
+      if (fbPayload && (fbPayload.email || fbPayload.sub)) {
+        const email = String(fbPayload.email || '').trim().toLowerCase();
+        const isAdmin = email === ADMIN_EMAIL;
+        return {
+          id: fbPayload.uid || fbPayload.sub,
+          email,
+          fullname: fbPayload.name || email.split('@')[0],
+          role: isAdmin ? 'admin' : 'user',
+          isAdmin,
+        };
+      }
+    } catch {
+      return null;
+    }
   }
+  return null;
 }
 
-export const auth = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+export const auth = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
     const authHeader = req.header('Authorization');
     if (!authHeader) {
@@ -35,37 +61,16 @@ export const auth = (req: AuthenticatedRequest, res: Response, next: NextFunctio
     }
 
     let decoded: Record<string, unknown> | null = null;
-
     try {
-      decoded = jwt.verify(token, JWT_SECRET) as Record<string, unknown>;
-    } catch (verifyErr: unknown) {
-      if (verifyErr instanceof Error && verifyErr.name === 'TokenExpiredError') {
+      decoded = await verifyBearerToken(token);
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'TokenExpiredError') {
         return res.status(401).json({
           error: 'Your session has expired. Please sign in again.',
           code: 'TOKEN_EXPIRED',
         });
       }
-
-      const payload = decodeFallbackJwtPayload(token);
-      if (payload && (payload.email || payload.user_id || payload.sub)) {
-        if (typeof payload.exp === 'number' && payload.exp * 1000 < Date.now()) {
-          return res.status(401).json({
-            error: 'Your sign-in session has expired. Please sign in again.',
-            code: 'TOKEN_EXPIRED',
-          });
-        }
-
-        const email = String(payload.email || '').trim().toLowerCase();
-        const isAdmin = email === ADMIN_EMAIL || payload.role === 'admin';
-
-        decoded = {
-          id: payload.id || payload.user_id || payload.sub || payload.uid,
-          email,
-          fullname: payload.name || payload.fullname || email.split('@')[0],
-          role: isAdmin ? 'admin' : (payload.role || 'user'),
-          isAdmin,
-        };
-      }
+      decoded = null;
     }
 
     if (!decoded) {
@@ -95,7 +100,7 @@ export const auth = (req: AuthenticatedRequest, res: Response, next: NextFunctio
 };
 
 export const adminAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  auth(req, res, () => {
+  void auth(req, res, () => {
     const isUserAdmin =
       req.user &&
       (req.user.role === 'admin' ||
@@ -112,7 +117,7 @@ export const adminAuth = (req: AuthenticatedRequest, res: Response, next: NextFu
   });
 };
 
-export const optionalAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+export const optionalAuth = async (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
   try {
     const authHeader = req.header('Authorization');
     if (!authHeader) {
@@ -125,24 +130,25 @@ export const optionalAuth = (req: AuthenticatedRequest, res: Response, next: Nex
       return next();
     }
 
-    let decoded: AuthenticatedUser | null = null;
+    let decoded: Record<string, unknown> | null = null;
     try {
-      decoded = jwt.verify(token, JWT_SECRET) as AuthenticatedUser;
+      decoded = await verifyBearerToken(token);
     } catch {
-      const payload = decodeFallbackJwtPayload(token);
-      if (payload && (payload.email || payload.user_id || payload.sub)) {
-        const email = String(payload.email || '').trim().toLowerCase();
-        const isAdmin = email === ADMIN_EMAIL || payload.role === 'admin';
-        decoded = {
-          id: String(payload.id || payload.user_id || payload.sub || ''),
-          email,
-          role: isAdmin ? 'admin' : String(payload.role || 'user'),
-          isAdmin,
-        };
-      }
+      decoded = null;
     }
 
-    req.user = decoded;
+    if (decoded) {
+      const normalizedEmail = String(decoded.email || '').trim().toLowerCase();
+      const isAdmin = normalizedEmail === ADMIN_EMAIL || decoded.role === 'admin';
+      req.user = {
+        ...decoded,
+        email: normalizedEmail,
+        role: isAdmin ? 'admin' : String(decoded.role || 'user'),
+        isAdmin,
+      } as AuthenticatedUser;
+    } else {
+      req.user = null;
+    }
     next();
   } catch {
     req.user = null;

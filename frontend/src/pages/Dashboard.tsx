@@ -124,7 +124,10 @@ export default function Dashboard({ initialTab }: { initialTab?: string } = {}) 
         ]);
 
         if (isMounted) {
-          const ordersList = Array.isArray(ordersRes) ? ordersRes : [];
+          const ordersList = (Array.isArray(ordersRes) ? ordersRes : []).filter((o: any) => {
+            const s = String(o?.status || '').toLowerCase();
+            return s === 'completed' || s === 'success' || s === 'paid';
+          });
           setUserOrders(ordersList);
 
           const verifiedBooks = (Array.isArray(purchasesRes) ? purchasesRes : []).filter(
@@ -321,10 +324,10 @@ export default function Dashboard({ initialTab }: { initialTab?: string } = {}) 
                   alt={displayName}
                   width={72}
                   height={72}
-                  className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl object-cover ring-2 ring-white/20 shadow-lg flex-shrink-0"
+                  className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full object-cover ring-2 ring-white/25 shadow-lg flex-shrink-0"
                 />
               ) : (
-                <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl bg-gradient-to-br from-[#1E90FF] to-[#1063B0] text-white font-extrabold text-2xl sm:text-3xl flex items-center justify-center ring-2 ring-white/20 shadow-lg flex-shrink-0 font-display">
+                <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full bg-gradient-to-br from-[#1E90FF] to-[#1063B0] text-white font-extrabold text-2xl sm:text-3xl flex items-center justify-center ring-2 ring-white/25 shadow-lg flex-shrink-0 font-display">
                   {displayName[0]?.toUpperCase() || 'U'}
                 </div>
               )}

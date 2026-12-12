@@ -43,6 +43,10 @@
       "destination": "https://midusaelibrary.firebaseapp.com/__/auth/:path*"
     },
     {
+      "source": "/__/firebase/init.json",
+      "destination": "https://midusaelibrary.firebaseapp.com/__/firebase/init.json"
+    },
+    {
       "source": "/robots.txt",
       "destination": "https://midusa-elibrary-api.onrender.com/robots.txt"
     },

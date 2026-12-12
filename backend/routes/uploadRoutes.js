@@ -32,12 +32,15 @@ const uploadImgMulter = multer({
   limits: { fileSize: 25 * 1024 * 1024 }, // 25 MB max
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    const validImageExts = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.svg', '.avif'];
-    const isImageMime = file.mimetype && file.mimetype.startsWith('image/');
+    const validImageExts = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif'];
+    const isImageMime =
+      file.mimetype &&
+      file.mimetype.startsWith('image/') &&
+      !file.mimetype.includes('svg');
     const isImageExt = validImageExts.includes(ext);
 
     if (!isImageMime && !isImageExt) {
-      return cb(new Error('Only image files (JPEG, PNG, WebP, GIF, SVG) are allowed.'));
+      return cb(new Error('Only image files (JPEG, PNG, WebP, GIF, AVIF) are allowed.'));
     }
     cb(null, true);
   },
@@ -95,6 +98,7 @@ router.get('/file/:id', async (req, res) => {
     const totalSize = dataBuffer.length;
     const contentType = file.mimetype || 'application/pdf';
 
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.filename || 'document.pdf')}"`);
