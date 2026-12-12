@@ -117,13 +117,26 @@ const getBooks = async (req, res) => {
       else      where.category_id = null; // category doesn't exist → return empty
     }
 
-    // Search filter
-    if (search) {
-      where.OR = [
-        { title:       { contains: search, mode: 'insensitive' } },
-        { author:      { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
-      ];
+    const isCompact = compact === 'true';
+
+    // Multi-token search across title, author, category (and description for full queries)
+    const searchTokens = search
+      ? String(search)
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 6)
+      : [];
+
+    if (searchTokens.length > 0) {
+      where.AND = searchTokens.map((token) => ({
+        OR: [
+          { title: { contains: token, mode: 'insensitive' } },
+          { author: { contains: token, mode: 'insensitive' } },
+          { categories: { is: { name: { contains: token, mode: 'insensitive' } } } },
+          ...(!isCompact ? [{ description: { contains: token, mode: 'insensitive' } }] : []),
+        ],
+      }));
     }
 
     // Price range filter (DB stores price as Int/KSh)
@@ -136,8 +149,9 @@ const getBooks = async (req, res) => {
     if (featured   === 'true') where.featured   = true;
     if (bestseller === 'true') where.bestseller = true;
 
-    const isCompact = compact === 'true';
     const include = isCompact ? { categories: true } : bookInclude;
+    // When searching in compact autocomplete mode, pull slightly more candidates so we can relevance-rank
+    const queryTake = isCompact && searchTokens.length > 0 ? Math.min(50, safeLimit * 5) : safeLimit;
 
     const [total, books] = await Promise.all([
       isCompact ? Promise.resolve(0) : prisma.books.count({ where }),
@@ -145,12 +159,38 @@ const getBooks = async (req, res) => {
         where,
         include,
         skip,
-        take:    safeLimit,
+        take:    queryTake,
         orderBy: { [safeSortBy]: safeSortOrder },
       }),
     ]);
 
     let formattedBooks = books.map((b) => formatBook(b, false));
+
+    // Relevance-rank search results so exact & prefix title matches always appear first
+    if (searchTokens.length > 0 && (!req.query.sortBy || isCompact)) {
+      const qLower = String(search).trim().toLowerCase();
+      formattedBooks.sort((a, b) => {
+        const score = (bk) => {
+          const t = (bk.title || '').toLowerCase();
+          const au = (bk.author || '').toLowerCase();
+          const ca = (bk.category || '').toLowerCase();
+          let s = 0;
+          if (t === qLower) s += 200;
+          else if (t.startsWith(qLower)) s += 120;
+          else if (t.includes(qLower)) s += 70;
+          if (au.startsWith(qLower)) s += 50;
+          else if (au.includes(qLower)) s += 25;
+          if (ca.includes(qLower)) s += 15;
+          if (bk.bestseller) s += 5;
+          return s;
+        };
+        return score(b) - score(a);
+      });
+      if (isCompact) {
+        formattedBooks = formattedBooks.slice(0, safeLimit);
+      }
+    }
+
     const resolvedTotal = isCompact ? formattedBooks.length : total;
 
     const result = {

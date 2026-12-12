@@ -20,7 +20,8 @@ import { resolveCoverUrl } from '../utils/imageUrl';
 import { getBookPath } from '../utils/seo';
 
 
-import { searchBooksFast, prefetchBooksCatalog } from '../services/api';
+import { searchBooksFast, searchBooksInstantSync, prefetchBooksCatalog } from '../services/api';
+import { getHighlightSegments } from '../utils/search';
 import { formatPrice } from '../utils/currency';
 import Logo from '../assets/logo.jpg';
 
@@ -29,9 +30,11 @@ export default function Navigation() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
+  const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
   const [isSearching, setIsSearching] = useState(false);
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
   const [cartAnimate, setCartAnimate] = useState(false);
+  const searchInputRef = useRef(null);
 
   const userMenuRef = useRef(null);
   const searchContainerRef = useRef(null);
@@ -97,21 +100,59 @@ export default function Navigation() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Fast debounced & abort-controlled search suggestions
+  // Pre-warm full compact search index on idle + support "/" shortcut to focus search
+  useEffect(() => {
+    const idleTimer = setTimeout(() => {
+      prefetchBooksCatalog();
+    }, 800);
+
+    const handleGlobalKey = (e) => {
+      if (
+        e.key === '/' &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA' &&
+        !document.activeElement?.isContentEditable
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => {
+      clearTimeout(idleTimer);
+      window.removeEventListener('keydown', handleGlobalKey);
+    };
+  }, []);
+
+  // Instant 0ms local search + fast abort-controlled backend fallback
   useEffect(() => {
     const trimmed = searchQuery.trim();
     if (trimmed.length < 2) {
+      setActiveSuggestionIdx(-1);
       return;
     }
 
+    // 1. Try 0ms synchronous search on full warmed catalog index
+    const instant = searchBooksInstantSync(trimmed, 6);
+    if (instant !== null) {
+      setSuggestions(instant);
+      setActiveSuggestionIdx(-1);
+      setIsSuggestionsOpen(true);
+      setIsSearching(false);
+      return;
+    }
+
+    // 2. Fallback to compact backend search with AbortController
     let isMounted = true;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
         setIsSearching(true);
-        const results = await searchBooksFast(trimmed, { limit: 5, signal: controller.signal });
+        const results = await searchBooksFast(trimmed, { limit: 6, signal: controller.signal });
         if (isMounted) {
           setSuggestions(Array.isArray(results) ? results : []);
+          setActiveSuggestionIdx(-1);
           setIsSuggestionsOpen(true);
         }
       } catch (err) {
@@ -121,7 +162,7 @@ export default function Navigation() {
       } finally {
         if (isMounted) setIsSearching(false);
       }
-    }, 60);
+    }, 50);
 
     return () => {
       isMounted = false;
@@ -241,21 +282,35 @@ export default function Navigation() {
               </button>
 
               <input
+                ref={searchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={handleQueryChange}
                 onFocus={() => {
                   prefetchBooksCatalog();
-                  if (searchQuery.trim().length >= 2 && suggestions.length > 0) {
+                  if (searchQuery.trim().length >= 2) {
+                    const instant = searchBooksInstantSync(searchQuery.trim(), 6);
+                    if (instant !== null) setSuggestions(instant);
                     setIsSuggestionsOpen(true);
                   }
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
                     setIsSuggestionsOpen(false);
+                    setActiveSuggestionIdx(-1);
+                  } else if (e.key === 'ArrowDown' && suggestions.length > 0) {
+                    e.preventDefault();
+                    setIsSuggestionsOpen(true);
+                    setActiveSuggestionIdx((prev) => (prev + 1) % suggestions.length);
+                  } else if (e.key === 'ArrowUp' && suggestions.length > 0) {
+                    e.preventDefault();
+                    setActiveSuggestionIdx((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+                  } else if (e.key === 'Enter' && activeSuggestionIdx >= 0 && suggestions[activeSuggestionIdx]) {
+                    e.preventDefault();
+                    handleSelectBook(suggestions[activeSuggestionIdx]);
                   }
                 }}
-                placeholder="Search books, authors, or genres"
+                placeholder="Search books, authors, or genres (press /)"
                 className="w-full pl-11 pr-10 py-2.5 bg-[#f1f3f4] hover:bg-[#e8eaed] focus:bg-white border border-transparent focus:border-[#dadce0] rounded-full text-sm text-[#202124] placeholder:text-[#5f6368] focus:outline-none focus:shadow-[0_1px_6px_rgba(32,33,36,0.18)] transition-all"
               />
 
@@ -282,27 +337,38 @@ export default function Navigation() {
                       <span>Quick Results</span>
                     </div>
 
-                    {suggestions.map((book) => (
+                    {suggestions.map((book, idx) => (
                       <button
                         key={book.id}
                         type="button"
                         onClick={() => handleSelectBook(book)}
-                        className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-blue-50/70 text-left transition-colors group cursor-pointer"
+                        onMouseEnter={() => setActiveSuggestionIdx(idx)}
+                        className={`w-full flex items-center gap-3 p-2 rounded-xl text-left transition-colors group cursor-pointer ${
+                          idx === activeSuggestionIdx ? 'bg-[#E8F3FF]' : 'hover:bg-[#f1f3f4]'
+                        }`}
                       >
                         <img
                           src={resolveCoverUrl(book.coverImage)}
                           alt={`${book.title} cover`}
                           width="36"
                           height="48"
-                          className="w-9 h-12 object-cover rounded-xl shadow-xs bg-slate-100 flex-shrink-0"
+                          className="w-9 h-12 object-cover rounded-lg bg-[#f8f9fa] flex-shrink-0 border border-[#e2e8f0]"
                         />
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold text-black group-hover:text-[#1E90FF] truncate">
-                            {book.title}
+                          <p className="text-xs font-medium text-[#202124] group-hover:text-[#1E90FF] truncate">
+                            {getHighlightSegments(book.title || '', searchQuery).map((seg, sIdx) =>
+                              seg.match ? (
+                                <strong key={sIdx} className="font-bold text-black">
+                                  {seg.text}
+                                </strong>
+                              ) : (
+                                <span key={sIdx}>{seg.text}</span>
+                              )
+                            )}
                           </p>
-                          <p className="text-[11px] text-slate-500 truncate flex items-center gap-1.5 mt-0.5">
-                            <span>by {book.author}</span> · 
-                            <span className="font-bold text-[#F40009]">{formatPrice(book.price)}</span>
+                          <p className="text-[11px] text-[#64748b] truncate flex items-center gap-1.5 mt-0.5">
+                            <span>{book.author}</span> ·
+                            <span className="font-semibold text-[#202124]">{formatPrice(book.price)}</span>
                           </p>
                         </div>
                       </button>
@@ -487,23 +553,63 @@ export default function Navigation() {
       {/* ── Mobile Menu Dropdown ── */}
       {isMobileMenuOpen && (
         <div className="sm:hidden border-t border-slate-200/80 bg-white/98 backdrop-blur-2xl px-4 py-4 space-y-3.5 shadow-xl animate-in slide-in-from-top-2">
-          {/* Mobile Search */}
-          <form onSubmit={handleSearchSubmit} className="relative w-full">
-            <button
-              type="submit"
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-              aria-label="Search"
-            >
-              <Search className="w-4 h-4" />
-            </button>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={handleQueryChange}
-              placeholder="Search books, authors, genres..."
-              className="w-full pl-9 pr-8 py-2.5 bg-white/70 hover:bg-white/90 focus:bg-white border border-white/80 rounded-xl text-xs text-black placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/30 backdrop-blur-md shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)]"
-            />
-          </form>
+          {/* Mobile Search + Instant Suggestions */}
+          <div className="space-y-2">
+            <form onSubmit={handleSearchSubmit} className="relative w-full">
+              <button
+                type="submit"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5f6368]"
+                aria-label="Search"
+              >
+                <Search className="w-4 h-4" />
+              </button>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={handleQueryChange}
+                onFocus={() => prefetchBooksCatalog()}
+                placeholder="Search books, authors, genres..."
+                className="w-full pl-10 pr-9 py-2.5 bg-[#f1f3f4] focus:bg-white border border-transparent focus:border-[#dadce0] rounded-full text-xs text-[#202124] placeholder:text-[#5f6368] focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5f6368]"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </form>
+
+            {searchQuery.trim().length >= 2 && suggestions.length > 0 && (
+              <div className="bg-white border border-[#dadce0] rounded-2xl p-1.5 space-y-1">
+                {suggestions.slice(0, 4).map((book) => (
+                  <button
+                    key={book.id}
+                    type="button"
+                    onClick={() => handleSelectBook(book)}
+                    className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-[#f1f3f4] text-left cursor-pointer"
+                  >
+                    <img
+                      src={resolveCoverUrl(book.coverImage)}
+                      alt={`${book.title} cover`}
+                      width="32"
+                      height="42"
+                      className="w-8 h-10 object-cover rounded-md bg-[#f8f9fa] flex-shrink-0 border border-[#e2e8f0]"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-medium text-[#202124] truncate">{book.title}</p>
+                      <p className="text-[11px] text-[#64748b] truncate">
+                        {book.author} · <span className="font-semibold text-[#202124]">{formatPrice(book.price)}</span>
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* Quick links */}
           <div className="space-y-1 text-sm font-semibold text-slate-800">

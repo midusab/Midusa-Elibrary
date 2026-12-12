@@ -18,6 +18,7 @@ import { useWishlist } from '../context/WishlistContext';
 import { BookCardSkeleton } from '../components/ui/LoadingSkeleton';
 import BookCard from '../components/books/BookCard';
 import SEO from '../components/seo/SEO';
+import { scoreBookMatch } from '../utils/search';
 
 // Number of books displayed per page (12 guarantees even rows in 2, 3, 4, and 6 column layouts)
 const ITEMS_PER_PAGE = 12;
@@ -72,7 +73,7 @@ export default function Library() {
     async function loadBooks() {
       setIsLoading(true);
       try {
-        const res = await getBooks({ limit: 200 });
+        const res = await getBooks({ limit: 500 });
         if (isMounted) {
           setAllBooks(Array.isArray(res?.books) ? res.books : []);
         }
@@ -116,12 +117,17 @@ export default function Library() {
   const filteredBooks = useMemo(() => {
     let list = Array.isArray(allBooks) ? [...allBooks] : [];
 
-    // Search query (multi-token fast matching)
-    if (deferredSearchQuery.trim()) {
-      const tokens = deferredSearchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    // Search query (typo-tolerant multi-token relevance scoring)
+    const trimmedSearch = deferredSearchQuery.trim();
+    const scoreMap = new Map();
+    if (trimmedSearch) {
       list = list.filter((b) => {
-        const haystack = `${b.title || ''} ${b.author || ''} ${b.category || ''}`.toLowerCase();
-        return tokens.every((t) => haystack.includes(t));
+        const s = scoreBookMatch(b, trimmedSearch);
+        if (s > 0) {
+          scoreMap.set(b.id, s);
+          return true;
+        }
+        return false;
       });
     }
 
@@ -169,8 +175,12 @@ export default function Library() {
         list.sort((a, b) => (b.bestseller ? 1 : 0) - (a.bestseller ? 1 : 0));
         break;
       default:
-        // 'featured'
-        list.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+        // 'featured' — when searching, rank by search relevance first
+        if (trimmedSearch) {
+          list.sort((a, b) => (scoreMap.get(b.id) || 0) - (scoreMap.get(a.id) || 0));
+        } else {
+          list.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+        }
         break;
     }
 
