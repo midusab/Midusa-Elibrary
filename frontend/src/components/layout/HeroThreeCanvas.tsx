@@ -63,8 +63,8 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
     const baseCoords: Array<{ x: number; z: number }> = [];
 
     const colorPrimary = new THREE.Color('#1E90FF');
-    const colorSoft = new THREE.Color('#93c5fd');
-    const colorMint = new THREE.Color('#60a5fa');
+    const colorSoft = new THREE.Color('#60a5fa');
+    const colorBlackFade = new THREE.Color('#090b0f');
 
     let ptr = 0;
     for (let ix = 0; ix < cols; ix++) {
@@ -77,8 +77,11 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
         positions[ptr * 3 + 1] = 0;
         positions[ptr * 3 + 2] = z;
 
-        const t = ix / cols;
-        const c = colorPrimary.clone().lerp(t > 0.5 ? colorSoft : colorMint, Math.abs(0.5 - t) * 1.4);
+        // Blend upper/front crests in DodgerBlue into a deep blackish-black fade toward the lower/bottom rows
+        const depthT = iz / Math.max(1, rows - 1); // 0 = back, 1 = lower front beneath waves
+        const sideT = ix / cols;
+        const baseBlue = colorPrimary.clone().lerp(colorSoft, Math.abs(0.5 - sideT) * 0.8);
+        const c = baseBlue.lerp(colorBlackFade, Math.pow(depthT, 1.15) * 0.88);
         colors[ptr * 3] = c.r;
         colors[ptr * 3 + 1] = c.g;
         colors[ptr * 3 + 2] = c.b;
@@ -91,18 +94,33 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
     particleGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     const particleMat = new THREE.PointsMaterial({
-      size: 0.095,
+      size: 0.105,
       vertexColors: true,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.52,
       sizeAttenuation: true,
       depthWrite: false,
     });
 
     const wavePoints = new THREE.Points(particleGeom, particleMat);
-    wavePoints.position.set(2.2, -1.5, -2.5);
-    wavePoints.rotation.x = 0.25;
+    wavePoints.position.set(2.0, -1.65, -2.2);
+    wavePoints.rotation.x = 0.28;
     scene.add(wavePoints);
+
+    // Subtle dark-charcoal undulating shadow wave mesh right beneath the particle crests
+    const shadowWaveGeom = new THREE.PlaneGeometry(24, 11, 36, 16);
+    const shadowWaveMat = new THREE.MeshBasicMaterial({
+      color: 0x0b0d12,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    });
+    const shadowWave = new THREE.Mesh(shadowWaveGeom, shadowWaveMat);
+    shadowWave.rotation.x = -Math.PI / 2 + 0.28;
+    shadowWave.position.set(1.8, -2.05, -2.4);
+    scene.add(shadowWave);
+    const shadowBasePos = shadowWaveGeom.attributes.position.array.slice();
 
     // 2. Two Ultra-Subtle 3D Floating Ribbon Rings (Google geometric accent)
     const ringGeom1 = new THREE.TorusGeometry(2.6, 0.014, 16, 100);
@@ -173,7 +191,20 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
       posAttr.needsUpdate = true;
 
       wavePoints.rotation.y = pointer.x * 0.12 + slidePhase * 0.06;
-      wavePoints.position.y = -1.5 - pointer.y * 0.25;
+      wavePoints.position.y = -1.65 - pointer.y * 0.25;
+
+      // Animate the dark wireframe wave beneath in sync with the particle wave
+      const swAttr = shadowWaveGeom.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < swAttr.count; i++) {
+        const sx = shadowBasePos[i * 3];
+        const sy = shadowBasePos[i * 3 + 1];
+        const sz =
+          Math.sin(sx * 0.5 + t * 0.8 + slidePhase) * 0.32 +
+          Math.cos(sy * 0.6 + t * 0.6 - slidePhase * 0.5) * 0.22;
+        swAttr.setZ(i, sz);
+      }
+      swAttr.needsUpdate = true;
+      shadowWave.rotation.z = pointer.x * 0.06;
 
       ring1.rotation.z = t * 0.14 + slidePhase * 0.3;
       ring1.rotation.x = 1.1 + pointer.y * 0.18;
@@ -191,6 +222,8 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
       window.removeEventListener('mousemove', handlePointerMove);
       particleGeom.dispose();
       particleMat.dispose();
+      shadowWaveGeom.dispose();
+      shadowWaveMat.dispose();
       ringGeom1.dispose();
       ringMat1.dispose();
       ringGeom2.dispose();
@@ -207,6 +240,15 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
       ref={containerRef}
       aria-hidden="true"
       className="absolute inset-0 pointer-events-none z-0 overflow-hidden"
-    />
+    >
+      {/* Smooth blackish-black fade sitting beneath the Three.js waves */}
+      <div
+        className="absolute inset-x-0 bottom-0 h-36 sm:h-44 pointer-events-none z-10"
+        style={{
+          background:
+            'linear-gradient(to top, rgba(9, 11, 15, 0.28) 0%, rgba(15, 18, 24, 0.12) 45%, rgba(255, 255, 255, 0) 100%)',
+        }}
+      />
+    </div>
   );
 }

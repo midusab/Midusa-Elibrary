@@ -255,12 +255,17 @@ export default function HeroCarousel({
               </button>
             )}
 
-            {/* Center Active Book Cover with 3D Motion & Mouse Tilt */}
+            {/* Center Active Book Cover with Smooth 1-Second 3D Rotation Swap & Mouse Tilt */}
             <AnimatePresence mode="wait" custom={direction}>
               <motion.div
                 key={currentBook.id}
                 custom={direction}
-                initial={{ opacity: 0, x: direction * 44, scale: 0.9, rotateY: direction * -14 }}
+                initial={{
+                  opacity: 0,
+                  x: direction * 54,
+                  scale: 0.86,
+                  rotateY: direction * 90,
+                }}
                 animate={{
                   opacity: 1,
                   x: 0,
@@ -268,16 +273,22 @@ export default function HeroCarousel({
                   rotateX: tilt.rx,
                   rotateY: tilt.ry,
                 }}
-                exit={{ opacity: 0, x: direction * -44, scale: 0.9, rotateY: direction * 14 }}
+                exit={{
+                  opacity: 0,
+                  x: direction * -54,
+                  scale: 0.86,
+                  rotateY: direction * -90,
+                  transition: { duration: 0.45, ease: [0.4, 0, 0.2, 1] },
+                }}
                 transition={{
-                  opacity: { duration: 0.35 },
-                  x: { type: 'spring', stiffness: 220, damping: 26 },
-                  scale: { type: 'spring', stiffness: 220, damping: 26 },
-                  rotateX: { type: 'spring', stiffness: 180, damping: 20 },
-                  rotateY: { type: 'spring', stiffness: 180, damping: 20 },
+                  opacity: { duration: 0.55, ease: 'easeOut' },
+                  x: { duration: 1.0, ease: [0.22, 1, 0.36, 1] },
+                  scale: { duration: 1.0, ease: [0.22, 1, 0.36, 1] },
+                  rotateY: { duration: 1.0, ease: [0.22, 1, 0.36, 1] },
+                  rotateX: { type: 'spring', stiffness: 160, damping: 20 },
                 }}
                 className="relative z-20"
-                style={{ transformStyle: 'preserve-3d' }}
+                style={{ transformStyle: 'preserve-3d', backfaceVisibility: 'hidden' }}
               >
                 <Link to={getBookPath(currentBook)} className="block group">
                   <motion.img
