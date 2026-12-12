@@ -12,11 +12,11 @@ import {
   BookOpen,
   Check,
   AlertCircle,
-  Phone,
-  CreditCard,
   Globe,
   Mail,
-  ExternalLink,
+  ChevronDown,
+  ChevronUp,
+  Copy,
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useFlashSale } from '../context/FlashSaleContext';
@@ -77,80 +77,56 @@ function extractConfirmedBooks(payment: Record<string, any> | null): PurchasedBo
     .filter((b: PurchasedBookItem) => Boolean(b.pdfUrl));
 }
 
-function PageWrap({ children }: { children: ReactNode }) {
+/* ── Recognizable Payment Brand Badges (App-Style) ── */
+function MpesaBrandBadge() {
   return (
-    <div className="min-h-[80vh] bg-white flex items-center justify-center p-4 py-10 sm:py-12">
-      {children}
+    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#16a34a]/10 border border-[#16a34a]/25 text-[#16a34a] text-[10px] font-extrabold tracking-tight">
+      M-PESA
+    </span>
+  );
+}
+
+function CardBrandBadges() {
+  return (
+    <div className="inline-flex items-center gap-1.5 flex-shrink-0">
+      {/* VISA */}
+      <span className="inline-flex items-center justify-center h-5 px-1.5 rounded bg-white border border-[#dadce0] text-[9px] font-black italic tracking-tight text-[#1a1f71]">
+        VISA
+      </span>
+      {/* Mastercard overlapping circles */}
+      <span
+        className="inline-flex items-center justify-center h-5 px-1.5 rounded bg-white border border-[#dadce0]"
+        aria-label="Mastercard"
+      >
+        <span className="w-2.5 h-2.5 rounded-full bg-[#EB001B]" />
+        <span className="w-2.5 h-2.5 rounded-full bg-[#F79E1B] -ml-1 opacity-90" />
+      </span>
+      {/* Apple Pay */}
+      <span className="hidden xs:inline-flex sm:inline-flex items-center justify-center h-5 px-1.5 rounded bg-[#202124] text-white text-[9px] font-semibold tracking-tight">
+        Pay
+      </span>
     </div>
   );
 }
 
-/** Minimalist Material 3 3-Step Checkout Stepper */
-function CheckoutProgress({
-  stage,
-  method,
-}: {
-  stage: 1 | 2 | 3 | 4;
-  method: PaymentMethodTab;
-}) {
-  const steps =
-    method === 'paystack'
-      ? [
-          { label: 'Payment method', activeAt: 1 },
-          { label: 'Verify card', activeAt: 3 },
-          { label: 'Download', activeAt: 4 },
-        ]
-      : [
-          { label: 'M-Pesa number', activeAt: 1 },
-          { label: 'Approve PIN', activeAt: 3 },
-          { label: 'Download', activeAt: 4 },
-        ];
-
-  const mappedStep = stage <= 2 ? 1 : stage === 3 ? 2 : 3;
-
+function RadioDot({ selected, accent = 'blue' }: { selected: boolean; accent?: 'green' | 'blue' }) {
+  const ringColor = accent === 'green' ? 'border-[#16a34a]' : 'border-[#1E90FF]';
+  const fillColor = accent === 'green' ? 'bg-[#16a34a]' : 'bg-[#1E90FF]';
   return (
-    <div className="w-full max-w-md mx-auto mb-7 sm:mb-8">
-      <div className="relative flex items-center justify-between">
-        <div className="absolute left-5 right-5 top-3.5 h-[2px] bg-[#e8eaed]">
-          <div
-            className="h-full bg-[#1E90FF] transition-all duration-500"
-            style={{ width: mappedStep === 1 ? '0%' : mappedStep === 2 ? '50%' : '100%' }}
-          />
-        </div>
+    <span
+      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
+        selected ? ringColor : 'border-[#cbd5e1]'
+      }`}
+    >
+      {selected && <span className={`w-2.5 h-2.5 rounded-full ${fillColor}`} />}
+    </span>
+  );
+}
 
-        {steps.map((s, idx) => {
-          const stepNum = idx + 1;
-          const isDone = stepNum < mappedStep || stage === 4;
-          const isActive = stepNum === mappedStep && stage !== 4;
-
-          return (
-            <div key={s.label} className="flex flex-col items-center gap-1.5 z-10">
-              <div
-                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold transition-all ${
-                  isDone
-                    ? 'bg-[#16a34a] text-white'
-                    : isActive
-                    ? 'bg-[#1E90FF] text-white ring-4 ring-[#1E90FF]/15'
-                    : 'bg-white border border-[#dadce0] text-[#64748b]'
-                }`}
-              >
-                {isDone ? <Check className="w-3.5 h-3.5 stroke-[2.5]" /> : stepNum}
-              </div>
-              <span
-                className={`text-[11px] font-medium whitespace-nowrap ${
-                  isDone
-                    ? 'text-[#16a34a]'
-                    : isActive
-                    ? 'text-[#202124] font-semibold'
-                    : 'text-[#64748b]'
-                }`}
-              >
-                {s.label}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+function PageWrap({ children }: { children: ReactNode }) {
+  return (
+    <div className="min-h-[82vh] bg-white flex items-center justify-center p-4 py-10 sm:py-12">
+      {children}
     </div>
   );
 }
@@ -162,10 +138,8 @@ export default function Checkout() {
   const { success, error } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Regional detection for international shoppers
   const regionalRef = useRef(detectRegionalPaymentPreference());
 
-  // Payment method & gateway config state
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodTab>('mpesa');
   const [paymentConfig, setPaymentConfig] = useState<PaymentPublicConfig | null>(null);
   const [displayCurrency, setDisplayCurrency] = useState<string>(
@@ -173,13 +147,13 @@ export default function Checkout() {
   );
   const [buyerEmail, setBuyerEmail] = useState<string>(user?.email || '');
   const [emailError, setEmailError] = useState('');
+  const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
+  const [copiedRef, setCopiedRef] = useState(false);
 
-  // Authoritative quote state
   const [syncedQuoteTotal, setSyncedQuoteTotal] = useState<number | null>(null);
   const [isQuoteLoading, setIsQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState('');
 
-  // Processing & status state
   const [isProcessing, setIsProcessing] = useState(false);
   const [isVerifyingPaystack, setIsVerifyingPaystack] = useState(false);
   const [orderComplete, setOrderComplete] = useState(false);
@@ -198,20 +172,17 @@ export default function Checkout() {
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const verifiedRefOnce = useRef<string | null>(null);
 
-  // Keep buyer email synced when user logs in
   useEffect(() => {
     if (user?.email && !buyerEmail) {
       setBuyerEmail(user.email);
     }
   }, [user?.email, buyerEmail]);
 
-  // Fetch live payment gateway config & indicative FX rates
   useEffect(() => {
     let active = true;
     getPaymentConfig().then((cfg) => {
       if (!active) return;
       setPaymentConfig(cfg);
-      // Auto-select International Paystack tab for non-Kenyan visitors when Paystack is enabled
       if (cfg.paystack?.enabled && !regionalRef.current.isLikelyKenya) {
         setPaymentMethod('paystack');
       }
@@ -221,7 +192,7 @@ export default function Checkout() {
     };
   }, []);
 
-  // Handle Paystack return redirect (?reference=MEL-... or ?trxref=MEL-...)
+  // Verify Paystack redirect return (?reference=... or ?trxref=...)
   const paystackReturnRef = searchParams.get('reference') || searchParams.get('trxref') || '';
   useEffect(() => {
     if (!paystackReturnRef || verifiedRefOnce.current === paystackReturnRef) return;
@@ -299,7 +270,6 @@ export default function Checkout() {
   const paystackEnabled = Boolean(paymentConfig?.paystack?.enabled);
   const paystackMode = paymentConfig?.paystack?.mode || 'unconfigured';
 
-  // Authoritative backend quote sync on load/change
   const checkoutCartKey = cartItems
     .map((i) => `${i.isBundle ? 'B' : 'K'}:${i.bundleId || i.id}:${i.quantity || 1}`)
     .join(',');
@@ -404,9 +374,7 @@ export default function Checkout() {
   const phoneValidation = validateKenyanPhone(phoneNumber);
   const isPhoneValid = phoneNumber.trim().length >= 9 && phoneValidation.valid;
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
+  const submitCheckout = async () => {
     if (!user) {
       error('Sign in to complete checkout');
       openAuthModal({ redirectPath: '/checkout' });
@@ -419,11 +387,10 @@ export default function Checkout() {
         : { bookId: item.id, quantity: item.quantity || 1 }
     );
 
-    // ── Branch A: International Paystack Flow ──
     if (paymentMethod === 'paystack') {
       const cleanEmail = buyerEmail.trim().toLowerCase();
       if (!isValidEmail(cleanEmail)) {
-        setEmailError('Enter a valid email address for your digital receipt');
+        setEmailError('Enter a valid email address for your receipt');
         return;
       }
 
@@ -453,7 +420,6 @@ export default function Checkout() {
           throw new Error('Unable to launch Paystack checkout. Please try again.');
         }
 
-        // Redirect cleanly to Paystack's PCI-DSS hosted checkout (supports 3DS2, Visa, Mastercard, Apple Pay)
         window.location.assign(authorizationUrl);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Unable to start international checkout';
@@ -463,7 +429,6 @@ export default function Checkout() {
       return;
     }
 
-    // ── Branch B: Direct M-Pesa STK Push Flow ──
     const val = validateKenyanPhone(phoneNumber);
     if (!val.valid) {
       setPhoneError(val.error || 'Invalid phone number');
@@ -504,6 +469,11 @@ export default function Checkout() {
     }
   };
 
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    submitCheckout();
+  };
+
   const handleRetry = () => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     setPaymentFailed(false);
@@ -516,30 +486,34 @@ export default function Checkout() {
     setOrderComplete(false);
   };
 
+  const handleCopyReceipt = () => {
+    if (!confirmedReceipt) return;
+    navigator.clipboard?.writeText(confirmedReceipt);
+    setCopiedRef(true);
+    setTimeout(() => setCopiedRef(false), 1800);
+  };
+
   // ── Verifying Paystack Return ──────────────────────────────────────────────
   if (isVerifyingPaystack) {
     return (
       <PageWrap>
         <SEO title="Verifying Payment | MidusaElibrary" noindex={true} />
-        <div className="max-w-md w-full">
-          <CheckoutProgress stage={3} method="paystack" />
-          <div className="bg-white border border-[#dadce0] rounded-2xl p-6 sm:p-8 text-center">
-            <div className="w-14 h-14 rounded-full mx-auto mb-4 flex items-center justify-center bg-[#E8F3FF] text-[#1E90FF]">
-              <RefreshCw className="w-6 h-6 animate-spin" />
-            </div>
-            <h1 className="text-xl font-semibold text-[#202124] mb-1.5 font-display">
-              Verifying your payment
-            </h1>
-            <p className="text-xs sm:text-sm text-[#64748b] max-w-xs mx-auto leading-relaxed">
-              Confirming your transaction with Paystack and unlocking your eBook downloads…
-            </p>
+        <div className="max-w-sm w-full bg-white border border-[#dadce0] rounded-2xl p-8 text-center">
+          <div className="w-14 h-14 rounded-full mx-auto mb-4 flex items-center justify-center bg-[#E8F3FF] text-[#1E90FF]">
+            <RefreshCw className="w-6 h-6 animate-spin" />
           </div>
+          <h1 className="text-lg font-semibold text-[#202124] mb-1.5 font-display">
+            Confirming payment
+          </h1>
+          <p className="text-xs sm:text-sm text-[#64748b] leading-relaxed">
+            Verifying your card transaction and unlocking your downloads…
+          </p>
         </div>
       </PageWrap>
     );
   }
 
-  // ── Empty cart ─────────────────────────────────────────────────────────────
+  // ── Empty Cart ─────────────────────────────────────────────────────────────
   if (cartItems.length === 0 && !orderComplete && !pendingPaymentId && !paymentFailed) {
     return (
       <PageWrap>
@@ -562,331 +536,345 @@ export default function Checkout() {
     );
   }
 
-  // ── Payment confirmed ──────────────────────────────────────────────────────
+  // ── Payment Confirmed (Receipt Sheet) ──────────────────────────────────────
   if (orderComplete) {
     return (
       <PageWrap>
         <SEO title="Payment Confirmed | MidusaElibrary" noindex={true} />
-        <div className="max-w-md w-full">
-          <CheckoutProgress stage={4} method={confirmedMethod} />
-          <div className="bg-white border border-[#dadce0] rounded-2xl p-6 sm:p-8 text-center">
-            <div className="w-14 h-14 rounded-full mx-auto mb-4 flex items-center justify-center bg-[#16a34a]/10 text-[#16a34a]">
-              <Check className="w-7 h-7 stroke-[2.5]" />
-            </div>
+        <div className="max-w-md w-full bg-white border border-[#dadce0] rounded-2xl p-6 sm:p-8 text-center">
+          <div className="w-14 h-14 rounded-full mx-auto mb-4 flex items-center justify-center bg-[#16a34a]/10 text-[#16a34a]">
+            <Check className="w-7 h-7 stroke-[2.5]" />
+          </div>
 
-            <h1 className="text-2xl font-semibold text-[#202124] mb-1.5 font-display">
-              Payment confirmed
-            </h1>
-            <p className="text-xs sm:text-sm text-[#64748b] mb-6">
-              Your eBooks are ready to download and saved to your library.
-            </p>
+          <h1 className="text-2xl font-semibold text-[#202124] mb-1 font-display">
+            Payment successful
+          </h1>
+          <p className="text-xs sm:text-sm text-[#64748b] mb-6">
+            Your eBooks are unlocked and saved to your library.
+          </p>
 
-            {confirmedReceipt && (
-              <div className="mb-6 px-4 py-3 rounded-xl bg-[#f8f9fa] border border-[#dadce0] flex items-center justify-between text-left gap-3">
-                <div className="min-w-0">
-                  <p className="text-[10px] font-semibold text-[#64748b] uppercase tracking-wider">
-                    {confirmedMethod === 'paystack' ? 'Paystack reference' : 'M-Pesa receipt'}
-                  </p>
-                  <p className="font-mono text-xs sm:text-sm font-semibold text-[#202124] mt-0.5 truncate">
-                    {confirmedReceipt}
-                  </p>
-                </div>
-                <span className="text-[11px] font-semibold text-[#16a34a] bg-[#16a34a]/10 px-2.5 py-1 rounded-full flex-shrink-0">
-                  Verified
-                </span>
+          {confirmedReceipt && (
+            <div className="mb-6 px-4 py-3 rounded-xl bg-[#f8f9fa] border border-[#e8eaed] flex items-center justify-between text-left gap-3">
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold text-[#64748b] uppercase tracking-wider">
+                  {confirmedMethod === 'paystack' ? 'Paystack reference' : 'M-Pesa receipt'}
+                </p>
+                <p className="font-mono text-xs sm:text-sm font-semibold text-[#202124] mt-0.5 truncate">
+                  {confirmedReceipt}
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={handleCopyReceipt}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E90FF] hover:bg-[#E8F3FF] px-2.5 py-1.5 rounded-lg transition-colors flex-shrink-0 cursor-pointer"
+              >
+                {copiedRef ? <Check className="w-3.5 h-3.5 text-[#16a34a]" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedRef ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+          )}
+
+          <div className="space-y-2.5 mb-6">
+            {purchasedBooks.length > 0 ? (
+              purchasedBooks.map((book, i) => (
+                <a
+                  key={book.id || i}
+                  href={book.pdfUrl || '#'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download
+                  className={`w-full py-3 px-4 rounded-xl text-xs sm:text-sm flex items-center gap-3 bg-[#16a34a] hover:bg-[#15803d] text-white font-medium transition-colors cursor-pointer ${
+                    !book.pdfUrl ? 'pointer-events-none opacity-60' : ''
+                  }`}
+                >
+                  {book.coverImage && (
+                    <img
+                      src={resolveCoverUrl(book.coverImage, 120)}
+                      alt={`${book.title} cover`}
+                      width={28}
+                      height={36}
+                      className="w-7 h-9 object-cover rounded flex-shrink-0"
+                    />
+                  )}
+                  <span className="flex-1 text-left truncate">{book.title}</span>
+                  <Download className="w-4 h-4 flex-shrink-0" />
+                </a>
+              ))
+            ) : (
+              <Link to="/dashboard">
+                <Button className="w-full py-3 gap-2">
+                  <BookOpen className="w-4 h-4" />
+                  <span>Open my library</span>
+                </Button>
+              </Link>
             )}
+          </div>
 
-            <div className="space-y-2.5 mb-6">
-              {purchasedBooks.length > 0 ? (
-                purchasedBooks.map((book, i) => (
-                  <a
-                    key={book.id || i}
-                    href={book.pdfUrl || '#'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    download
-                    className={`w-full py-3 px-4 rounded-full text-xs sm:text-sm flex items-center gap-3 bg-[#16a34a] hover:bg-[#15803d] text-white font-medium transition-colors cursor-pointer ${
-                      !book.pdfUrl ? 'pointer-events-none opacity-60' : ''
-                    }`}
-                  >
-                    {book.coverImage && (
-                      <img
-                        src={resolveCoverUrl(book.coverImage, 120)}
-                        alt={`${book.title} cover`}
-                        width={28}
-                        height={36}
-                        className="w-7 h-9 object-cover rounded flex-shrink-0"
-                      />
-                    )}
-                    <span className="flex-1 text-left truncate">{book.title}</span>
-                    <Download className="w-4 h-4 flex-shrink-0" />
-                  </a>
-                ))
-              ) : (
-                <Link to="/dashboard">
-                  <Button className="w-full py-3 gap-2">
-                    <BookOpen className="w-4 h-4" />
-                    <span>Open my library</span>
-                  </Button>
-                </Link>
-              )}
-            </div>
-
-            <div className="pt-4 border-t border-[#e8eaed] flex items-center justify-center gap-5 text-xs">
-              <Link to="/dashboard" className="font-medium text-[#1E90FF] hover:underline">
-                Go to My Library
-              </Link>
-              <Link to="/library" className="text-[#64748b] hover:text-[#202124]">
-                Browse more
-              </Link>
-            </div>
+          <div className="pt-4 border-t border-[#e8eaed] flex items-center justify-center gap-5 text-xs">
+            <Link to="/dashboard" className="font-medium text-[#1E90FF] hover:underline">
+              My Library
+            </Link>
+            <Link to="/library" className="text-[#64748b] hover:text-[#202124]">
+              Keep browsing
+            </Link>
           </div>
         </div>
       </PageWrap>
     );
   }
 
-  // ── Payment failed ─────────────────────────────────────────────────────────
+  // ── Payment Failed ─────────────────────────────────────────────────────────
   if (paymentFailed) {
     return (
       <PageWrap>
         <SEO title="Payment Not Completed | MidusaElibrary" noindex={true} />
-        <div className="max-w-md w-full">
-          <CheckoutProgress stage={3} method={paymentMethod} />
-          <div className="bg-white border border-[#dc2626]/30 rounded-2xl p-6 sm:p-8 text-center">
-            <div className="w-14 h-14 rounded-full mx-auto mb-4 flex items-center justify-center bg-[#dc2626]/10 text-[#dc2626]">
-              <XCircle className="w-7 h-7" />
-            </div>
-            <h1 className="text-xl font-semibold text-[#202124] mb-2 font-display">
-              Payment not completed
-            </h1>
-            <p className="text-xs sm:text-sm text-[#64748b] mb-6 leading-relaxed">
-              {failureReason ||
-                'The payment request was cancelled or timed out. No funds were deducted.'}
-            </p>
-            <div className="space-y-2.5">
-              <Button onClick={handleRetry} className="w-full py-3">
-                Try again
+        <div className="max-w-sm w-full bg-white border border-[#dc2626]/30 rounded-2xl p-6 sm:p-8 text-center">
+          <div className="w-14 h-14 rounded-full mx-auto mb-4 flex items-center justify-center bg-[#dc2626]/10 text-[#dc2626]">
+            <XCircle className="w-7 h-7" />
+          </div>
+          <h1 className="text-xl font-semibold text-[#202124] mb-1.5 font-display">
+            Payment not completed
+          </h1>
+          <p className="text-xs sm:text-sm text-[#64748b] mb-6 leading-relaxed">
+            {failureReason || 'The payment was cancelled or timed out. No funds were charged.'}
+          </p>
+          <div className="space-y-2.5">
+            <Button onClick={handleRetry} className="w-full py-3">
+              Try again
+            </Button>
+            <Link to="/cart" className="block">
+              <Button variant="outline" className="w-full py-2.5">
+                Back to cart
               </Button>
-              <Link to="/cart" className="block">
-                <Button variant="outline" className="w-full py-2.5">
-                  Back to cart
-                </Button>
-              </Link>
-            </div>
+            </Link>
           </div>
         </div>
       </PageWrap>
     );
   }
 
-  // ── Awaiting M-Pesa PIN ────────────────────────────────────────────────────
+  // ── Awaiting M-Pesa PIN (App-Style Live Sheet) ─────────────────────────────
   if (pendingPaymentId && isPolling) {
     const elapsed = pollCount * 5;
     const progressPct = Math.min((elapsed / 60) * 100, 100);
 
     return (
       <PageWrap>
-        <SEO title="Confirm M-Pesa PIN | MidusaElibrary" noindex={true} />
-        <div className="max-w-md w-full">
-          <CheckoutProgress stage={3} method="mpesa" />
-          <div className="bg-white border border-[#dadce0] rounded-2xl p-6 sm:p-8">
-            <div className="flex flex-col items-center mb-6 text-center">
-              <div className="w-14 h-14 rounded-full flex items-center justify-center bg-[#16a34a]/10 text-[#16a34a] mb-4">
-                <Smartphone className="w-7 h-7" />
-              </div>
-
-              <h1 className="text-xl font-semibold text-[#202124] mb-1.5 font-display">
-                Check your phone
-              </h1>
-              <p className="text-xs sm:text-sm text-[#64748b] max-w-xs leading-relaxed">
-                Enter your M-Pesa PIN on{' '}
-                <strong className="text-[#202124] font-mono">{phoneNumber}</strong> to pay{' '}
-                <strong className="text-[#202124]">{formatPrice(liveTotal)}</strong>.
-              </p>
+        <SEO title="Approve M-Pesa Prompt | MidusaElibrary" noindex={true} />
+        <div className="max-w-sm w-full bg-white border border-[#dadce0] rounded-2xl p-6 sm:p-8">
+          <div className="flex flex-col items-center mb-6 text-center">
+            <div className="relative w-14 h-14 rounded-full flex items-center justify-center bg-[#16a34a]/10 text-[#16a34a] mb-4">
+              <Smartphone className="w-7 h-7" />
+              <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#16a34a] border-2 border-white animate-pulse" />
             </div>
 
-            <div className="mb-5">
-              <div className="flex justify-between text-xs text-[#64748b] mb-2">
-                <span className="flex items-center gap-1.5">
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1E90FF]" />
-                  Waiting for confirmation…
-                </span>
-                <span className="font-mono">{elapsed}s</span>
-              </div>
-              <div className="w-full bg-[#e8eaed] rounded-full overflow-hidden h-1.5">
-                <div
-                  className="h-full bg-[#16a34a] rounded-full transition-all duration-1000"
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between px-4 py-3 bg-[#f8f9fa] border border-[#e8eaed] rounded-xl mb-5">
-              <span className="text-xs text-[#64748b]">Amount</span>
-              <span className="text-base font-bold text-[#16a34a] font-display">
-                {formatPrice(liveTotal)}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleRetry}
-              className="w-full text-xs text-[#64748b] hover:text-[#dc2626] transition-colors cursor-pointer py-1.5 text-center font-medium"
-            >
-              Cancel or change payment method
-            </button>
+            <h1 className="text-xl font-semibold text-[#202124] mb-1.5 font-display">
+              Approve on your phone
+            </h1>
+            <p className="text-xs sm:text-sm text-[#64748b] leading-relaxed">
+              Enter your M-Pesa PIN on{' '}
+              <strong className="text-[#202124] font-mono">{phoneNumber}</strong> to pay{' '}
+              <strong className="text-[#202124]">{formatPrice(liveTotal)}</strong>.
+            </p>
           </div>
+
+          <div className="mb-5">
+            <div className="flex justify-between text-xs text-[#64748b] mb-2">
+              <span className="flex items-center gap-1.5">
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1E90FF]" />
+                Waiting for M-Pesa…
+              </span>
+              <span className="font-mono">{elapsed}s</span>
+            </div>
+            <div className="w-full bg-[#e8eaed] rounded-full overflow-hidden h-1.5">
+              <div
+                className="h-full bg-[#16a34a] rounded-full transition-all duration-1000"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between px-4 py-3 bg-[#f8f9fa] border border-[#e8eaed] rounded-xl mb-5">
+            <span className="text-xs text-[#64748b]">Total due</span>
+            <span className="text-base font-bold text-[#202124] font-display">
+              {formatPrice(liveTotal)}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="w-full text-xs text-[#64748b] hover:text-[#dc2626] transition-colors cursor-pointer py-2 text-center font-medium"
+          >
+            Cancel &amp; use another method
+          </button>
         </div>
       </PageWrap>
     );
   }
 
-  // ── Main Minimalist Dual-Gateway Checkout View ─────────────────────────────
+  // ── Main App-Style Checkout (Stripe / Google Pay / Uber Inspired) ──────────
   const estimatedForeignTotal = formatCurrencyEstimate(liveTotal, displayCurrency, exchangeRates);
+  const isSubmitDisabled =
+    isProcessing ||
+    isQuoteLoading ||
+    syncedQuoteTotal === null ||
+    Boolean(quoteError) ||
+    (paymentMethod === 'paystack' && Boolean(paymentConfig) && !paystackEnabled);
+
+  const payButtonLabel = isProcessing
+    ? paymentMethod === 'paystack'
+      ? 'Opening secure checkout…'
+      : 'Sending M-Pesa prompt…'
+    : isQuoteLoading
+    ? 'Updating total…'
+    : paymentMethod === 'paystack'
+    ? `Pay ${formatPrice(liveTotal)}${displayCurrency !== 'KES' ? ` · ≈ ${estimatedForeignTotal}` : ''}`
+    : `Pay ${formatPrice(liveTotal)}`;
 
   return (
-    <div className="min-h-screen bg-white py-6 sm:py-12">
-      <SEO title="Checkout — M-Pesa & International Cards | MidusaElibrary" noindex={true} />
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <Link
-          to="/cart"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748b] hover:text-[#1E90FF] transition-colors mb-4"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to cart</span>
-        </Link>
+    <div className="min-h-screen bg-white pb-28 lg:pb-16">
+      <SEO title="Checkout | MidusaElibrary" noindex={true} />
 
-        <h1 className="text-2xl sm:text-3xl font-semibold text-[#202124] tracking-tight mb-5 sm:mb-6 font-display">
-          Checkout
-        </h1>
-
-        <CheckoutProgress stage={isProcessing ? 2 : 1} method={paymentMethod} />
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
-          {/* Left: Dual-Gateway Payment Panel */}
-          <div className="lg:col-span-7">
-            <div className="bg-white border border-[#dadce0] rounded-2xl p-5 sm:p-8">
-              {/* Dual Gateway Selector Tabs */}
-              <div className="mb-6">
-                <p className="text-xs font-medium text-[#64748b] mb-2.5">
-                  Choose payment method
-                </p>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPaymentMethod('mpesa');
-                      setEmailError('');
-                    }}
-                    className={`flex items-center gap-2.5 p-3 sm:p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      paymentMethod === 'mpesa'
-                        ? 'border-[#16a34a] bg-[#16a34a]/[0.04] ring-2 ring-[#16a34a]/15'
-                        : 'border-[#dadce0] bg-white hover:bg-[#f8f9fa]'
-                    }`}
-                  >
-                    <div
-                      className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 ${
-                        paymentMethod === 'mpesa'
-                          ? 'bg-[#16a34a] text-white'
-                          : 'bg-[#f1f3f4] text-[#5f6368]'
-                      }`}
-                    >
-                      <Smartphone className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-semibold text-[#202124] truncate font-display">
-                        M-Pesa
-                      </p>
-                      <p className="text-[11px] text-[#64748b] truncate">Kenya · STK Push</p>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPaymentMethod('paystack');
-                      setPhoneError('');
-                    }}
-                    className={`flex items-center gap-2.5 p-3 sm:p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      paymentMethod === 'paystack'
-                        ? 'border-[#1E90FF] bg-[#E8F3FF]/45 ring-2 ring-[#1E90FF]/15'
-                        : 'border-[#dadce0] bg-white hover:bg-[#f8f9fa]'
-                    }`}
-                  >
-                    <div
-                      className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 ${
-                        paymentMethod === 'paystack'
-                          ? 'bg-[#1E90FF] text-white'
-                          : 'bg-[#f1f3f4] text-[#5f6368]'
-                      }`}
-                    >
-                      <Globe className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-semibold text-[#202124] truncate font-display">
-                        Card / Global
-                      </p>
-                      <p className="text-[11px] text-[#64748b] truncate">Visa · Apple Pay</p>
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              {/* Active Method Header */}
-              {paymentMethod === 'mpesa' ? (
-                <div className="flex items-center justify-between gap-3 pb-5 mb-5 border-b border-[#e8eaed]">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-[#16a34a]/10 text-[#16a34a] flex items-center justify-center flex-shrink-0">
-                      <Smartphone className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h2 className="text-base font-semibold text-[#202124] font-display">
-                        Lipa Na M-Pesa
-                      </h2>
-                      <p className="text-xs text-[#64748b]">
-                        Instant STK push to your Safaricom phone
-                      </p>
-                    </div>
-                  </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#16a34a] bg-[#16a34a]/10 px-2.5 py-1 rounded-full flex-shrink-0">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Secure</span>
-                  </span>
-                </div>
+      {/* App-Style Top Bar (Mobile Collapsible Order Summary — like Stripe/Shopify) */}
+      <div className="lg:hidden border-b border-[#e8eaed] bg-[#f8f9fa]">
+        <div className="max-w-2xl mx-auto px-4">
+          <button
+            type="button"
+            onClick={() => setMobileSummaryOpen((prev) => !prev)}
+            className="w-full py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#1E90FF]">
+              <ShoppingCart className="w-4 h-4" />
+              <span>
+                {mobileSummaryOpen ? 'Hide' : 'Show'} order summary ({cartItems.length})
+              </span>
+              {mobileSummaryOpen ? (
+                <ChevronUp className="w-4 h-4" />
               ) : (
-                <div className="flex items-center justify-between gap-3 pb-5 mb-5 border-b border-[#e8eaed]">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-[#E8F3FF] text-[#1E90FF] flex items-center justify-center flex-shrink-0">
-                      <CreditCard className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h2 className="text-base font-semibold text-[#202124] font-display">
-                        International Card &amp; Paystack
-                      </h2>
-                      <p className="text-xs text-[#64748b]">
-                        Visa, Mastercard, Apple Pay &amp; mobile money worldwide
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </span>
+            <div className="text-right">
+              <span className="text-sm font-bold text-[#202124] font-display">
+                {formatPrice(liveTotal)}
+              </span>
+              {paymentMethod === 'paystack' && displayCurrency !== 'KES' && (
+                <span className="block text-[10px] text-[#64748b]">≈ {estimatedForeignTotal}</span>
+              )}
+            </div>
+          </button>
+
+          {mobileSummaryOpen && (
+            <div className="pb-4 pt-1 border-t border-[#e8eaed] space-y-2.5">
+              {cartItems.map((item) => (
+                <div key={item.id} className="flex items-center gap-3">
+                  <img
+                    src={resolveCoverUrl(item.coverImage, 120)}
+                    alt={`${item.title} cover`}
+                    width={36}
+                    height={48}
+                    className="w-9 h-12 object-cover rounded-lg bg-white border border-[#dadce0] flex-shrink-0"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-medium text-[#202124] truncate">{item.title}</p>
+                    <p className="text-[11px] text-[#64748b] truncate">
+                      {item.isBundle ? `Bundle · ${item.books?.length || 0} books` : item.author}
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold text-[#202124] flex-shrink-0">
+                    {formatPrice(getEffectivePrice(item) * (item.quantity || 1))}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Main Content Container */}
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-10">
+        {/* Clean Minimal Header */}
+        <div className="flex items-center justify-between gap-4 mb-6 sm:mb-8">
+          <div className="flex items-center gap-3">
+            <Link
+              to="/cart"
+              aria-label="Back to cart"
+              className="w-9 h-9 rounded-full border border-[#dadce0] bg-white hover:bg-[#f8f9fa] flex items-center justify-center text-[#3c4043] transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold text-[#202124] tracking-tight font-display">
+                Complete payment
+              </h1>
+              <p className="text-xs text-[#64748b]">
+                Instant PDF delivery right after confirmation
+              </p>
+            </div>
+          </div>
+
+          <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-[#64748b] bg-[#f8f9fa] border border-[#e8eaed] px-3 py-1.5 rounded-full">
+            <Lock className="w-3.5 h-3.5 text-[#16a34a]" />
+            <span>Encrypted checkout</span>
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* LEFT: App-Style Expandable Payment Methods Radio Stack */}
+          <form onSubmit={handleSubmit} className="lg:col-span-7 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#64748b]">
+                Payment method
+              </h2>
+              {paymentMethod === 'paystack' && paystackMode === 'test' && (
+                <span className="text-[11px] font-semibold text-[#1E90FF] bg-[#E8F3FF] px-2 py-0.5 rounded-full">
+                  Test mode
+                </span>
+              )}
+            </div>
+
+            {/* Unified Bordered Payment Radio List (Exact Stripe / Uber / Google Play Pattern) */}
+            <div className="bg-white border border-[#dadce0] rounded-2xl overflow-hidden divide-y divide-[#e8eaed]">
+              {/* ── Option 1: M-Pesa Express (Kenya) ── */}
+              <div
+                className={`transition-colors ${
+                  paymentMethod === 'mpesa' ? 'bg-white' : 'bg-[#fafafa]/60 hover:bg-[#f8f9fa]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentMethod('mpesa');
+                    setEmailError('');
+                  }}
+                  aria-expanded={paymentMethod === 'mpesa'}
+                  className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <RadioDot selected={paymentMethod === 'mpesa'} accent="green" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#202124] font-display">
+                        M-Pesa Express
+                      </p>
+                      <p className="text-xs text-[#64748b] truncate">
+                        Instant STK prompt to your Safaricom phone
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1E90FF] bg-[#E8F3FF] px-2.5 py-1 rounded-full flex-shrink-0">
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>{paystackMode === 'test' ? 'Test Mode' : 'Paystack'}</span>
-                  </span>
-                </div>
-              )}
+                  <MpesaBrandBadge />
+                </button>
 
-              <form onSubmit={handleSubmit} className="space-y-5">
-                {paymentMethod === 'mpesa' ? (
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
+                {/* Inline Expanded M-Pesa Input */}
+                {paymentMethod === 'mpesa' && (
+                  <div className="px-4 sm:px-5 pb-5 pt-1 pl-12 sm:pl-[52px]">
+                    <div className="flex items-center justify-between mb-1.5">
                       <label htmlFor="mpesa-phone" className="text-xs font-medium text-[#202124]">
-                        M-Pesa phone number
+                        Phone number
                       </label>
                       {isPhoneValid && (
-                        <span className="text-xs font-medium text-[#16a34a] inline-flex items-center gap-1">
-                          <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                        <span className="text-[11px] font-semibold text-[#16a34a] inline-flex items-center gap-1">
+                          <Check className="w-3 h-3 stroke-[2.5]" />
                           <span>Valid</span>
                         </span>
                       )}
@@ -901,41 +889,76 @@ export default function Checkout() {
                           : 'border-[#dadce0] focus-within:border-[#1E90FF] focus-within:ring-2 focus-within:ring-[#1E90FF]/15'
                       }`}
                     >
-                      <div className="flex items-center gap-1.5 px-3.5 py-3 bg-[#f8f9fa] border-r border-[#e8eaed] flex-shrink-0">
-                        <Phone className="w-3.5 h-3.5 text-[#64748b]" />
-                        <span className="text-xs font-semibold text-[#202124]">+254</span>
-                      </div>
+                      <span className="px-3.5 py-3 bg-[#f8f9fa] border-r border-[#e8eaed] text-xs font-semibold text-[#202124] select-none">
+                        +254
+                      </span>
                       <input
                         id="mpesa-phone"
                         type="tel"
                         inputMode="tel"
+                        autoComplete="tel-national"
                         value={phoneNumber}
                         onChange={handlePhoneChange}
                         placeholder="0712 345 678"
-                        required
+                        required={paymentMethod === 'mpesa'}
                         disabled={isProcessing}
-                        className="flex-1 px-4 py-3 text-base sm:text-sm bg-white text-[#202124] placeholder-[#64748b] focus:outline-none"
+                        className="flex-1 px-3.5 py-3 text-base sm:text-sm bg-white text-[#202124] placeholder-[#94a3b8] focus:outline-none"
                       />
                     </div>
 
                     {phoneError && (
-                      <p className="mt-2 text-xs text-[#dc2626] flex items-center gap-1.5">
+                      <p className="mt-1.5 text-xs text-[#dc2626] flex items-center gap-1.5">
                         <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                         <span>{phoneError}</span>
                       </p>
                     )}
                   </div>
-                ) : (
-                  <div className="space-y-4">
-                    {/* International Email Receipt Input */}
+                )}
+              </div>
+
+              {/* ── Option 2: Debit / Credit Card & Apple Pay (Paystack International) ── */}
+              <div
+                className={`transition-colors ${
+                  paymentMethod === 'paystack' ? 'bg-white' : 'bg-[#fafafa]/60 hover:bg-[#f8f9fa]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentMethod('paystack');
+                    setPhoneError('');
+                  }}
+                  aria-expanded={paymentMethod === 'paystack'}
+                  className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <RadioDot selected={paymentMethod === 'paystack'} accent="blue" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#202124] font-display">
+                        Card, Apple Pay &amp; Global
+                      </p>
+                      <p className="text-xs text-[#64748b] truncate">
+                        Visa, Mastercard, Apple Pay via Paystack
+                      </p>
+                    </div>
+                  </div>
+                  <CardBrandBadges />
+                </button>
+
+                {/* Inline Expanded Paystack Input */}
+                {paymentMethod === 'paystack' && (
+                  <div className="px-4 sm:px-5 pb-5 pt-1 pl-12 sm:pl-[52px] space-y-3.5">
                     <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <label htmlFor="paystack-email" className="text-xs font-medium text-[#202124]">
-                          Receipt &amp; download email
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label
+                          htmlFor="paystack-email"
+                          className="text-xs font-medium text-[#202124]"
+                        >
+                          Email for receipt
                         </label>
                         {isValidEmail(buyerEmail) && (
-                          <span className="text-xs font-medium text-[#16a34a] inline-flex items-center gap-1">
-                            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                          <span className="text-[11px] font-semibold text-[#16a34a] inline-flex items-center gap-1">
+                            <Check className="w-3 h-3 stroke-[2.5]" />
                             <span>Ready</span>
                           </span>
                         )}
@@ -948,168 +971,118 @@ export default function Checkout() {
                             : 'border-[#dadce0] focus-within:border-[#1E90FF] focus-within:ring-2 focus-within:ring-[#1E90FF]/15'
                         }`}
                       >
-                        <div className="flex items-center px-3.5 py-3 bg-[#f8f9fa] border-r border-[#e8eaed] flex-shrink-0">
-                          <Mail className="w-4 h-4 text-[#64748b]" />
-                        </div>
+                        <span className="px-3.5 py-3 bg-[#f8f9fa] border-r border-[#e8eaed] text-[#64748b]">
+                          <Mail className="w-4 h-4" />
+                        </span>
                         <input
                           id="paystack-email"
                           type="email"
+                          autoComplete="email"
                           value={buyerEmail}
                           onChange={handleEmailChange}
                           placeholder="you@example.com"
-                          required
+                          required={paymentMethod === 'paystack'}
                           disabled={isProcessing}
-                          className="flex-1 px-4 py-3 text-base sm:text-sm bg-white text-[#202124] placeholder-[#64748b] focus:outline-none"
+                          className="flex-1 px-3.5 py-3 text-base sm:text-sm bg-white text-[#202124] placeholder-[#94a3b8] focus:outline-none"
                         />
                       </div>
 
                       {emailError && (
-                        <p className="mt-2 text-xs text-[#dc2626] flex items-center gap-1.5">
+                        <p className="mt-1.5 text-xs text-[#dc2626] flex items-center gap-1.5">
                           <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                           <span>{emailError}</span>
                         </p>
                       )}
                     </div>
 
-                    {/* Transparent Multi-Currency Estimator */}
-                    <div className="p-3.5 sm:p-4 rounded-xl bg-[#f8f9fa] border border-[#e8eaed] space-y-2.5">
-                      <div className="flex items-center justify-between gap-3 flex-wrap">
-                        <label
-                          htmlFor="display-currency"
-                          className="text-xs font-medium text-[#202124] inline-flex items-center gap-1.5"
-                        >
-                          <Globe className="w-3.5 h-3.5 text-[#1E90FF]" />
-                          <span>Estimate in your currency</span>
-                        </label>
+                    {/* Sleek Compact Currency Preview Bar */}
+                    <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#f8f9fa] border border-[#e8eaed]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Globe className="w-3.5 h-3.5 text-[#1E90FF] flex-shrink-0" />
                         <select
-                          id="display-currency"
+                          aria-label="Preview currency"
                           value={displayCurrency}
                           onChange={(e) => setDisplayCurrency(e.target.value)}
-                          className="px-2.5 py-1.5 rounded-lg border border-[#dadce0] bg-white text-xs font-semibold text-[#202124] focus:outline-none focus:border-[#1E90FF] cursor-pointer"
+                          className="bg-transparent text-xs font-semibold text-[#202124] focus:outline-none cursor-pointer"
                         >
                           {DISPLAY_CURRENCIES.map((c) => (
                             <option key={c.code} value={c.code}>
-                              {c.label}
+                              {c.code}
                             </option>
                           ))}
                         </select>
-                      </div>
-
-                      <div className="flex items-baseline justify-between gap-2 pt-1">
-                        <span className="text-xs text-[#64748b]">Estimated total</span>
-                        <span className="text-sm font-bold text-[#202124] font-display">
-                          ≈ {estimatedForeignTotal}
+                        <span className="text-xs text-[#64748b] truncate">
+                          ≈ <strong className="text-[#202124]">{estimatedForeignTotal}</strong>
                         </span>
                       </div>
-
-                      <p className="text-[11px] text-[#64748b] leading-relaxed">
-                        Paystack processes your card securely in{' '}
-                        <strong className="text-[#202124]">KES ({formatPrice(liveTotal)})</strong>.
-                        International Visa, Mastercard &amp; Apple Pay cards convert automatically at your bank&apos;s rate.
-                      </p>
+                      <span className="text-[11px] text-[#64748b] flex-shrink-0">
+                        Billed in KES
+                      </span>
                     </div>
 
-                    {/* Supported Payment Badges */}
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-[#5f6368]">
-                      {['Visa', 'Mastercard', 'Apple Pay', '3D Secure', 'Mobile Money'].map(
-                        (badge) => (
-                          <span
-                            key={badge}
-                            className="px-2.5 py-1 rounded-full bg-white border border-[#dadce0]"
-                          >
-                            {badge}
-                          </span>
-                        )
-                      )}
-                    </div>
+                    <p className="text-[11px] text-[#64748b] leading-relaxed">
+                      You&apos;ll be redirected to Paystack&apos;s encrypted checkout to enter your card or use Apple Pay. Your bank converts from KES automatically.
+                    </p>
 
                     {paymentConfig && !paystackEnabled && (
                       <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2">
                         <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-600" />
                         <span>
-                          International Paystack checkout is awaiting server API keys (
-                          <code className="font-mono text-[11px]">PAYSTACK_SECRET_KEY</code>). You can pay with M-Pesa right now.
+                          Add <code className="font-mono text-[11px]">PAYSTACK_SECRET_KEY</code> on the server to activate card checkout. M-Pesa is active now.
                         </span>
                       </div>
                     )}
                   </div>
                 )}
-
-                {quoteError && (
-                  <div className="p-3 rounded-xl bg-[#dc2626]/10 border border-[#dc2626]/25 text-xs text-[#dc2626] font-medium">
-                    {quoteError}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={
-                    isProcessing ||
-                    isQuoteLoading ||
-                    syncedQuoteTotal === null ||
-                    Boolean(quoteError) ||
-                    (paymentMethod === 'paystack' && Boolean(paymentConfig) && !paystackEnabled)
-                  }
-                  className={`w-full min-h-[48px] py-3.5 rounded-full text-sm font-semibold flex items-center justify-center gap-2 text-white transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer active:scale-[0.99] ${
-                    paymentMethod === 'paystack'
-                      ? 'bg-[#1E90FF] hover:bg-[#167CD9]'
-                      : 'bg-[#16a34a] hover:bg-[#15803d]'
-                  }`}
-                >
-                  {isProcessing ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>
-                        {paymentMethod === 'paystack'
-                          ? 'Redirecting to Paystack…'
-                          : 'Sending prompt…'}
-                      </span>
-                    </>
-                  ) : isQuoteLoading ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Verifying live total…</span>
-                    </>
-                  ) : paymentMethod === 'paystack' ? (
-                    <>
-                      <Lock className="w-4 h-4" />
-                      <span>
-                        Pay {formatPrice(liveTotal)}
-                        {displayCurrency !== 'KES' ? ` (≈ ${estimatedForeignTotal})` : ''}
-                      </span>
-                      <ExternalLink className="w-3.5 h-3.5 opacity-80" />
-                    </>
-                  ) : (
-                    <>
-                      <Smartphone className="w-4 h-4" />
-                      <span>Pay {formatPrice(liveTotal)} with M-Pesa</span>
-                    </>
-                  )}
-                </button>
-              </form>
-
-              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-6 pt-5 border-t border-[#e8eaed] text-xs text-[#64748b]">
-                <span className="inline-flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-[#1E90FF]" />
-                  <span>PCI-DSS Encrypted</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#16a34a]" />
-                  <span>{paymentMethod === 'paystack' ? 'Powered by Paystack' : 'Official M-Pesa'}</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5 text-[#1E90FF]" />
-                  <span>Instant PDF</span>
-                </span>
               </div>
             </div>
-          </div>
 
-          {/* Right: Clean Order Summary */}
-          <div className="lg:col-span-5">
-            <div className="bg-white border border-[#dadce0] rounded-2xl p-5 sm:p-6">
+            {quoteError && (
+              <div className="p-3 rounded-xl bg-[#dc2626]/10 border border-[#dc2626]/25 text-xs text-[#dc2626] font-medium">
+                {quoteError}
+              </div>
+            )}
+
+            {/* Desktop Primary Pay Button */}
+            <button
+              type="submit"
+              disabled={isSubmitDisabled}
+              className={`hidden lg:flex w-full min-h-[50px] py-3.5 rounded-xl text-sm font-semibold items-center justify-center gap-2 text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer active:scale-[0.99] ${
+                paymentMethod === 'paystack'
+                  ? 'bg-[#1E90FF] hover:bg-[#167CD9]'
+                  : 'bg-[#16a34a] hover:bg-[#15803d]'
+              }`}
+            >
+              {isProcessing || isQuoteLoading ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Lock className="w-4 h-4" />
+              )}
+              <span>{payButtonLabel}</span>
+            </button>
+
+            {/* Minimal Trust Row */}
+            <div className="flex items-center justify-center gap-5 pt-1 text-[11px] text-[#64748b]">
+              <span className="inline-flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#16a34a]" />
+                <span>256-bit SSL</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Lock className="w-3.5 h-3.5 text-[#1E90FF]" />
+                <span>Verified checkout</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <BookOpen className="w-3.5 h-3.5 text-[#1E90FF]" />
+                <span>Instant PDF</span>
+              </span>
+            </div>
+          </form>
+
+          {/* RIGHT (Desktop): Clean Sticky Order Summary */}
+          <aside className="hidden lg:block lg:col-span-5 sticky top-24">
+            <div className="bg-white border border-[#dadce0] rounded-2xl p-6">
               <div className="flex items-center justify-between pb-3.5 mb-3 border-b border-[#e8eaed]">
-                <h2 className="text-sm font-semibold text-[#202124] font-display">Your order</h2>
+                <h2 className="text-sm font-semibold text-[#202124] font-display">Order summary</h2>
                 <span className="text-xs text-[#64748b]">
                   {cartItems.length} {cartItems.length === 1 ? 'item' : 'items'}
                 </span>
@@ -1158,26 +1131,44 @@ export default function Checkout() {
                   <span className="text-[#16a34a] font-medium">Free</span>
                 </div>
                 <div className="flex justify-between items-baseline pt-3 border-t border-[#e8eaed]">
-                  <span className="text-sm font-semibold text-[#202124]">Total</span>
+                  <span className="text-sm font-semibold text-[#202124]">Total due</span>
                   <div className="text-right">
-                    <span
-                      className={`text-lg font-bold font-display ${
-                        paymentMethod === 'paystack' ? 'text-[#1E90FF]' : 'text-[#16a34a]'
-                      }`}
-                    >
+                    <span className="text-lg font-bold text-[#202124] font-display">
                       {formatPrice(liveTotal)}
                     </span>
                     {paymentMethod === 'paystack' && displayCurrency !== 'KES' && (
-                      <p className="text-[11px] text-[#64748b] font-normal">
-                        ≈ {estimatedForeignTotal}
-                      </p>
+                      <p className="text-[11px] text-[#64748b]">≈ {estimatedForeignTotal}</p>
                     )}
                   </div>
                 </div>
               </div>
             </div>
-          </div>
+          </aside>
         </div>
+      </div>
+
+      {/* App-Style Sticky Mobile Bottom Pay Bar (Always Under Thumb) */}
+      <div
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#dadce0] px-4 pt-3 shadow-[0_-4px_18px_rgba(32,33,36,0.08)]"
+        style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))' }}
+      >
+        <button
+          type="button"
+          onClick={submitCheckout}
+          disabled={isSubmitDisabled}
+          className={`w-full min-h-[48px] py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer active:scale-[0.99] ${
+            paymentMethod === 'paystack'
+              ? 'bg-[#1E90FF] hover:bg-[#167CD9]'
+              : 'bg-[#16a34a] hover:bg-[#15803d]'
+          }`}
+        >
+          {isProcessing || isQuoteLoading ? (
+            <RefreshCw className="w-4 h-4 animate-spin" />
+          ) : (
+            <Lock className="w-4 h-4" />
+          )}
+          <span>{payButtonLabel}</span>
+        </button>
       </div>
     </div>
   );
