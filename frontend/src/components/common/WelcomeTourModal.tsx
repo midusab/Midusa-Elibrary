@@ -145,7 +145,7 @@ export default function WelcomeTourModal() {
       title: 'Instant M-PESA checkout',
       subtitle: 'Fast, secure Lipa Na M-PESA',
       description:
-        'Tap the + icon on any book card to add it to your cart. At checkout, enter your Safaricom number and approve the M-PESA PIN prompt — no cards needed.',
+        'Tap the + icon on any book card to add it to your cart. At checkout, enter your phone number and approve the M-PESA PIN prompt — no cards needed.',
       tip: 'Prices are always verified live before you confirm payment.',
       icon: Smartphone,
       accentBg: 'bg-[#16a34a]/12',

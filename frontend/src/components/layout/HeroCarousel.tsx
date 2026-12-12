@@ -1,47 +1,45 @@
-import { useState, useEffect, useCallback, useRef, lazy, Suspense, type MouseEvent, type TouchEvent } from 'react';
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  type MouseEvent,
+  type TouchEvent,
+} from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronLeft,
   ChevronRight,
-  BookOpen,
+  Info,
   ShoppingCart,
   Star,
   Check,
+  Plus,
+  Flame,
   Sparkles,
 } from 'lucide-react';
 import { useCurrency } from '../../context/CurrencyContext';
+import { useWishlist } from '../../context/WishlistContext';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
 import { getBookPath } from '../../utils/seo';
 import { HeroCarouselSkeleton } from '../ui/LoadingSkeleton';
 import { useToast } from '../../context/ToastContext';
 import type { Book } from '../../types';
 
-const HeroThreeCanvas = lazy(() => import('./HeroThreeCanvas'));
+const AUTOPLAY_MS = 6500;
 
-function shouldLoadThreeCanvas(): boolean {
-  if (typeof window === 'undefined') return false;
-  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    return false;
-  }
-  const conn = (navigator as any)?.connection;
-  if (conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g') {
-    return false;
-  }
-  return true;
-}
-
-function getShortTeaser(text?: string | null, maxLen = 105): string {
+function getSynopsis(text?: string | null, maxLen = 175): string {
   const clean = String(text || '')
     .replace(/\s+/g, ' ')
     .trim();
   if (!clean) {
-    return 'Instant digital PDF edition with fast M-Pesa & global card checkout.';
+    return 'Instant high-definition PDF edition delivered straight to your library the moment you check out.';
   }
   if (clean.length <= maxLen) return clean;
   const sliced = clean.slice(0, maxLen);
   const lastSpace = sliced.lastIndexOf(' ');
-  return `${(lastSpace > 50 ? sliced.slice(0, lastSpace) : sliced).replace(/[.,;:!?-]+$/, '')}…`;
+  return `${(lastSpace > 80 ? sliced.slice(0, lastSpace) : sliced).replace(/[.,;:!?-]+$/, '')}…`;
 }
 
 export interface HeroCarouselProps {
@@ -56,37 +54,15 @@ export default function HeroCarousel({
   onAddToCart,
 }: HeroCarouselProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [direction, setDirection] = useState(1);
   const [isPaused, setIsPaused] = useState(false);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
-  const [mountThree, setMountThree] = useState(false);
   const touchStartXRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
+
   const navigate = useNavigate();
   const { success } = useToast();
   const { formatPrice } = useCurrency();
-
-  // Defer downloading the 529 kB Three.js chunk until after initial paint / LCP
-  useEffect(() => {
-    if (!shouldLoadThreeCanvas()) return;
-    let cancelled = false;
-    const activate = () => {
-      if (!cancelled) setMountThree(true);
-    };
-    if ('requestIdleCallback' in window) {
-      const id = (window as any).requestIdleCallback(activate, { timeout: 1200 });
-      return () => {
-        cancelled = true;
-        (window as any).cancelIdleCallback?.(id);
-      };
-    }
-    const timer = setTimeout(activate, 350);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, []);
+  const { isInWishlist, toggleWishlist } = useWishlist();
 
   const carouselBooks = books.slice(0, 6);
   const total = carouselBooks.length;
@@ -94,31 +70,26 @@ export default function HeroCarousel({
   const goToSlide = useCallback(
     (nextIdx: number) => {
       if (total <= 1) return;
-      const wrapped = (nextIdx + total) % total;
-      setDirection(nextIdx >= currentIndex ? 1 : -1);
-      setCurrentIndex(wrapped);
+      setCurrentIndex((nextIdx + total) % total);
     },
-    [currentIndex, total]
+    [total]
   );
 
   const nextSlide = useCallback(() => {
     if (total <= 1) return;
-    setDirection(1);
     setCurrentIndex((prev) => (prev + 1) % total);
   }, [total]);
 
   const prevSlide = useCallback(() => {
     if (total <= 1) return;
-    setDirection(-1);
     setCurrentIndex((prev) => (prev - 1 + total) % total);
   }, [total]);
 
   useEffect(() => {
     if (total <= 1 || isPaused) return;
     const interval = setInterval(() => {
-      setDirection(1);
       setCurrentIndex((prev) => (prev + 1) % total);
-    }, 5500);
+    }, AUTOPLAY_MS);
     return () => clearInterval(interval);
   }, [currentIndex, isPaused, total]);
 
@@ -136,16 +107,14 @@ export default function HeroCarousel({
     }, 1800);
   };
 
-  const handleStageMouseMove = (e: MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    setTilt({ rx: -ny * 10, ry: nx * 12 });
+  const handleToggleList = (e: MouseEvent<HTMLButtonElement>, book: Book) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const alreadySaved = isInWishlist(book.id);
+    toggleWishlist(book);
+    success(alreadySaved ? 'Removed from My List' : 'Saved to My List');
   };
 
-  const resetTilt = () => setTilt({ rx: 0, ry: 0 });
-
-  // Mobile thumb swipe gestures for effortless book rotation
   const handleTouchStart = (e: TouchEvent<HTMLElement>) => {
     if (e.touches.length !== 1) return;
     touchStartXRef.current = e.touches[0].clientX;
@@ -155,14 +124,17 @@ export default function HeroCarousel({
 
   const handleTouchEnd = (e: TouchEvent<HTMLElement>) => {
     setIsPaused(false);
-    if (touchStartXRef.current === null || touchStartYRef.current === null || !e.changedTouches.length) {
+    if (
+      touchStartXRef.current === null ||
+      touchStartYRef.current === null ||
+      !e.changedTouches.length
+    ) {
       return;
     }
     const dx = e.changedTouches[0].clientX - touchStartXRef.current;
     const dy = e.changedTouches[0].clientY - touchStartYRef.current;
     touchStartXRef.current = null;
     touchStartYRef.current = null;
-    // Trigger slide swap only on intentional horizontal swipe
     if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
       if (dx < 0) nextSlide();
       else prevSlide();
@@ -178,322 +150,346 @@ export default function HeroCarousel({
   }
 
   const currentBook = carouselBooks[currentIndex] || carouselBooks[0];
-  const prevBook = total > 1 ? carouselBooks[(currentIndex - 1 + total) % total] : null;
-  const nextBook = total > 2 ? carouselBooks[(currentIndex + 1) % total] : null;
+  const savedInList = isInWishlist(currentBook.id);
+  const isDiscounted =
+    (currentBook.discountPercent ?? 0) > 0 ||
+    (currentBook.originalPrice ?? 0) > currentBook.price;
+  const ratingValue = Number(currentBook.rating || 4.9).toFixed(1);
 
   return (
     <section
-      className="relative w-full bg-white text-[#202124] overflow-hidden select-none"
+      aria-label="Featured eBooks Spotlight"
+      className="relative w-full bg-[#090b10] text-white overflow-hidden select-none group/hero"
       onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => {
-        setIsPaused(false);
-        resetTilt();
-      }}
+      onMouseLeave={() => setIsPaused(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Instant lightweight CSS DodgerBlue wash before/when Three.js defers */}
-      {!mountThree && (
+      {/* ── Full-Bleed Cinematic Backdrop Layer ── */}
+      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
+        <AnimatePresence mode="sync">
+          <motion.div
+            key={`backdrop-${currentBook.id}`}
+            initial={{ opacity: 0, scale: 1.12 }}
+            animate={{ opacity: 1, scale: 1.04 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute inset-0"
+          >
+            <img
+              src={resolveCoverUrl(currentBook.coverImage, 960)}
+              alt=""
+              aria-hidden="true"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = DEFAULT_BOOK_COVER;
+              }}
+              className="w-full h-full object-cover object-center blur-xl sm:blur-2xl saturate-150 opacity-55 scale-110"
+            />
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Subtle Brand Ambient Spotlight Glow */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-32 sm:h-44 pointer-events-none z-0"
+          className="absolute -top-24 right-1/4 w-[480px] h-[480px] rounded-full opacity-25 blur-3xl"
           style={{
             background:
-              'linear-gradient(to top, rgba(30, 144, 255, 0.12) 0%, rgba(30, 144, 255, 0.04) 48%, rgba(255, 255, 255, 0) 100%)',
+              'radial-gradient(circle, rgba(30,144,255,0.55) 0%, rgba(16,99,176,0.18) 50%, transparent 75%)',
           }}
         />
+
+        {/* Cinema Multi-Stop Directional Vignettes for Crisp Text Legibility */}
+        <div className="absolute inset-0 bg-gradient-to-r from-[#090b10] via-[#090b10]/85 to-[#090b10]/35" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#090b10] via-[#090b10]/35 to-[#090b10]/55" />
+        <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#090b10] to-transparent" />
+      </div>
+
+      {/* ── Edge Hover Prev / Next Arrows (Desktop Movie-App Pattern) ── */}
+      {total > 1 && (
+        <>
+          <button
+            type="button"
+            onClick={prevSlide}
+            aria-label="Previous featured title"
+            className="hidden lg:flex absolute left-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-full bg-black/45 hover:bg-black/75 border border-white/15 text-white/90 hover:text-white backdrop-blur-md items-center justify-center opacity-0 group-hover/hero:opacity-100 transition-all duration-200 cursor-pointer"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={nextSlide}
+            aria-label="Next featured title"
+            className="hidden lg:flex absolute right-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-full bg-black/45 hover:bg-black/75 border border-white/15 text-white/90 hover:text-white backdrop-blur-md items-center justify-center opacity-0 group-hover/hero:opacity-100 transition-all duration-200 cursor-pointer"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </>
       )}
 
-      {/* Interactive Three.js 3D Ambient Wave Backdrop (Deferred after LCP) */}
-      {mountThree && (
-        <Suspense fallback={null}>
-          <HeroThreeCanvas slideIndex={currentIndex} />
-        </Suspense>
-      )}
-
-      {/* Main Borderless Full-Bleed Editorial Hero Stage */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-5 pb-6 sm:py-14 lg:py-16 min-h-[380px] sm:min-h-[460px] flex items-center relative z-10">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 lg:gap-12 items-center w-full">
-          {/* Left Column (Order 2 on mobile so the rotating 3D book cover shines first!) */}
-          <div className="order-2 md:order-1 md:col-span-6 lg:col-span-6 flex flex-col items-center md:items-start text-center md:text-left">
-            <AnimatePresence mode="wait" custom={direction}>
+      {/* ── Main Cinema Stage Content ── */}
+      <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 pt-7 sm:pt-12 lg:pt-14 pb-6 sm:pb-8 min-h-[450px] sm:min-h-[530px] lg:min-h-[580px] flex flex-col justify-between gap-7 sm:gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10 items-center my-auto">
+          {/* LEFT: Cinematic Title, Metadata, Synopsis & Action Buttons */}
+          <div className="md:col-span-7 lg:col-span-7 flex flex-col items-start text-left">
+            <AnimatePresence mode="wait">
               <motion.div
                 key={currentBook.id}
-                custom={direction}
-                initial={{ opacity: 0, y: 14 }}
+                initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                className="space-y-3 sm:space-y-4 w-full flex flex-col items-center md:items-start"
+                transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                className="w-full space-y-3.5 sm:space-y-4"
               >
-                <div className="flex items-center justify-center md:justify-start gap-2.5 flex-wrap">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8F3FF] text-[#1063B0] text-xs font-semibold">
-                    <Sparkles className="w-3.5 h-3.5 text-[#1E90FF]" />
-                    <span>Featured eBook</span>
+                {/* Pre-header Spotlight & Metadata Row */}
+                <div className="flex items-center flex-wrap gap-2 text-xs font-medium">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#1E90FF] text-white font-bold tracking-wide uppercase text-[10px] sm:text-[11px] shadow-[0_0_20px_rgba(30,144,255,0.45)]">
+                    {currentBook.bestseller ? (
+                      <>
+                        <Flame className="w-3.5 h-3.5 fill-white" />
+                        <span>Trending #{currentIndex + 1}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Spotlight #{currentIndex + 1}</span>
+                      </>
+                    )}
                   </span>
+
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-amber-300 font-semibold backdrop-blur-sm">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                    <span>{ratingValue}</span>
+                  </span>
+
+                  <span className="px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-white/90 text-[10px] sm:text-[11px] font-bold tracking-wider uppercase backdrop-blur-sm">
+                    PDF HD
+                  </span>
+
                   {currentBook.category && (
-                    <span className="text-xs font-medium text-[#64748b]">
-                      {currentBook.category}
+                    <span className="text-slate-300 text-xs sm:text-sm font-medium flex items-center gap-1.5">
+                      <span className="text-white/35">•</span>
+                      <span>{currentBook.category}</span>
                     </span>
                   )}
                 </div>
 
-                <h2 className="text-2xl sm:text-4xl lg:text-[46px] font-bold tracking-tight text-[#202124] line-clamp-2 leading-[1.14] font-display max-w-md md:max-w-none">
+                {/* Bold Movie-Style Hero Title */}
+                <h2 className="text-3xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-white leading-[1.08] line-clamp-2 drop-shadow-[0_4px_24px_rgba(0,0,0,0.6)] font-display">
                   {currentBook.title}
                 </h2>
 
-                <p className="text-sm sm:text-base text-[#5f6368] font-medium">
-                  {currentBook.author}
+                {/* Author + Pricing Strip */}
+                <div className="flex items-center flex-wrap gap-x-3 gap-y-1.5 text-sm sm:text-base">
+                  <span className="text-slate-300 font-medium">
+                    By <span className="text-white font-semibold">{currentBook.author}</span>
+                  </span>
+
+                  <span className="text-white/30">•</span>
+
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-lg sm:text-xl font-bold text-white font-display">
+                      {formatPrice(currentBook.price)}
+                    </span>
+                    {isDiscounted && (currentBook.originalPrice ?? 0) > currentBook.price && (
+                      <span className="text-xs sm:text-sm text-slate-400 line-through">
+                        {formatPrice(currentBook.originalPrice)}
+                      </span>
+                    )}
+                    {(currentBook.discountPercent ?? 0) > 0 && (
+                      <span className="px-2 py-0.5 rounded-md bg-[#F40009] text-white text-[11px] font-bold">
+                        -{currentBook.discountPercent}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Synopsis */}
+                <p className="text-slate-300/90 text-xs sm:text-sm lg:text-[15px] leading-relaxed max-w-xl line-clamp-3">
+                  {getSynopsis(currentBook.description, 175)}
                 </p>
 
-                <p className="hidden sm:block text-xs sm:text-sm text-[#5f6368] line-clamp-2 max-w-md leading-relaxed">
-                  {getShortTeaser(currentBook.description, 105)}
-                </p>
-
-                {/* Price & Rating Row (No Borders) */}
-                {(() => {
-                  const isDiscounted =
-                    (currentBook.discountPercent ?? 0) > 0 ||
-                    (currentBook.originalPrice ?? 0) > currentBook.price;
-                  return (
-                    <div className="flex items-center justify-center md:justify-start gap-3 flex-wrap pt-0.5">
-                      <div className="flex items-baseline gap-2">
-                        <span
-                          className={`text-2xl sm:text-3xl font-bold font-display ${
-                            isDiscounted ? 'text-[#F40009]' : 'text-[#202124]'
-                          }`}
-                        >
-                          {formatPrice(currentBook.price)}
-                        </span>
-                        {(currentBook.originalPrice ?? 0) > currentBook.price && (
-                          <span className="text-sm text-[#64748b] line-through">
-                            {formatPrice(currentBook.originalPrice)}
-                          </span>
-                        )}
-                      </div>
-
-                      {(currentBook.discountPercent ?? 0) > 0 && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#F40009]/10 text-[#F40009] text-xs font-semibold">
-                          Save {currentBook.discountPercent}%
-                        </span>
-                      )}
-
-                      <div className="inline-flex items-center gap-1 text-xs text-[#5f6368] bg-[#f8f9fa] px-2.5 py-1 rounded-full">
-                        <span className="font-semibold text-[#202124]">
-                          {Number(currentBook.rating || 4.9).toFixed(1)}
-                        </span>
-                        <Star className="w-3.5 h-3.5 fill-[#fbbc04] text-[#fbbc04]" />
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {/* Plain Borderless Pill Actions (44px+ Mobile Touch Targets) */}
-                <div className="flex items-center justify-center md:justify-start gap-2.5 sm:gap-3 pt-1.5 w-full sm:w-auto">
+                {/* Movie-App Action Buttons */}
+                <div className="flex items-center flex-wrap gap-2.5 sm:gap-3 pt-1.5">
                   <button
                     type="button"
                     onClick={(e) => handleQuickAdd(e, currentBook)}
-                    className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 sm:px-6 min-h-[44px] py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer active:scale-[0.98] ${
+                    className={`inline-flex items-center justify-center gap-2 px-5 sm:px-7 min-h-[46px] rounded-xl text-sm font-bold transition-all cursor-pointer active:scale-[0.98] ${
                       addedIds[currentBook.id]
-                        ? 'bg-[#16a34a] text-white'
-                        : 'bg-[#1E90FF] hover:bg-[#167CD9] text-white shadow-[0_4px_14px_rgba(30,144,255,0.28)]'
+                        ? 'bg-[#16a34a] text-white shadow-[0_8px_24px_rgba(22,163,74,0.4)]'
+                        : 'bg-white hover:bg-slate-100 text-[#090b10] shadow-[0_10px_30px_rgba(255,255,255,0.18)]'
                     }`}
                   >
                     {addedIds[currentBook.id] ? (
                       <>
-                        <Check className="w-4 h-4 stroke-[2.5]" />
-                        <span>Added</span>
+                        <Check className="w-4 h-4 stroke-[2.75]" />
+                        <span>Added to Cart</span>
                       </>
                     ) : (
                       <>
-                        <ShoppingCart className="w-4 h-4" />
-                        <span>Buy · {formatPrice(currentBook.price)}</span>
+                        <ShoppingCart className="w-4 h-4 stroke-[2.25]" />
+                        <span>Buy Now · {formatPrice(currentBook.price)}</span>
                       </>
                     )}
                   </button>
 
                   <Link
                     to={getBookPath(currentBook)}
-                    className="inline-flex items-center justify-center gap-2 px-5 min-h-[44px] py-2.5 sm:py-3 rounded-full bg-[#f1f3f4] hover:bg-[#e8eaed] text-[#202124] text-xs sm:text-sm font-medium transition-colors cursor-pointer flex-shrink-0"
+                    className="inline-flex items-center justify-center gap-2 px-5 sm:px-6 min-h-[46px] rounded-xl bg-white/12 hover:bg-white/20 text-white text-sm font-semibold backdrop-blur-md border border-white/15 transition-all cursor-pointer"
                   >
-                    <BookOpen className="w-4 h-4 text-[#1E90FF]" />
-                    <span>Details</span>
+                    <Info className="w-4 h-4" />
+                    <span>More Info</span>
                   </Link>
+
+                  <button
+                    type="button"
+                    onClick={(e) => handleToggleList(e, currentBook)}
+                    aria-label={savedInList ? 'Remove from My List' : 'Add to My List'}
+                    title={savedInList ? 'Saved in My List' : 'Add to My List'}
+                    className={`inline-flex items-center justify-center gap-1.5 min-h-[46px] px-3.5 sm:px-4 rounded-xl border backdrop-blur-md text-sm font-semibold transition-all cursor-pointer ${
+                      savedInList
+                        ? 'bg-[#1E90FF]/25 border-[#1E90FF]/60 text-white'
+                        : 'bg-white/10 hover:bg-white/20 border-white/15 text-white/90'
+                    }`}
+                  >
+                    {savedInList ? (
+                      <Check className="w-4 h-4 text-[#60a5fa] stroke-[2.5]" />
+                    ) : (
+                      <Plus className="w-4 h-4" />
+                    )}
+                    <span className="hidden sm:inline">{savedInList ? 'In List' : 'My List'}</span>
+                  </button>
                 </div>
               </motion.div>
             </AnimatePresence>
           </div>
 
-          {/* Right Column (Order 1 on Mobile: Visible & Swipeable 3D Coverflow Stage on All Screens!) */}
-          <div
-            className="order-1 md:order-2 md:col-span-6 lg:col-span-6 flex items-center justify-center relative h-[220px] sm:h-[310px] md:h-[360px]"
-            style={{ perspective: '1200px' }}
-            onMouseMove={handleStageMouseMove}
-            onMouseLeave={resetTilt}
-          >
-            {/* Left Peek Cover */}
-            {prevBook && (
-              <button
-                type="button"
-                onClick={prevSlide}
-                aria-label={`View ${prevBook.title}`}
-                className="absolute left-3 sm:left-8 md:left-4 lg:left-8 z-10 opacity-40 hover:opacity-80 transition-all duration-300 cursor-pointer"
-                style={{ transform: 'translateX(-10px) scale(0.75) rotateY(18deg)' }}
-              >
-                <img
-                  src={resolveCoverUrl(prevBook.coverImage, 320)}
-                  alt={prevBook.title}
-                  width={160}
-                  height={213}
-                  loading="lazy"
-                  decoding="async"
-                  onError={(e) => {
-                    e.currentTarget.onerror = null;
-                    e.currentTarget.src = DEFAULT_BOOK_COVER;
-                  }}
-                  className="w-28 sm:w-36 lg:w-44 aspect-[3/4] object-cover rounded-2xl shadow-[0_12px_28px_rgba(32,33,36,0.14)]"
-                />
-              </button>
-            )}
-
-            {/* Center Active Book Cover with Smooth 1-Second 3D Rotation Swap & Mouse Tilt */}
-            <AnimatePresence mode="wait" custom={direction}>
+          {/* RIGHT: Crisp Cinema Poster Showcase */}
+          <div className="hidden md:flex md:col-span-5 lg:col-span-5 items-center justify-end">
+            <AnimatePresence mode="wait">
               <motion.div
-                key={currentBook.id}
-                custom={direction}
-                initial={{
-                  opacity: 0,
-                  x: direction * 48,
-                  scale: 0.86,
-                  rotateY: direction * 90,
-                }}
-                animate={{
-                  opacity: 1,
-                  x: 0,
-                  scale: 1,
-                  rotateX: tilt.rx,
-                  rotateY: tilt.ry,
-                }}
-                exit={{
-                  opacity: 0,
-                  x: direction * -48,
-                  scale: 0.86,
-                  rotateY: direction * -90,
-                  transition: { duration: 0.45, ease: [0.4, 0, 0.2, 1] },
-                }}
-                transition={{
-                  opacity: { duration: 0.55, ease: 'easeOut' },
-                  x: { duration: 1.0, ease: [0.22, 1, 0.36, 1] },
-                  scale: { duration: 1.0, ease: [0.22, 1, 0.36, 1] },
-                  rotateY: { duration: 1.0, ease: [0.22, 1, 0.36, 1] },
-                  rotateX: { type: 'spring', stiffness: 160, damping: 20 },
-                }}
-                className="relative z-20"
-                style={{ transformStyle: 'preserve-3d', backfaceVisibility: 'hidden' }}
+                key={`poster-${currentBook.id}`}
+                initial={{ opacity: 0, scale: 0.92, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.94, y: -10 }}
+                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                className="relative"
               >
-                <Link to={getBookPath(currentBook)} className="block group">
-                  <motion.img
+                {/* Poster Ambient Halo */}
+                <div
+                  aria-hidden="true"
+                  className="absolute -inset-4 rounded-3xl bg-[#1E90FF]/20 blur-2xl opacity-70 pointer-events-none"
+                />
+                <Link
+                  to={getBookPath(currentBook)}
+                  className="relative block group/poster rounded-2xl overflow-hidden ring-1 ring-white/20 shadow-[0_28px_70px_-15px_rgba(0,0,0,0.85)]"
+                >
+                  <img
                     src={resolveCoverUrl(currentBook.coverImage, 480)}
                     alt={`${currentBook.title} by ${currentBook.author}`}
-                    width={256}
-                    height={340}
+                    width={260}
+                    height={346}
                     loading="eager"
                     fetchPriority="high"
                     decoding="async"
-                    animate={{ y: [0, -6, 0] }}
-                    transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
                     onError={(e) => {
                       e.currentTarget.onerror = null;
                       e.currentTarget.src = DEFAULT_BOOK_COVER;
                     }}
-                    className="w-36 sm:w-52 md:w-64 aspect-[3/4] object-cover rounded-2xl shadow-[0_20px_46px_-12px_rgba(32,33,36,0.28)]"
+                    className="w-52 lg:w-[260px] aspect-[3/4] object-cover transition-transform duration-500 group-hover/poster:scale-[1.04]"
                   />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-white/5 opacity-80 group-hover/poster:opacity-50 transition-opacity" />
                 </Link>
               </motion.div>
             </AnimatePresence>
+          </div>
+        </div>
 
-            {/* Right Peek Cover */}
-            {nextBook && (
+        {/* ── Bottom Movie-App Poster Thumbnail Switcher & Progress Rail ── */}
+        {total > 1 && (
+          <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-4">
+            {/* Scrollable Mini-Poster Thumbnails */}
+            <div
+              className="flex items-center gap-2.5 sm:gap-3 overflow-x-auto py-1 scrollbar-none"
+              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+            >
+              {carouselBooks.map((book, idx) => {
+                const isActive = idx === currentIndex;
+                return (
+                  <button
+                    key={book.id || idx}
+                    type="button"
+                    onClick={() => goToSlide(idx)}
+                    aria-label={`Spotlight: ${book.title}`}
+                    aria-current={isActive ? 'true' : undefined}
+                    className={`relative flex-shrink-0 flex items-center gap-2.5 p-1.5 pr-3 rounded-xl transition-all duration-300 cursor-pointer text-left overflow-hidden ${
+                      isActive
+                        ? 'bg-white/15 ring-1 ring-white/35 backdrop-blur-md'
+                        : 'bg-white/5 hover:bg-white/10 opacity-65 hover:opacity-100'
+                    }`}
+                  >
+                    <img
+                      src={resolveCoverUrl(book.coverImage, 160)}
+                      alt={book.title}
+                      width={36}
+                      height={48}
+                      loading="lazy"
+                      decoding="async"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = DEFAULT_BOOK_COVER;
+                      }}
+                      className="w-9 h-12 rounded-lg object-cover flex-shrink-0"
+                    />
+                    <div className="hidden sm:block min-w-0 max-w-[120px] lg:max-w-[140px]">
+                      <p className="text-xs font-semibold text-white truncate leading-tight">
+                        {book.title}
+                      </p>
+                      <p className="text-[10px] text-slate-300/80 truncate mt-0.5">
+                        {book.category || book.author}
+                      </p>
+                    </div>
+
+                    {/* Active Autoplay Progress Bar along bottom edge */}
+                    {isActive && (
+                      <motion.div
+                        key={`thumb-progress-${currentIndex}-${isPaused}`}
+                        initial={{ width: '0%' }}
+                        animate={{ width: isPaused ? '0%' : '100%' }}
+                        transition={{ duration: AUTOPLAY_MS / 1000, ease: 'linear' }}
+                        className="absolute bottom-0 left-0 h-[2.5px] bg-[#1E90FF]"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Compact Slide Counter & Mobile Prev/Next */}
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <span className="hidden xl:inline text-xs font-mono text-slate-400 mr-1">
+                {String(currentIndex + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+              </span>
+              <button
+                type="button"
+                onClick={prevSlide}
+                aria-label="Previous slide"
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
               <button
                 type="button"
                 onClick={nextSlide}
-                aria-label={`View ${nextBook.title}`}
-                className="absolute right-3 sm:right-8 md:right-4 lg:right-8 z-10 opacity-40 hover:opacity-80 transition-all duration-300 cursor-pointer"
-                style={{ transform: 'translateX(10px) scale(0.75) rotateY(-18deg)' }}
+                aria-label="Next slide"
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-white flex items-center justify-center transition-colors cursor-pointer"
               >
-                <img
-                  src={resolveCoverUrl(nextBook.coverImage, 320)}
-                  alt={nextBook.title}
-                  width={160}
-                  height={213}
-                  loading="lazy"
-                  decoding="async"
-                  onError={(e) => {
-                    e.currentTarget.onerror = null;
-                    e.currentTarget.src = DEFAULT_BOOK_COVER;
-                  }}
-                  className="w-28 sm:w-36 lg:w-44 aspect-[3/4] object-cover rounded-2xl shadow-[0_12px_28px_rgba(32,33,36,0.14)]"
-                />
+                <ChevronRight className="w-4 h-4" />
               </button>
-            )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
-
-      {/* Minimalist Borderless Carousel Controls */}
-      {total > 1 && (
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pb-5 sm:pb-6 flex items-center justify-between relative z-10">
-          {/* Progress Pills */}
-          <div className="flex items-center gap-2">
-            {carouselBooks.map((b, idx) => (
-              <button
-                key={b.id || idx}
-                type="button"
-                onClick={() => goToSlide(idx)}
-                aria-label={`Go to slide ${idx + 1}`}
-                className="h-2 sm:h-1.5 rounded-full cursor-pointer overflow-hidden bg-[#e8eaed] transition-all duration-300"
-                style={{ width: idx === currentIndex ? 36 : 10 }}
-              >
-                {idx === currentIndex ? (
-                  <motion.div
-                    key={`progress-${currentIndex}-${isPaused}`}
-                    initial={{ width: '0%' }}
-                    animate={{ width: isPaused ? '0%' : '100%' }}
-                    transition={{ duration: 5.5, ease: 'linear' }}
-                    className="h-full bg-[#1E90FF]"
-                  />
-                ) : (
-                  <div
-                    className={`h-full bg-[#1E90FF] ${
-                      idx < currentIndex ? 'w-full opacity-35' : 'w-0'
-                    }`}
-                  />
-                )}
-              </button>
-            ))}
-          </div>
-
-          {/* Clean Borderless Prev / Next Buttons (40px touch target) */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={prevSlide}
-              aria-label="Previous slide"
-              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-[#f1f3f4] hover:bg-[#e8eaed] text-[#3c4043] flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={nextSlide}
-              aria-label="Next slide"
-              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-[#f1f3f4] hover:bg-[#e8eaed] text-[#3c4043] flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

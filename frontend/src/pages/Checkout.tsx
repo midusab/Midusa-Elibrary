@@ -828,16 +828,13 @@ export default function Checkout() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* LEFT: App-Style Expandable Payment Methods Radio Stack */}
           <form onSubmit={handleSubmit} className="lg:col-span-7 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#64748b]">
-                Payment method
-              </h2>
-              {paymentMethod === 'paystack' && paystackMode === 'test' && (
+            {paymentMethod === 'paystack' && paystackMode === 'test' && (
+              <div className="flex items-center justify-end">
                 <span className="text-[11px] font-semibold text-[#1E90FF] bg-[#E8F3FF] px-2 py-0.5 rounded-full">
                   Test mode
                 </span>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* Unified Bordered Payment Radio List (Exact Stripe / Uber / Google Play Pattern) */}
             <div className="bg-white border border-[#dadce0] rounded-2xl overflow-hidden divide-y divide-[#e8eaed]">
@@ -864,7 +861,7 @@ export default function Checkout() {
                         M-Pesa Express
                       </p>
                       <p className="text-xs text-[#64748b] truncate">
-                        Instant STK prompt to your Safaricom phone
+                        Instant STK prompt to your phone
                       </p>
                     </div>
                   </div>
