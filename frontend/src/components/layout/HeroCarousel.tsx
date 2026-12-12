@@ -23,7 +23,7 @@ import { HeroCarouselSkeleton } from '../ui/LoadingSkeleton';
 import { useToast } from '../../context/ToastContext';
 import type { Book } from '../../types';
 
-const AUTOPLAY_MS = 6000;
+const AUTOPLAY_MS = 4500;
 
 function getSynopsis(text?: string | null, maxLen = 165): string {
   const clean = String(text || '')
@@ -40,19 +40,16 @@ function getSynopsis(text?: string | null, maxLen = 165): string {
 
 const slideBgVariants = {
   enter: (dir: number) => ({
-    x: dir > 0 ? '8%' : '-8%',
-    opacity: 0,
-    scale: 1.04,
+    x: dir > 0 ? '100%' : '-100%',
+    opacity: 0.65,
   }),
   center: {
     x: '0%',
     opacity: 1,
-    scale: 1,
   },
   exit: (dir: number) => ({
-    x: dir > 0 ? '-8%' : '8%',
-    opacity: 0,
-    scale: 1.02,
+    x: dir > 0 ? '-100%' : '100%',
+    opacity: 0.65,
   }),
 };
 
@@ -121,11 +118,11 @@ export default function HeroCarousel({
 
   useEffect(() => {
     if (total <= 1 || isPaused) return;
-    const interval = setInterval(() => {
+    const timer = setTimeout(() => {
       setDirection(1);
       setCurrentIndex((prev) => (prev + 1) % total);
     }, AUTOPLAY_MS);
-    return () => clearInterval(interval);
+    return () => clearTimeout(timer);
   }, [currentIndex, isPaused, total]);
 
   const handleQuickAdd = (e: MouseEvent<HTMLButtonElement>, book: Book) => {
@@ -195,12 +192,10 @@ export default function HeroCarousel({
     <section
       aria-label="Featured eBooks Carousel"
       className="relative w-full bg-[#090b10] text-white overflow-hidden select-none"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {/* ── Full-Bleed Book Cover Background with Carousel Slide Animation ── */}
+      {/* ── Full-Bleed Book Cover Background with Continuous Carousel Animation ── */}
       <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
         <AnimatePresence initial={false} custom={direction} mode="sync">
           <motion.div
@@ -210,15 +205,18 @@ export default function HeroCarousel({
             initial="enter"
             animate="center"
             exit="exit"
-            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
             className="absolute inset-0"
           >
-            <img
+            <motion.img
               src={resolveCoverUrl(currentBook.coverImage, 1280)}
               alt={`${currentBook.title} by ${currentBook.author}`}
               loading="eager"
               fetchPriority="high"
               decoding="async"
+              initial={{ scale: 1 }}
+              animate={{ scale: 1.07 }}
+              transition={{ duration: AUTOPLAY_MS / 1000, ease: 'linear' }}
               onError={(e) => {
                 e.currentTarget.onerror = null;
                 e.currentTarget.src = DEFAULT_BOOK_COVER;
