@@ -31,6 +31,19 @@ function shouldLoadThreeCanvas(): boolean {
   return true;
 }
 
+function getShortTeaser(text?: string | null, maxLen = 105): string {
+  const clean = String(text || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) {
+    return 'Instant digital PDF edition with fast M-Pesa & global card checkout.';
+  }
+  if (clean.length <= maxLen) return clean;
+  const sliced = clean.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(' ');
+  return `${(lastSpace > 50 ? sliced.slice(0, lastSpace) : sliced).replace(/[.,;:!?-]+$/, '')}…`;
+}
+
 export interface HeroCarouselProps {
   books?: Book[];
   loading?: boolean;
@@ -233,37 +246,47 @@ export default function HeroCarousel({
                   {currentBook.author}
                 </p>
 
-                <p className="hidden sm:block text-xs sm:text-sm text-[#5f6368] line-clamp-2 sm:line-clamp-3 max-w-lg leading-relaxed">
-                  {currentBook.description ||
-                    'Instant digital PDF edition available with automated M-PESA checkout on MidusaElibrary.'}
+                <p className="hidden sm:block text-xs sm:text-sm text-[#5f6368] line-clamp-2 max-w-md leading-relaxed">
+                  {getShortTeaser(currentBook.description, 105)}
                 </p>
 
                 {/* Price & Rating Row (No Borders) */}
-                <div className="flex items-center justify-center md:justify-start gap-3 flex-wrap pt-0.5">
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl sm:text-3xl font-bold text-[#202124] font-display">
-                      {formatPrice(currentBook.price)}
-                    </span>
-                    {(currentBook.originalPrice ?? 0) > currentBook.price && (
-                      <span className="text-sm text-[#64748b] line-through">
-                        {formatPrice(currentBook.originalPrice)}
-                      </span>
-                    )}
-                  </div>
+                {(() => {
+                  const isDiscounted =
+                    (currentBook.discountPercent ?? 0) > 0 ||
+                    (currentBook.originalPrice ?? 0) > currentBook.price;
+                  return (
+                    <div className="flex items-center justify-center md:justify-start gap-3 flex-wrap pt-0.5">
+                      <div className="flex items-baseline gap-2">
+                        <span
+                          className={`text-2xl sm:text-3xl font-bold font-display ${
+                            isDiscounted ? 'text-[#F40009]' : 'text-[#202124]'
+                          }`}
+                        >
+                          {formatPrice(currentBook.price)}
+                        </span>
+                        {(currentBook.originalPrice ?? 0) > currentBook.price && (
+                          <span className="text-sm text-[#64748b] line-through">
+                            {formatPrice(currentBook.originalPrice)}
+                          </span>
+                        )}
+                      </div>
 
-                  {(currentBook.discountPercent ?? 0) > 0 && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#16a34a]/12 text-[#16a34a] text-xs font-semibold">
-                      Save {currentBook.discountPercent}%
-                    </span>
-                  )}
+                      {(currentBook.discountPercent ?? 0) > 0 && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#F40009]/10 text-[#F40009] text-xs font-semibold">
+                          Save {currentBook.discountPercent}%
+                        </span>
+                      )}
 
-                  <div className="inline-flex items-center gap-1 text-xs text-[#5f6368] bg-[#f8f9fa] px-2.5 py-1 rounded-full">
-                    <span className="font-semibold text-[#202124]">
-                      {Number(currentBook.rating || 4.9).toFixed(1)}
-                    </span>
-                    <Star className="w-3.5 h-3.5 fill-[#fbbc04] text-[#fbbc04]" />
-                  </div>
-                </div>
+                      <div className="inline-flex items-center gap-1 text-xs text-[#5f6368] bg-[#f8f9fa] px-2.5 py-1 rounded-full">
+                        <span className="font-semibold text-[#202124]">
+                          {Number(currentBook.rating || 4.9).toFixed(1)}
+                        </span>
+                        <Star className="w-3.5 h-3.5 fill-[#fbbc04] text-[#fbbc04]" />
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Plain Borderless Pill Actions (44px+ Mobile Touch Targets) */}
                 <div className="flex items-center justify-center md:justify-start gap-2.5 sm:gap-3 pt-1.5 w-full sm:w-auto">
