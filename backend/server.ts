@@ -353,13 +353,17 @@ function scheduleDailyClickReset() {
 
 scheduleDailyClickReset();
 
-if (require.main === module) {
-  app.listen(PORT, '0.0.0.0', () => {
+export function startServer() {
+  return app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server is running on port ${PORT} (http://localhost:${PORT})`);
     console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
     console.log(`M-Pesa Callback URL: ${process.env.MPESA_CALLBACK_URL || '⚠ NOT SET'}`);
   });
 }
 
+if (require.main === module) {
+  startServer();
+}
+
 export default app;
-module.exports = app;
+module.exports = Object.assign(app, { default: app, startServer });
