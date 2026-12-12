@@ -64,7 +64,7 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
 
     const colorPrimary = new THREE.Color('#1E90FF');
     const colorSoft = new THREE.Color('#60a5fa');
-    const colorBlackFade = new THREE.Color('#090b0f');
+    const colorFadedBlue = new THREE.Color('#dbeafe');
 
     let ptr = 0;
     for (let ix = 0; ix < cols; ix++) {
@@ -77,11 +77,11 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
         positions[ptr * 3 + 1] = 0;
         positions[ptr * 3 + 2] = z;
 
-        // Blend upper/front crests in DodgerBlue into a deep blackish-black fade toward the lower/bottom rows
-        const depthT = iz / Math.max(1, rows - 1); // 0 = back, 1 = lower front beneath waves
+        // Blend upper crests in DodgerBlue into a soft faded DodgerBlue mist toward the lower rows
+        const depthT = iz / Math.max(1, rows - 1);
         const sideT = ix / cols;
-        const baseBlue = colorPrimary.clone().lerp(colorSoft, Math.abs(0.5 - sideT) * 0.8);
-        const c = baseBlue.lerp(colorBlackFade, Math.pow(depthT, 1.15) * 0.88);
+        const baseBlue = colorPrimary.clone().lerp(colorSoft, Math.abs(0.5 - sideT) * 0.75);
+        const c = baseBlue.lerp(colorFadedBlue, Math.pow(depthT, 1.1) * 0.85);
         colors[ptr * 3] = c.r;
         colors[ptr * 3 + 1] = c.g;
         colors[ptr * 3 + 2] = c.b;
@@ -97,7 +97,7 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
       size: 0.105,
       vertexColors: true,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.44,
       sizeAttenuation: true,
       depthWrite: false,
     });
@@ -107,13 +107,13 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
     wavePoints.rotation.x = 0.28;
     scene.add(wavePoints);
 
-    // Subtle dark-charcoal undulating shadow wave mesh right beneath the particle crests
+    // Subtle faded DodgerBlue undulating wireframe wave sitting beneath the particle crests
     const shadowWaveGeom = new THREE.PlaneGeometry(24, 11, 36, 16);
     const shadowWaveMat = new THREE.MeshBasicMaterial({
-      color: 0x0b0d12,
+      color: 0x1e90ff,
       wireframe: true,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.08,
       depthWrite: false,
     });
     const shadowWave = new THREE.Mesh(shadowWaveGeom, shadowWaveMat);
@@ -241,12 +241,12 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
       aria-hidden="true"
       className="absolute inset-0 pointer-events-none z-0 overflow-hidden"
     >
-      {/* Smooth blackish-black fade sitting beneath the Three.js waves */}
+      {/* Smooth faded DodgerBlue wash sitting beneath the Three.js waves */}
       <div
         className="absolute inset-x-0 bottom-0 h-36 sm:h-44 pointer-events-none z-10"
         style={{
           background:
-            'linear-gradient(to top, rgba(9, 11, 15, 0.28) 0%, rgba(15, 18, 24, 0.12) 45%, rgba(255, 255, 255, 0) 100%)',
+            'linear-gradient(to top, rgba(30, 144, 255, 0.13) 0%, rgba(30, 144, 255, 0.045) 48%, rgba(255, 255, 255, 0) 100%)',
         }}
       />
     </div>
