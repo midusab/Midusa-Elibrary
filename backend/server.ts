@@ -256,6 +256,82 @@ app.get('/sitemap.xml', async (_req: Request, res: Response) => {
   }
 });
 
+// Google Merchant Center RSS 2.0 XML Product Feed for Shopping Tab Free Listings
+app.get('/merchant-feed.xml', async (_req: Request, res: Response) => {
+  try {
+    const baseUrl = 'https://midusaelibrary.co.ke';
+    const books = await db.books.findMany({
+      where: { is_published: true },
+      include: { categories: true },
+      orderBy: { updated_at: 'desc' },
+    });
+
+    let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
+    xml += `<rss xmlns:g="http://base.google.com/ns/1.0" version="2.0">\n`;
+    xml += `  <channel>\n`;
+    xml += `    <title>MidusaElibrary eBooks Catalog</title>\n`;
+    xml += `    <link>${baseUrl}</link>\n`;
+    xml += `    <description>Digital eBooks &amp; instant PDF downloads on MidusaElibrary Kenya</description>\n`;
+
+    for (const book of books) {
+      const price = Math.max(1, Number(book.price) || 0);
+      if (!book.title || !price) continue;
+
+      const slug = book.slug || book.id;
+      const sku = `MEL-${String(book.id || slug).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12).toUpperCase()}`;
+      const link = `${baseUrl}/books/${escapeHtml(slug)}`;
+      const imageLink = escapeHtml(toAbsoluteUrl(book.cover_url));
+      const cleanTitle = escapeHtml(
+        String(book.author ? `${book.title} by ${book.author} (eBook PDF)` : `${book.title} (eBook PDF)`).slice(0, 150)
+      );
+      const rawDesc = String(book.description || `Instant digital PDF edition of ${book.title} on MidusaElibrary Kenya.`)
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 4500);
+      const cleanDesc = escapeHtml(rawDesc);
+      const cleanIsbn = String(book.isbn || '').replace(/[^0-9]/g, '');
+      const hasValidGtin = /^\d{13}$/.test(cleanIsbn);
+      const productType = escapeHtml(book.categories?.name ? `Books > eBooks > ${book.categories.name}` : 'Books > eBooks');
+
+      xml += `    <item>\n`;
+      xml += `      <g:id>${escapeHtml(sku)}</g:id>\n`;
+      xml += `      <g:title>${cleanTitle}</g:title>\n`;
+      xml += `      <g:description>${cleanDesc}</g:description>\n`;
+      xml += `      <g:link>${link}</g:link>\n`;
+      xml += `      <g:image_link>${imageLink}</g:image_link>\n`;
+      xml += `      <g:availability>in_stock</g:availability>\n`;
+      xml += `      <g:price>${price.toFixed(2)} KES</g:price>\n`;
+      xml += `      <g:condition>new</g:condition>\n`;
+      xml += `      <g:brand>MidusaElibrary</g:brand>\n`;
+      xml += `      <g:google_product_category>Media &gt; Books &gt; E-books</g:google_product_category>\n`;
+      xml += `      <g:product_type>${productType}</g:product_type>\n`;
+      if (hasValidGtin) {
+        xml += `      <g:gtin>${cleanIsbn}</g:gtin>\n`;
+      } else {
+        xml += `      <g:identifier_exists>no</g:identifier_exists>\n`;
+      }
+      xml += `      <g:shipping>\n`;
+      xml += `        <g:country>KE</g:country>\n`;
+      xml += `        <g:service>Instant Digital Download</g:service>\n`;
+      xml += `        <g:price>0.00 KES</g:price>\n`;
+      xml += `      </g:shipping>\n`;
+      xml += `    </item>\n`;
+    }
+
+    xml += `  </channel>\n`;
+    xml += `</rss>`;
+
+    res.header('Content-Type', 'application/xml; charset=utf-8');
+    res.header('Cache-Control', 'public, max-age=900, s-maxage=1800');
+    return res.send(xml);
+  } catch (error) {
+    console.error('Error generating Merchant Center feed:', error);
+    return res
+      .status(500)
+      .send('<?xml version="1.0" encoding="UTF-8"?><rss xmlns:g="http://base.google.com/ns/1.0" version="2.0"><channel></channel></rss>');
+  }
+});
+
 const routes = [
   { path: '/api/auth',       module: './routes/authRoutes' },
   { path: '/api/books',      module: './routes/bookRoutes' },

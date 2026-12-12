@@ -55,6 +55,10 @@
       "destination": "https://midusa-elibrary-api.onrender.com/sitemap.xml"
     },
     {
+      "source": "/merchant-feed.xml",
+      "destination": "https://midusa-elibrary-api.onrender.com/merchant-feed.xml"
+    },
+    {
       "source": "/books/:slug",
       "destination": "/api/seo-render?path=/books/:slug"
     },
