@@ -47,10 +47,12 @@ import AdminRoute from './components/auth/AdminRoute';
  * Only visible when a flash sale is live. Dismissible for the session.
  */
 function FlashSaleBottomBar() {
-  const { isLive, flashSale, countdown } = useFlashSale();
+  const { isLive, flashSale, countdown, remainingSeconds } = useFlashSale();
   const [dismissed, setDismissed] = useState(false);
 
   if (!isLive || !flashSale || dismissed) return null;
+
+  const isRedZone = remainingSeconds > 0 && remainingSeconds < 3600;
 
   return (
     <div
@@ -58,31 +60,45 @@ function FlashSaleBottomBar() {
       role="banner"
       aria-label="Flash sale promotion"
     >
-      <div className="bg-gradient-to-r from-slate-950/95 via-[#2a0a14]/95 to-slate-950/95 backdrop-blur-xl text-white border-t border-white/15 shadow-[0_-10px_30px_rgba(0,0,0,0.25)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3">
+      <div
+        className={`bg-[#090b10]/95 backdrop-blur-xl text-white border-t shadow-[0_-12px_32px_rgba(0,0,0,0.35)] ${
+          isRedZone ? 'border-[#F40009]/50' : 'border-white/15'
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
           {/* Left spacer for centering on desktop */}
-          <div className="hidden sm:block w-24 flex-shrink-0" />
+          <div className="hidden sm:block w-16 flex-shrink-0" />
 
           {/* Centre content */}
-          <div className="flex-1 flex items-center justify-center gap-2 text-center flex-wrap">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F40009] text-white text-[10px] font-black uppercase tracking-wider">
+          <div className="flex-1 flex items-center justify-center gap-2 sm:gap-3 text-center flex-wrap">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F40009] text-white text-[10px] font-black uppercase tracking-wider shadow-[0_0_16px_rgba(244,0,9,0.45)]">
               <Flame className="w-3 h-3 fill-white animate-pulse flex-shrink-0" />
-              Flash Sale
+              {isRedZone ? 'Ending Soon' : 'Flash Sale'}
             </span>
-            <span className="text-xs sm:text-sm font-bold tracking-wide text-white">
-              {flashSale.discountPercent}% OFF Qualifying Books
+
+            <span className="text-xs sm:text-sm font-bold tracking-tight text-white">
+              {flashSale.discountPercent}% OFF
             </span>
-            <span className="hidden sm:inline text-xs font-medium text-slate-300 font-mono">
-              &bull; Ends in {countdown.hours}h {countdown.minutes}m {countdown.seconds}s
-            </span>
-            <span className="sm:hidden text-xs font-medium text-slate-300 font-mono">
-              {countdown.hours}h {countdown.minutes}m {countdown.seconds}s left
-            </span>
+
+            <div className="inline-flex items-center gap-1 font-mono text-[11px] sm:text-xs font-bold tabular-nums">
+              <span className="px-1.5 py-0.5 rounded-md bg-white/10 border border-white/10 text-white">
+                {countdown.hours}h
+              </span>
+              <span className="text-white/40">:</span>
+              <span className="px-1.5 py-0.5 rounded-md bg-white/10 border border-white/10 text-white">
+                {countdown.minutes}m
+              </span>
+              <span className="text-white/40">:</span>
+              <span className="px-1.5 py-0.5 rounded-md bg-[#F40009]/25 border border-[#F40009]/40 text-[#ff6b72]">
+                {countdown.seconds}s
+              </span>
+            </div>
+
             <Link
               to="/library"
-              className="inline-flex items-center gap-1 ml-1 px-3 py-0.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold transition-colors flex-shrink-0"
+              className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs font-bold transition-colors flex-shrink-0 shadow-xs"
             >
-              Shop Now &rarr;
+              Claim Deals &rarr;
             </Link>
           </div>
 
@@ -91,7 +107,7 @@ function FlashSaleBottomBar() {
             type="button"
             onClick={() => setDismissed(true)}
             aria-label="Dismiss flash sale banner"
-            className="w-24 flex-shrink-0 flex items-center justify-end"
+            className="w-9 sm:w-16 flex-shrink-0 flex items-center justify-end"
           >
             <span className="p-1.5 rounded-full hover:bg-white/15 transition-colors cursor-pointer">
               <X className="w-4 h-4" />

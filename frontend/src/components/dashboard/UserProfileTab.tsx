@@ -1,6 +1,19 @@
 import { Link } from 'react-router-dom';
-import { FiUser, FiEdit3, FiSave } from 'react-icons/fi';
-import Card from '../ui/Card';
+import {
+  User,
+  Pencil,
+  Save,
+  BookOpen,
+  Heart,
+  ArrowRight,
+  Globe,
+  ShieldCheck,
+  Mail,
+  CheckCircle2,
+  Image as ImageIcon,
+} from 'lucide-react';
+import { useCurrency } from '../../context/CurrencyContext';
+import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
 
 export default function UserProfileTab({
   user,
@@ -17,41 +30,61 @@ export default function UserProfileTab({
   profileStatusMsg,
   profileErrorMsg,
   purchasedBooks = [],
-  favoriteBooks = []
-}) {
+  favoriteBooks = [],
+  onOpenLibrary,
+  onOpenFavorites,
+}: any) {
+  const { currency, countryName } = useCurrency();
+  const displayName = user.fullname || user.displayName || user.email?.split('@')[0] || 'Reader';
+
   return (
-    <div className="space-y-6 animate-fadeIn">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Account Overview Card */}
-        <Card className="p-6 border border-slate-200/80 rounded-2xl bg-white shadow-sm md:col-span-2">
-          <div className="flex items-center justify-between mb-5">
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <FiUser className="text-[#1E90FF]" /> Profile Details
-            </h2>
-            {!isEditingProfile && (
-              <button
-                onClick={handleStartEdit}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#1E90FF] transition-colors cursor-pointer"
-              >
-                <FiEdit3 className="w-3.5 h-3.5" /> Edit Profile
-              </button>
-            )}
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fadeIn">
+      {/* ── Left: Account Identity & Profile Editor ── */}
+      <div className="lg:col-span-8 bg-white border border-[#e2e8f0] rounded-3xl p-6 sm:p-7 shadow-xs">
+        <div className="flex items-center justify-between gap-3 pb-5 mb-5 border-b border-[#f1f5f9]">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-[#E8F3FF] text-[#1E90FF] flex items-center justify-center">
+              <User className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-[#202124] font-display">
+                Personal Details
+              </h2>
+              <p className="text-xs text-[#64748b]">
+                Manage your display name and profile photo
+              </p>
+            </div>
           </div>
 
-          {isEditingProfile ? (
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              {profileErrorMsg && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-[#F40009] text-xs font-semibold">
-                  {profileErrorMsg}
-                </div>
-              )}
-              {profileStatusMsg && (
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-[#00A651] text-xs font-semibold">
-                  {profileStatusMsg}
-                </div>
-              )}
+          {!isEditingProfile && (
+            <button
+              type="button"
+              onClick={handleStartEdit}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#dadce0] bg-white hover:bg-[#f8f9fa] hover:border-[#1E90FF] text-xs font-semibold text-[#202124] hover:text-[#1E90FF] transition-colors cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Edit Profile</span>
+            </button>
+          )}
+        </div>
+
+        {isEditingProfile ? (
+          <form onSubmit={handleSaveProfile} className="space-y-5">
+            {profileErrorMsg && (
+              <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-[#F40009] text-xs font-semibold">
+                {profileErrorMsg}
+              </div>
+            )}
+            {profileStatusMsg && (
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                <span>{profileStatusMsg}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-[#3c4043] mb-1.5">
                   Full Name
                 </label>
                 <input
@@ -59,135 +92,188 @@ export default function UserProfileTab({
                   required
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/25 focus:border-[#1E90FF]"
+                  placeholder="Your full name"
+                  className="w-full px-4 py-2.5 text-sm bg-[#f8f9fa] border border-[#dadce0] rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] transition-all"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Avatar Image URL (Optional)
+                <label className="block text-xs font-semibold text-[#3c4043] mb-1.5">
+                  Avatar Image URL <span className="text-[#94a3b8] font-normal">(optional)</span>
                 </label>
                 <input
                   type="url"
-                  placeholder="https://example.com/avatar.jpg"
+                  placeholder="https://example.com/photo.jpg"
                   value={editAvatar}
                   onChange={(e) => setEditAvatar(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/25 focus:border-[#1E90FF]"
+                  className="w-full px-4 py-2.5 text-sm bg-[#f8f9fa] border border-[#dadce0] rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] transition-all"
                 />
               </div>
+            </div>
 
-              {/* Live Circular Avatar Preview */}
-              <div className="flex items-center gap-3.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-                {editAvatar ? (
-                  <img
-                    src={editAvatar}
-                    alt="Avatar preview"
-                    className="w-12 h-12 rounded-full object-cover border-2 border-white shadow-sm ring-2 ring-[#1E90FF]/30"
-                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                  />
-                ) : (
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-[#1E90FF] to-blue-400 text-white font-bold text-base flex items-center justify-center shadow-sm ring-2 ring-[#1E90FF]/30">
-                    {editName?.[0]?.toUpperCase() || user.fullname?.[0]?.toUpperCase() || 'U'}
-                  </div>
-                )}
-                <div className="text-xs">
-                  <span className="font-semibold text-slate-800 block">Avatar Preview</span>
-                  <span className="text-[11px] text-slate-400">Rounded profile picture like modern apps</span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 pt-2">
-                <button
-                  type="submit"
-                  disabled={isSavingProfile}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1E90FF] hover:bg-[#1C86EE] text-white text-xs font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-60"
-                >
-                  <FiSave className="w-3.5 h-3.5" />
-                  {isSavingProfile ? 'Saving...' : 'Save Changes'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsEditingProfile(false);
-                    setEditName(user.fullname || '');
-                    setEditAvatar(user.avatar || '');
+            {/* Live Avatar Preview */}
+            <div className="flex items-center gap-4 p-4 rounded-2xl bg-[#f8f9fa] border border-[#e2e8f0]">
+              {editAvatar ? (
+                <img
+                  src={editAvatar}
+                  alt="Avatar preview"
+                  className="w-14 h-14 rounded-2xl object-cover border-2 border-white shadow-sm ring-2 ring-[#1E90FF]/25"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
                   }}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-100">
-                  <span className="text-[11px] font-semibold text-slate-400 block uppercase tracking-wider mb-1">
-                    Full Name
-                  </span>
-                  <span className="text-sm font-bold text-slate-900">{user.fullname}</span>
+                />
+              ) : (
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#1E90FF] to-[#1063B0] text-white font-bold text-xl flex items-center justify-center shadow-sm">
+                  {editName?.[0]?.toUpperCase() || displayName[0]?.toUpperCase() || 'U'}
                 </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-100">
-                  <span className="text-[11px] font-semibold text-slate-400 block uppercase tracking-wider mb-1">
-                    Email Address
-                  </span>
-                  <span className="text-sm font-semibold text-slate-900 truncate block">{user.email}</span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-100">
-                  <span className="text-[11px] font-semibold text-slate-400 block uppercase tracking-wider mb-1">
-                    Account Role
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <span className={`text-sm font-bold capitalize ${isAdmin ? 'text-amber-700' : 'text-slate-900'}`}>
-                      {isAdmin ? 'Platform Administrator' : 'Library Reader'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-100">
-                  <span className="text-[11px] font-semibold text-slate-400 block uppercase tracking-wider mb-1">
-                    Account Status
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" /> Active & Verified
-                  </span>
-                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-[#202124] truncate">
+                  {editName.trim() || displayName}
+                </p>
+                <p className="text-xs text-[#64748b] flex items-center gap-1 mt-0.5">
+                  <ImageIcon className="w-3.5 h-3.5 text-[#94a3b8]" />
+                  <span>Live profile preview</span>
+                </p>
               </div>
             </div>
-          )}
-        </Card>
 
-        {/* Quick Info & Stats Card */}
-        <div className="space-y-4">
-          <Card className="p-6 border border-slate-200/80 rounded-2xl bg-white shadow-sm">
-            <h3 className="text-sm font-bold text-slate-900 mb-4">
-              Library Summary
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="submit"
+                disabled={isSavingProfile}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <Save className="w-4 h-4" />
+                <span>{isSavingProfile ? 'Saving...' : 'Save Changes'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditingProfile(false);
+                  setEditName(user.fullname || '');
+                  setEditAvatar(user.avatar || '');
+                }}
+                className="px-5 py-2.5 rounded-full border border-[#dadce0] text-xs sm:text-sm font-semibold text-[#5f6368] hover:bg-[#f1f3f4] transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-4 rounded-2xl bg-[#f8f9fa] border border-[#eef2f6]">
+              <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider flex items-center gap-1.5 mb-1.5">
+                <User className="w-3.5 h-3.5 text-[#1E90FF]" />
+                Display Name
+              </span>
+              <p className="text-sm font-bold text-[#202124]">{displayName}</p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#f8f9fa] border border-[#eef2f6]">
+              <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider flex items-center gap-1.5 mb-1.5">
+                <Mail className="w-3.5 h-3.5 text-[#1E90FF]" />
+                Email Address
+              </span>
+              <p className="text-sm font-semibold text-[#202124] truncate">{user.email}</p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#f8f9fa] border border-[#eef2f6]">
+              <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider flex items-center gap-1.5 mb-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#1E90FF]" />
+                Account Role
+              </span>
+              <p className="text-sm font-bold text-[#202124]">
+                {isAdmin ? 'Platform Administrator' : 'Verified Reader'}
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#f8f9fa] border border-[#eef2f6]">
+              <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider flex items-center gap-1.5 mb-1.5">
+                <Globe className="w-3.5 h-3.5 text-[#1E90FF]" />
+                Storefront Currency
+              </span>
+              <p className="text-sm font-bold text-[#202124]">
+                {currency} {countryName ? `· ${countryName}` : ''}
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ── Right: Reader Quick Access Shelf ── */}
+      <div className="lg:col-span-4 space-y-4">
+        <div className="bg-white border border-[#e2e8f0] rounded-3xl p-6 shadow-xs">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-bold text-[#202124] font-display">
+              Your Reading Shelf
             </h3>
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-100">
-                <span className="text-slate-500">Books Purchased</span>
-                <span className="font-bold text-slate-900">{purchasedBooks.length}</span>
-              </div>
-              <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-100">
-                <span className="text-slate-500">Saved Wishlist</span>
-                <span className="font-bold text-slate-900">{favoriteBooks.length}</span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-500">Currency</span>
-                <span className="font-bold text-slate-900">Kenyan Shillings (KSh)</span>
-              </div>
-            </div>
+            <span className="text-xs font-semibold text-[#1E90FF] bg-[#E8F3FF] px-2.5 py-0.5 rounded-full">
+              {purchasedBooks.length} {purchasedBooks.length === 1 ? 'book' : 'books'}
+            </span>
+          </div>
 
-            <div className="mt-5 pt-4 border-t border-slate-100">
-              <Link to="/library">
-                <button className="w-full py-2 px-3 rounded-xl bg-[#1E90FF]/10 hover:bg-[#1E90FF]/20 text-[#1E90FF] text-xs font-bold transition-colors cursor-pointer">
-                  Explore Book Catalog →
-                </button>
+          {purchasedBooks.length > 0 ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5">
+                {purchasedBooks.slice(0, 3).map((b: any) => (
+                  <img
+                    key={b.id}
+                    src={resolveCoverUrl(b.coverImage, 240)}
+                    alt={b.title}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = DEFAULT_BOOK_COVER;
+                    }}
+                    className="w-14 aspect-[3/4] object-cover rounded-xl border border-[#e2e8f0] shadow-xs"
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={onOpenLibrary}
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>Open My Library</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs text-[#64748b] leading-relaxed">
+                Books you purchase unlock instantly as high-resolution PDFs right here.
+              </p>
+              <Link
+                to="/library"
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs font-semibold transition-colors"
+              >
+                <span>Explore Store</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
-          </Card>
+          )}
+        </div>
+
+        <div className="bg-white border border-[#e2e8f0] rounded-3xl p-5 shadow-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-red-50 text-[#F40009] flex items-center justify-center flex-shrink-0">
+              <Heart className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-[#202124] font-display">Saved Titles</p>
+              <p className="text-xs text-[#64748b]">
+                {favoriteBooks.length} {favoriteBooks.length === 1 ? 'book' : 'books'} in wishlist
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenFavorites}
+            className="px-3.5 py-2 rounded-full bg-[#f1f3f4] hover:bg-[#e8eaed] text-xs font-semibold text-[#202124] transition-colors cursor-pointer flex-shrink-0"
+          >
+            View
+          </button>
         </div>
       </div>
     </div>
