@@ -1,20 +1,13 @@
 /**
- * Customer-Behavior Dynamic Pricing & Discount Engine
+ * Customer-Behavior Dynamic Pricing & Discount Engine (TypeScript)
  *
- * Computes book base prices, behavioral discounts, and selling prices (in KES)
- * using real customer purchasing, click-through, category performance, and rating telemetry:
- *  - Completed order item prices & sales volume per book and per category
- *  - Category performance ranking (top-selling categories vs emerging categories)
- *  - Book & category click-to-purchase conversion rates
- *  - Author sales velocity and average ratings
- *
- * books.price stores the effective selling price (KES).
- * books.discount stores the integer discount percentage (0..40) so
- * originalPrice = Math.round(price / (1 - discount / 100)).
- * Checkout (orderController) reads books.price directly and applies any
- * active Flash Sale discount on top — ensuring 100% checkout synchronization.
+ * Enforces selling & original prices in the KES 80–105 range (divisible by 5)
+ * with non-repeating behavioral discounts (divisible by 5).
  */
-const { prisma } = require('../config/database');
+import { prisma } from '../config/database';
+import type { BookPricingInput, BookPricingResult } from '../types';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
 const { delCachePattern, delCache } = require('../config/redis');
 
 const MIN_BASE_PRICE = 80;
@@ -23,11 +16,15 @@ const MIN_SELLING_PRICE = 80;
 const MAX_SELLING_PRICE = 105;
 const DEFAULT_MARKET_PRICE = 95;
 
-function roundToNearestFive(value, min = MIN_SELLING_PRICE, max = MAX_SELLING_PRICE) {
+export function roundToNearestFive(
+  value: number,
+  min = MIN_SELLING_PRICE,
+  max = MAX_SELLING_PRICE
+): number {
   return Math.max(min, Math.min(max, Math.round(value / 5) * 5));
 }
 
-function getBookVariationHash(bookInput = {}) {
+function getBookVariationHash(bookInput: BookPricingInput = {}): number {
   const seed = `${bookInput.id || ''}|${bookInput.title || ''}|${bookInput.author || ''}|${bookInput.category || ''}`;
   let hash = 0;
   for (let i = 0; i < seed.length; i++) {
@@ -36,10 +33,7 @@ function getBookVariationHash(bookInput = {}) {
   return Math.abs(hash);
 }
 
-/**
- * Gather storewide, category, author, and book-level behavioral signals from DB.
- */
-async function collectBehaviorSignals() {
+export async function collectBehaviorSignals() {
   const [books, completedOrders, clickCounts, reviewStats] = await Promise.all([
     prisma.books.findMany({
       include: { categories: true },
@@ -56,27 +50,29 @@ async function collectBehaviorSignals() {
         },
       },
     }),
-    prisma.book_clicks.groupBy({
-      by: ['book_id'],
-      _count: { _all: true },
-    }).catch(() => []),
-    prisma.reviews.groupBy({
-      by: ['book_id'],
-      _count: { _all: true },
-      _avg: { rating: true },
-    }).catch(() => []),
+    prisma.book_clicks
+      .groupBy({
+        by: ['book_id'],
+        _count: { _all: true },
+      })
+      .catch(() => []),
+    prisma.reviews
+      .groupBy({
+        by: ['book_id'],
+        _count: { _all: true },
+        _avg: { rating: true },
+      })
+      .catch(() => []),
   ]);
 
-  // Map raw click events from book_clicks table
-  const clickEventsByBook = new Map();
+  const clickEventsByBook = new Map<string, number>();
   for (const row of clickCounts || []) {
     if (row.book_id) {
       clickEventsByBook.set(row.book_id, row._count?._all || 0);
     }
   }
 
-  // Map review stats
-  const reviewsByBook = new Map();
+  const reviewsByBook = new Map<string, { count: number; avgRating: number | null }>();
   for (const row of reviewStats || []) {
     if (row.book_id) {
       reviewsByBook.set(row.book_id, {
@@ -86,10 +82,22 @@ async function collectBehaviorSignals() {
     }
   }
 
-  // Aggregate completed purchases by book, category, and author
-  const salesByBook = new Map();
-  const categoryBehavior = new Map();
-  const authorBehavior = new Map();
+  const salesByBook = new Map<string, { units: number; revenue: number }>();
+  const categoryBehavior = new Map<
+    string,
+    {
+      soldUnits: number;
+      soldRevenue: number;
+      clicks: number;
+      catalogSum: number;
+      catalogCount: number;
+      conversionRate?: number;
+      catalogAvg?: number;
+      performanceTier?: string;
+      tierLabel?: string;
+    }
+  >();
+  const authorBehavior = new Map<string, { soldUnits: number; ratingSum: number; bookCount: number }>();
 
   let storeSoldRevenue = 0;
   let storeSoldUnits = 0;
@@ -104,7 +112,7 @@ async function collectBehaviorSignals() {
       if (!salesByBook.has(bookId)) {
         salesByBook.set(bookId, { units: 0, revenue: 0 });
       }
-      const bStat = salesByBook.get(bookId);
+      const bStat = salesByBook.get(bookId)!;
       bStat.units += qty;
       bStat.revenue += unitPrice * qty;
 
@@ -117,7 +125,7 @@ async function collectBehaviorSignals() {
       if (!categoryBehavior.has(catName)) {
         categoryBehavior.set(catName, { soldUnits: 0, soldRevenue: 0, clicks: 0, catalogSum: 0, catalogCount: 0 });
       }
-      const cStat = categoryBehavior.get(catName);
+      const cStat = categoryBehavior.get(catName)!;
       cStat.soldUnits += qty;
       cStat.soldRevenue += unitPrice * qty;
 
@@ -126,12 +134,11 @@ async function collectBehaviorSignals() {
         if (!authorBehavior.has(authorKey)) {
           authorBehavior.set(authorKey, { soldUnits: 0, ratingSum: 0, bookCount: 0 });
         }
-        authorBehavior.get(authorKey).soldUnits += qty;
+        authorBehavior.get(authorKey)!.soldUnits += qty;
       }
     }
   }
 
-  // Incorporate catalog-wide clicks, ratings, and implied list prices
   let catalogPriceSum = 0;
   let catalogPriceCount = 0;
 
@@ -140,15 +147,14 @@ async function collectBehaviorSignals() {
     if (!categoryBehavior.has(catName)) {
       categoryBehavior.set(catName, { soldUnits: 0, soldRevenue: 0, clicks: 0, catalogSum: 0, catalogCount: 0 });
     }
-    const cStat = categoryBehavior.get(catName);
+    const cStat = categoryBehavior.get(catName)!;
     const totalClicks = Math.max(b.clicks_count || 0, clickEventsByBook.get(b.id) || 0);
     cStat.clicks += totalClicks;
 
     const currentP = Number(b.price) || 0;
     const currentD = Math.min(80, Math.max(0, Number(b.discount) || 0));
-    const impliedListPrice = currentP > 0 && currentD > 0
-      ? Math.round(currentP / (1 - currentD / 100))
-      : currentP;
+    const impliedListPrice =
+      currentP > 0 && currentD > 0 ? Math.round(currentP / (1 - currentD / 100)) : currentP;
 
     if (impliedListPrice > 0) {
       cStat.catalogSum += impliedListPrice;
@@ -162,7 +168,7 @@ async function collectBehaviorSignals() {
       if (!authorBehavior.has(authorKey)) {
         authorBehavior.set(authorKey, { soldUnits: 0, ratingSum: 0, bookCount: 0 });
       }
-      const aStat = authorBehavior.get(authorKey);
+      const aStat = authorBehavior.get(authorKey)!;
       aStat.bookCount += 1;
       aStat.ratingSum += Number(b.rating) || 4.5;
     }
@@ -170,11 +176,9 @@ async function collectBehaviorSignals() {
 
   const catalogAvgPrice = catalogPriceCount > 0 ? catalogPriceSum / catalogPriceCount : DEFAULT_MARKET_PRICE;
   const rawSoldAvg = storeSoldUnits > 0 ? storeSoldRevenue / storeSoldUnits : catalogAvgPrice;
-  // Bayesian blend so small promotional sales don't crash storewide benchmark
   const storeSalesWeight = storeSoldUnits / (storeSoldUnits + 12);
   const storeBenchmarkPrice = rawSoldAvg * storeSalesWeight + catalogAvgPrice * (1 - storeSalesWeight);
 
-  // Score each category's performance (sales volume + conversion rate)
   const categoryCount = Math.max(1, categoryBehavior.size);
   const avgCategorySales = storeSoldUnits / categoryCount;
   const avgCategoryRevenue = storeSoldRevenue / categoryCount;
@@ -213,47 +217,39 @@ async function collectBehaviorSignals() {
   };
 }
 
-/**
- * Pure pricing computation for a single book given collected store signals.
- */
-function computeBookPricing(bookInput, signals) {
+export function computeBookPricing(
+  bookInput: BookPricingInput,
+  signals: Awaited<ReturnType<typeof collectBehaviorSignals>>
+): BookPricingResult {
   const {
     id = null,
     category = 'General',
-    author = '',
     rating = 5,
     featured = false,
     bestseller = false,
     clicks_count = 0,
-    price: existingPrice = 0,
-    discount: existingDiscount = 0,
   } = bookInput || {};
 
   const catKey = String(category || 'General').trim().toLowerCase();
-  const authorKey = String(author || '').trim().toLowerCase();
-
   const catStat = signals.categoryBehavior.get(catKey);
-  const authorStat = signals.authorBehavior.get(authorKey);
-  const bookSales = id ? (signals.salesByBook.get(id)?.units || 0) : 0;
+  const bookSales = id ? signals.salesByBook.get(id)?.units || 0 : 0;
   const bookClicks = id
     ? Math.max(Number(clicks_count) || 0, signals.clickEventsByBook.get(id) || 0)
     : 0;
   const reviewInfo = id ? signals.reviewsByBook.get(id) : null;
 
   const effectiveRating = reviewInfo?.avgRating || Number(rating) || 4.5;
-  const reviewCount = reviewInfo?.count || 0;
   const conversionRate = bookClicks > 0 ? bookSales / bookClicks : 0;
 
-  // 1. Category tier baseline centered in the 80–105 KSh range (prevents ceiling clustering at 105)
   const catTier = catStat?.performanceTier || 'emerging';
   const tierBase = catTier === 'top' ? 95 : catTier === 'steady' ? 90 : 85;
-  const anchorSource = catStat && catStat.soldUnits > 0
-    ? `${category || 'Category'} (${catStat.soldUnits} sold, ${catStat.tierLabel})`
-    : `${category || 'Category'} market benchmark`;
+  const anchorSource =
+    catStat && catStat.soldUnits > 0
+      ? `${category || 'Category'} (${catStat.soldUnits} sold, ${catStat.tierLabel})`
+      : `${category || 'Category'} market benchmark`;
 
-  // 2. Distribute selling price across 80, 85, 90, 95, 100, 105 using behavioral signals + per-book hash
   const bookHash = getBookVariationHash(bookInput);
-  const hashSlot = ((bookHash % 5) - 2) * 5; // -10, -5, 0, +5, +10
+  const hashSlot = ((bookHash % 5) - 2) * 5;
   let signalBoost = 0;
 
   if (bookSales >= 3 || (bookSales >= 2 && bookSales >= signals.avgBookSales * 2)) {
@@ -273,7 +269,6 @@ function computeBookPricing(bookInput, signals) {
     MAX_SELLING_PRICE
   );
 
-  // 3. Determine behavioral discount % (divisible by 5, varied per book, original price capped at 105)
   let baseDiscount = 15;
   let behaviorTier = 'Balanced Market Demand';
 
@@ -300,27 +295,27 @@ function computeBookPricing(bookInput, signals) {
     behaviorTier = 'Emerging Category Growth Promo';
   }
 
-  // Per-book variation (-5, 0, +5) so books in the same tier get varied, non-repeating discounts
   const discountVariation = (((bookHash >> 3) % 3) - 1) * 5;
-  const discountPercent = sellingPrice >= MAX_SELLING_PRICE
-    ? 0
-    : roundToNearestFive(baseDiscount + discountVariation, 5, 25);
+  const discountPercent =
+    sellingPrice >= MAX_SELLING_PRICE
+      ? 0
+      : roundToNearestFive(baseDiscount + discountVariation, 5, 25);
 
-  const displayOriginalPrice = discountPercent > 0
-    ? roundToNearestFive(
-        sellingPrice / (1 - discountPercent / 100),
-        Math.min(MAX_BASE_PRICE, sellingPrice + 5),
-        MAX_BASE_PRICE
-      )
-    : sellingPrice;
-  const basePrice = displayOriginalPrice;
+  const displayOriginalPrice =
+    discountPercent > 0
+      ? roundToNearestFive(
+          sellingPrice / (1 - discountPercent / 100),
+          Math.min(MAX_BASE_PRICE, sellingPrice + 5),
+          MAX_BASE_PRICE
+        )
+      : sellingPrice;
 
   const reason = `${behaviorTier} • Anchored on ${anchorSource}`;
 
   return {
     price: sellingPrice,
     originalPrice: displayOriginalPrice,
-    basePrice,
+    basePrice: displayOriginalPrice,
     discount: discountPercent,
     reason,
     metrics: {
@@ -334,23 +329,19 @@ function computeBookPricing(bookInput, signals) {
   };
 }
 
-/**
- * Preview automatic customer-behavior pricing for a new or existing book (without DB write).
- */
-async function previewBookPricing(bookInput = {}) {
+export async function previewBookPricing(bookInput: BookPricingInput = {}): Promise<BookPricingResult> {
   const signals = await collectBehaviorSignals();
-  let matchedBook = null;
-
-  if (bookInput.bookId) {
-    matchedBook = signals.books.find((b) => b.id === bookInput.bookId) || null;
-  }
+  const matchedBook = bookInput.bookId
+    ? signals.books.find((b) => b.id === bookInput.bookId) || null
+    : null;
 
   return computeBookPricing(
     {
       id: matchedBook?.id || bookInput.bookId || null,
+      title: bookInput.title ?? matchedBook?.title ?? '',
       category: bookInput.category ?? matchedBook?.categories?.name ?? 'General',
       author: bookInput.author ?? matchedBook?.author ?? '',
-      rating: bookInput.rating ?? matchedBook?.rating ?? 5,
+      rating: bookInput.rating ?? (matchedBook?.rating ? Number(matchedBook.rating) : 5),
       featured: bookInput.featured ?? matchedBook?.featured ?? false,
       bestseller: bookInput.bestseller ?? matchedBook?.bestseller ?? false,
       clicks_count: matchedBook?.clicks_count ?? 0,
@@ -361,38 +352,39 @@ async function previewBookPricing(bookInput = {}) {
   );
 }
 
-/**
- * Sync active Bundle Pack prices after book prices change so bundle deals stay consistent.
- */
-async function syncBundlePricesWithCatalog() {
+export async function syncBundlePricesWithCatalog(): Promise<void> {
   try {
-    const bundles = await prisma.$queryRawUnsafe(`
+    const bundles = (await prisma.$queryRawUnsafe(`
       SELECT id, discount_percent FROM public.bundles WHERE is_active = true
-    `);
+    `)) as Array<{ id: string; discount_percent: number }>;
+
     for (const b of bundles || []) {
-      const items = await prisma.$queryRawUnsafe(`
+      const items = (await prisma.$queryRawUnsafe(
+        `
         SELECT bk.price
         FROM public.bundle_books bb
         JOIN public.books bk ON bk.id = bb.book_id
         WHERE bb.bundle_id = $1::uuid
-      `, b.id);
+      `,
+        b.id
+      )) as Array<{ price: number }>;
+
       if (!items || items.length === 0) continue;
       const sumPrice = items.reduce((s, row) => s + (Number(row.price) || 0), 0);
       const disc = Math.min(70, Math.max(5, Number(b.discount_percent) || 25));
       const newBundlePrice = Math.max(30, Math.round(sumPrice * (1 - disc / 100)));
-      await prisma.$executeRawUnsafe(`
-        UPDATE public.bundles SET bundle_price = $1, updated_at = NOW() WHERE id = $2::uuid
-      `, newBundlePrice, b.id);
+      await prisma.$executeRawUnsafe(
+        `UPDATE public.bundles SET bundle_price = $1, updated_at = NOW() WHERE id = $2::uuid`,
+        newBundlePrice,
+        b.id
+      );
     }
   } catch {
-    // Bundles table may not exist yet during initial setup
+    // Bundles table may not exist yet
   }
 }
 
-/**
- * Automatically price & discount ALL books in the catalog based on live customer behavior.
- */
-async function calculateAndApplyCatalogPricing() {
+export async function calculateAndApplyCatalogPricing() {
   const signals = await collectBehaviorSignals();
   const updates = [];
 
@@ -403,17 +395,18 @@ async function calculateAndApplyCatalogPricing() {
         title: book.title,
         category: book.categories?.name || 'General',
         author: book.author,
-        rating: book.rating,
-        featured: book.featured,
-        bestseller: book.bestseller,
-        clicks_count: book.clicks_count,
+        rating: book.rating ? Number(book.rating) : 5,
+        featured: Boolean(book.featured),
+        bestseller: Boolean(book.bestseller),
+        clicks_count: book.clicks_count || 0,
         price: book.price,
-        discount: book.discount,
+        discount: book.discount || 0,
       },
       signals
     );
 
-    const changed = Number(book.price) !== pricing.price || Number(book.discount || 0) !== pricing.discount;
+    const changed =
+      Number(book.price) !== pricing.price || Number(book.discount || 0) !== pricing.discount;
     if (changed) {
       await prisma.books.update({
         where: { id: book.id },
@@ -453,10 +446,7 @@ async function calculateAndApplyCatalogPricing() {
   };
 }
 
-/**
- * Re-evaluate a single book's behavior-driven price/discount (safe non-blocking helper).
- */
-async function repriceSingleBookFromBehavior(bookId) {
+export async function repriceSingleBookFromBehavior(bookId?: string | null) {
   if (!bookId) return null;
   const signals = await collectBehaviorSignals();
   const book = signals.books.find((b) => b.id === bookId);
@@ -468,12 +458,12 @@ async function repriceSingleBookFromBehavior(bookId) {
       title: book.title,
       category: book.categories?.name || 'General',
       author: book.author,
-      rating: book.rating,
-      featured: book.featured,
-      bestseller: book.bestseller,
-      clicks_count: book.clicks_count,
+      rating: book.rating ? Number(book.rating) : 5,
+      featured: Boolean(book.featured),
+      bestseller: Boolean(book.bestseller),
+      clicks_count: book.clicks_count || 0,
       price: book.price,
-      discount: book.discount,
+      discount: book.discount || 0,
     },
     signals
   );
@@ -495,7 +485,7 @@ async function repriceSingleBookFromBehavior(bookId) {
   return pricing;
 }
 
-module.exports = {
+export default {
   collectBehaviorSignals,
   computeBookPricing,
   previewBookPricing,

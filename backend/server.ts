@@ -1,26 +1,32 @@
-const dns = require('dns');
+import dns from 'dns';
 if (dns.setDefaultResultOrder) {
   dns.setDefaultResultOrder('ipv4first');
 }
-const express = require('express');
-const cors = require('cors');
-const helmet = require('helmet');
-const compression = require('compression');
-const morgan = require('morgan');
-const dotenv = require('dotenv');
+
+import express, { type Request, type Response, type NextFunction } from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import compression from 'compression';
+import morgan from 'morgan';
+import dotenv from 'dotenv';
+import path from 'path';
+import fs from 'fs';
+import { db } from './config/database';
+import { calculateAndApplyCatalogPricing } from './services/pricingEngine';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { registerWorker, delCache } = require('./config/redis');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { slugify, toAbsoluteUrl, escapeHtml } = require('./utils/seo');
 
 dotenv.config();
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT) || 5000;
 
-// Trust proxy headers — required so ngrok / reverse-proxy forwarded HTTPS
-// headers (X-Forwarded-Proto, X-Forwarded-Host) are recognised by Express.
-// Without this, Safaricom's callback to your ngrok URL can be rejected.
 app.set('trust proxy', 1);
 
-// Enforce HTTPS in production reverse-proxy environments (Render, Heroku, etc.)
-app.use((req, res, next) => {
+app.use((req: Request, res: Response, next: NextFunction) => {
   const proto = req.headers['x-forwarded-proto'];
   if (process.env.NODE_ENV === 'production' && proto && proto !== 'https') {
     return res.redirect(301, `https://${req.hostname}${req.originalUrl}`);
@@ -28,60 +34,48 @@ app.use((req, res, next) => {
   next();
 });
 
-// Enable Gzip/Deflate response compression for ultra-fast response transmission
 app.use(compression());
-
-// Middleware
-app.use(helmet({
-  crossOriginResourcePolicy: { policy: "cross-origin" },
-  hsts: {
-    maxAge: 63072000,
-    includeSubDomains: true,
-    preload: true
-  }
-}));
-app.use(cors({
-  origin: '*',
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
-}));
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    hsts: {
+      maxAge: 63072000,
+      includeSubDomains: true,
+      preload: true,
+    },
+  })
+);
+app.use(
+  cors({
+    origin: '*',
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  })
+);
 app.use(morgan('dev'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Serve local uploaded images and files statically
-const path = require('path');
-const fs = require('fs');
 const uploadsDir = path.join(__dirname, 'uploads');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
-if (!fs.existsSync(path.join(uploadsDir, 'covers'))) {
-  fs.mkdirSync(path.join(uploadsDir, 'covers'), { recursive: true });
-}
-if (!fs.existsSync(path.join(uploadsDir, 'pdfs'))) {
-  fs.mkdirSync(path.join(uploadsDir, 'pdfs'), { recursive: true });
-}
+if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+if (!fs.existsSync(path.join(uploadsDir, 'covers'))) fs.mkdirSync(path.join(uploadsDir, 'covers'), { recursive: true });
+if (!fs.existsSync(path.join(uploadsDir, 'pdfs'))) fs.mkdirSync(path.join(uploadsDir, 'pdfs'), { recursive: true });
 app.use('/uploads', express.static(uploadsDir));
 
-
-
-// Root info
-app.get('/', (req, res) => {
+app.get('/', (_req: Request, res: Response) => {
   res.json({
     message: 'MidusaElibrary API',
-    version: '1.0.0',
-    status: 'running'
+    version: '2.0.0-ts',
+    status: 'running',
   });
 });
 
-// Health check
-app.get('/health', (req, res) => {
+app.get('/health', (_req: Request, res: Response) => {
   res.json({ status: 'OK', timestamp: new Date().toISOString() });
 });
 
-// Dynamic robots.txt
-app.get('/robots.txt', (req, res) => {
+app.get('/robots.txt', (_req: Request, res: Response) => {
   res.type('text/plain');
   res.send(`User-agent: *
 Allow: /
@@ -117,12 +111,8 @@ Sitemap: https://midusaelibrary.co.ke/sitemap.xml
 `);
 });
 
-// Dynamic XML Sitemap for Search Engines (Google, Bing, Yahoo)
-// Automatically includes every published book & category from PostgreSQL
-app.get('/sitemap.xml', async (req, res) => {
+app.get('/sitemap.xml', async (_req: Request, res: Response) => {
   try {
-    const { db } = require('./config/database');
-    const { slugify, toAbsoluteUrl, escapeHtml } = require('./utils/seo');
     const baseUrl = 'https://midusaelibrary.co.ke';
 
     const [books, categories] = await Promise.all([
@@ -162,7 +152,6 @@ app.get('/sitemap.xml', async (req, res) => {
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
     xml += `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n`;
 
-    // Static store pages
     for (const page of staticPages) {
       xml += `  <url>\n`;
       xml += `    <loc>${page.loc}</loc>\n`;
@@ -171,7 +160,6 @@ app.get('/sitemap.xml', async (req, res) => {
       xml += `  </url>\n`;
     }
 
-    // Public category landing pages
     for (const cat of categories) {
       const catSlug = cat.slug || slugify(cat.name, 60);
       xml += `  <url>\n`;
@@ -181,8 +169,7 @@ app.get('/sitemap.xml', async (req, res) => {
       xml += `  </url>\n`;
     }
 
-    // Published book detail pages (/books/:slug) — excludes unpublished books & duplicates
-    const seenLocs = new Set();
+    const seenLocs = new Set<string>();
     for (const book of books) {
       const bookSlug = book.slug || book.id;
       const loc = `${baseUrl}/books/${escapeHtml(bookSlug)}`;
@@ -214,12 +201,12 @@ app.get('/sitemap.xml', async (req, res) => {
     return res.send(xml);
   } catch (error) {
     console.error('Error generating dynamic sitemap:', error);
-    res.status(500).send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
+    return res
+      .status(500)
+      .send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
   }
 });
 
-// Register API Routes — each route loads independently so one failure
-// does NOT prevent the others from registering
 const routes = [
   { path: '/api/auth',       module: './routes/authRoutes' },
   { path: '/api/books',      module: './routes/bookRoutes' },
@@ -236,30 +223,29 @@ const routes = [
   { path: '/api/seo',        module: './routes/seoRoutes' },
 ];
 
-routes.forEach(({ path, module }) => {
+routes.forEach(({ path: routePath, module: modPath }) => {
   try {
-    app.use(path, require(module));
-    console.log(`✓ Route registered: ${path}`);
-  } catch (e) {
-    console.error(`✗ Failed to register route ${path}:`, e.message);
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    app.use(routePath, require(modPath));
+    console.log(`✓ Route registered: ${routePath}`);
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error(`✗ Failed to register route ${routePath}:`, msg);
   }
 });
 
-// Error handling middleware
-app.use((err, req, res, next) => {
+app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   console.error(err.stack);
   res.status(500).json({
     error: 'Something went wrong!',
-    message: process.env.NODE_ENV === 'development' ? err.message : 'Internal server error'
+    message: process.env.NODE_ENV === 'development' ? err.message : 'Internal server error',
   });
 });
 
-// 404 handler
-app.use((req, res) => {
+app.use((_req: Request, res: Response) => {
   res.status(404).json({ error: 'Route not found' });
 });
 
-// Process safety handlers
 process.on('uncaughtException', (err) => {
   console.error('[UNCAUGHT EXCEPTION]:', err);
 });
@@ -268,107 +254,105 @@ process.on('unhandledRejection', (reason) => {
   console.error('[UNHANDLED REJECTION]:', reason);
 });
 
-// ─── Redis Async Background Workers ─────────────────────────────
-const { registerWorker, delCache } = require('./config/redis');
-const { db } = require('./config/database');
-const { calculateAndApplyCatalogPricing } = require('./services/pricingEngine');
-
-const isUuid = (str) =>
+const isUuid = (str: unknown): boolean =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str || ''));
 
-// Worker 1: Asynchronous Book Click & View Aggregation
-registerWorker('record_book_click', async (payload) => {
-  try {
-    const { bookId, visitorId, userId } = payload || {};
-    if (!bookId) return;
+registerWorker(
+  'record_book_click',
+  async (payload?: { bookId?: string; visitorId?: string; userId?: string }) => {
+    try {
+      const { bookId, visitorId, userId } = payload || {};
+      if (!bookId) return;
 
-    await db.books.update({
-      where: { id: bookId },
-      data: { clicks_count: { increment: 1 } }
-    });
+      await db.books.update({
+        where: { id: bookId },
+        data: { clicks_count: { increment: 1 } },
+      });
 
-    await db.book_clicks.create({
-      data: {
-        book_id: bookId,
-        visitor_id: visitorId || null,
-        user_id: isUuid(userId) ? userId : null
-      }
-    });
+      await db.book_clicks.create({
+        data: {
+          book_id: bookId,
+          visitor_id: visitorId || null,
+          user_id: isUuid(userId) ? (userId as string) : null,
+        },
+      });
 
-    await delCache('admin:analytics');
-  } catch (err) {
-    // Non-fatal logging for async worker
-    console.warn('[Worker: record_book_click]:', err.message);
-  }
-}, 1000);
+      await delCache('admin:analytics');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('[Worker: record_book_click]:', msg);
+    }
+  },
+  1000
+);
 
-// Worker 2: Asynchronous Site Visit & Pageview Tracking
-registerWorker('record_site_visit', async (payload) => {
-  try {
-    const { visitorId, userId, pagePath, referrer } = payload || {};
-    const cleanPath = String(pagePath || '/').slice(0, 200);
-    if (cleanPath.startsWith('/admin')) return;
+registerWorker(
+  'record_site_visit',
+  async (payload?: { visitorId?: string; userId?: string; pagePath?: string; referrer?: string }) => {
+    try {
+      const { visitorId, userId, pagePath, referrer } = payload || {};
+      const cleanPath = String(pagePath || '/').slice(0, 200);
+      if (cleanPath.startsWith('/admin')) return;
 
-    await db.site_visits.create({
-      data: {
-        visitor_id: visitorId || null,
-        user_id: isUuid(userId) ? userId : null,
-        page_path: cleanPath,
-        referrer: referrer || null
-      }
-    });
+      await db.site_visits.create({
+        data: {
+          visitor_id: visitorId || null,
+          user_id: isUuid(userId) ? (userId as string) : null,
+          page_path: cleanPath,
+          referrer: referrer || null,
+        },
+      });
 
-    await delCache('admin:analytics');
-  } catch (err) {
-    // Non-fatal logging for async worker
-    console.warn('[Worker: record_site_visit]:', err.message);
-  }
-}, 1000);
+      await delCache('admin:analytics');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('[Worker: record_site_visit]:', msg);
+    }
+  },
+  1000
+);
 
-// Scheduled 24-hour reset for per-book daily click counters (resets at midnight UTC)
-// Keeps 30 days of historical book_clicks events for per-day admin analytics
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const CLICK_HISTORY_RETENTION_DAYS = 30;
 function scheduleDailyClickReset() {
   const now = new Date();
   const nextMidnight = new Date(now);
-  nextMidnight.setUTCHours(24, 0, 0, 0); // Next UTC midnight
+  nextMidnight.setUTCHours(24, 0, 0, 0);
   const msUntilMidnight = Math.max(1000, nextMidnight.getTime() - now.getTime());
 
   setTimeout(async function resetClicks() {
     try {
-      // Reset cumulative clicks_count on all books so daily per-book counter starts fresh
       await db.books.updateMany({
-        data: { clicks_count: 0 }
+        data: { clicks_count: 0 },
       });
 
-      // Prune raw click events older than 30 days while retaining daily click history
       const cutoff = new Date(Date.now() - CLICK_HISTORY_RETENTION_DAYS * ONE_DAY_MS);
       await db.book_clicks.deleteMany({
-        where: { created_at: { lt: cutoff } }
+        where: { created_at: { lt: cutoff } },
       });
 
-      // Automatically refresh behavior-driven prices & discounts based on customer purchasing & click telemetry
-      const pricingSummary = await calculateAndApplyCatalogPricing().catch((pErr) => {
-        console.warn('[Daily Auto-Pricing] Notice:', pErr.message);
+      const pricingSummary = await calculateAndApplyCatalogPricing().catch((pErr: unknown) => {
+        const msg = pErr instanceof Error ? pErr.message : String(pErr);
+        console.warn('[Daily Auto-Pricing] Notice:', msg);
         return null;
       });
       if (pricingSummary) {
-        console.log(`[Daily Auto-Pricing] Evaluated ${pricingSummary.totalBooks} books, updated ${pricingSummary.updatedCount}.`);
+        console.log(
+          `[Daily Auto-Pricing] Evaluated ${pricingSummary.totalBooks} books, updated ${pricingSummary.updatedCount}.`
+        );
       }
 
       console.log('[Daily Reset] Book clicks reset successfully at', new Date().toISOString());
-    } catch (err) {
-      console.error('[Daily Reset] Error resetting book clicks:', err.message);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('[Daily Reset] Error resetting book clicks:', msg);
     }
-    // Schedule next run in exactly 24 hours
     setTimeout(resetClicks, ONE_DAY_MS);
   }, msUntilMidnight);
 }
 
 scheduleDailyClickReset();
 
-// Start server if run directly
 if (require.main === module) {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server is running on port ${PORT} (http://localhost:${PORT})`);
@@ -377,4 +361,5 @@ if (require.main === module) {
   });
 }
 
+export default app;
 module.exports = app;

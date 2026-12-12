@@ -7,6 +7,18 @@ const DEFAULT_DESC = "Buy Kenyan eBooks for sale from KES 80–105 — more affo
 const DEFAULT_KEYWORDS = "m-pesa ebooks, ebooks for sale, kenyan ebooks, affordable ebooks Kenya, second hand book store alternative, old book sales near me, The Alchemist ebook, The Dopamine Discipline pdf, The Let Them Theory ebook, instant download ebooks KSh";
 const DEFAULT_OG_IMAGE = 'https://midusaelibrary.co.ke/og-image.jpg';
 
+export interface SEOProps {
+  title?: string;
+  description?: string;
+  keywords?: string;
+  canonical?: string;
+  ogImage?: string;
+  ogType?: string;
+  twitterCard?: string;
+  noindex?: boolean;
+  schema?: Record<string, unknown> | null;
+}
+
 export default function SEO({
   title = DEFAULT_TITLE,
   description = DEFAULT_DESC,
@@ -17,15 +29,13 @@ export default function SEO({
   twitterCard = 'summary_large_image',
   noindex = false,
   schema = null,
-}) {
+}: SEOProps) {
   const location = useLocation();
 
-  // Strip query params & hashes for clean canonical URLs
   const cleanPath = (location?.pathname || '/').replace(/\/+$/, '') || '/';
   const siteUrl = DEFAULT_ORIGIN;
   const canonicalUrl = canonical || (cleanPath === '/' ? siteUrl : `${siteUrl}${cleanPath}`);
 
-  // Resolve absolute image URL
   let fullImageUrl = ogImage || DEFAULT_OG_IMAGE;
   if (!fullImageUrl.startsWith('http://') && !fullImageUrl.startsWith('https://')) {
     fullImageUrl = `${siteUrl}${fullImageUrl.startsWith('/') ? '' : '/'}${fullImageUrl}`;
@@ -35,21 +45,18 @@ export default function SEO({
 
   return (
     <Helmet>
-      {/* Primary Meta Tags */}
       <title>{title}</title>
       <meta name="title" content={title} />
       <meta name="description" content={description} />
       {keywords && <meta name="keywords" content={keywords} />}
       <link rel="canonical" href={canonicalUrl} />
 
-      {/* Crawl Directives */}
       <meta
         name="robots"
         content={isNoindex ? 'noindex, nofollow' : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'}
       />
       <meta name="googlebot" content={isNoindex ? 'noindex, nofollow' : 'index, follow'} />
 
-      {/* Open Graph / Facebook */}
       <meta property="og:type" content={ogType} />
       <meta property="og:url" content={canonicalUrl} />
       <meta property="og:title" content={title} />
@@ -62,7 +69,6 @@ export default function SEO({
       <meta property="og:site_name" content="MidusaElibrary" />
       <meta property="og:locale" content="en_KE" />
 
-      {/* Twitter Card */}
       <meta name="twitter:card" content={twitterCard} />
       <meta name="twitter:url" content={canonicalUrl} />
       <meta name="twitter:title" content={title} />
@@ -70,7 +76,6 @@ export default function SEO({
       <meta name="twitter:image" content={fullImageUrl} />
       <meta name="twitter:image:alt" content={title} />
 
-      {/* Schema Markup (JSON-LD) */}
       {schema && (
         <script type="application/ld+json">
           {JSON.stringify(schema)}

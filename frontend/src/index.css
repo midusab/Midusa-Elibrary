@@ -25,8 +25,13 @@
   --color-green-brand: #00A651;
   --color-green-hover: #008F44;
 
-  /* Typography: Apple SF Pro System Font Stack */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system-subheadline, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  /* Typography: Google Sans-style Geometric Display + Roboto Body */
+  --font-display: "Plus Jakarta Sans", "Google Sans", "Roboto", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Roboto", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+
+  /* Semantic Status Colors */
+  --color-success: #16a34a;
+  --color-alert: #dc2626;
 
   /* Strict Unified Border Radius: 12px across entire website */
   --radius-xs: 6px;
@@ -96,23 +101,27 @@
 }
 
 /* Floating High-Refractive Translucent Modules (32px background blur) */
+.font-display {
+  font-family: var(--font-display);
+}
+
 .liquid-glass {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.05);
+  border: 1px solid #dadce0;
+  box-shadow: 0 1px 3px rgba(60, 64, 67, 0.08);
 }
 
 .liquid-glass-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.04);
-  transition: all 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid #dadce0;
+  box-shadow: 0 1px 2px rgba(60, 64, 67, 0.06);
+  transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .liquid-glass-card:hover {
   background: #ffffff;
   border-color: #1E90FF;
-  box-shadow: 0 10px 24px -8px rgba(30, 144, 255, 0.14);
+  box-shadow: 0 4px 12px rgba(60, 64, 67, 0.14);
   transform: translateY(-2px);
 }
 

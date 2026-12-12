@@ -179,58 +179,53 @@ export default function Navigation() {
   const isActive = (path) => location.pathname === path;
 
   return (
-    <header className={`fixed top-0 inset-x-0 z-50 w-full transition-all duration-300 ${
+    <header className={`fixed top-0 inset-x-0 z-50 w-full bg-white transition-all duration-200 ${
       isScrolled
-        ? 'bg-white/95 backdrop-blur-2xl border-b border-slate-200 shadow-sm'
-        : 'bg-white/90 backdrop-blur-xl border-b border-slate-200/80 shadow-xs'
+        ? 'border-b border-[#dadce0] shadow-[0_1px_4px_rgba(60,64,67,0.14)]'
+        : 'border-b border-[#e8eaed]'
     }`}>
-      <div className="w-full px-3 sm:px-6 lg:px-8">
-        <nav
-          className={`w-full flex items-center justify-between transition-all duration-300 ${
-            isScrolled ? 'h-16' : 'h-16 sm:h-[72px]'
-          }`}
-        >
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8">
+        <nav className="w-full h-16 flex items-center justify-between">
         <div className="flex items-center justify-between w-full h-full gap-2 sm:gap-4 md:gap-6">
           
           {/* 1. Left: Mobile Hamburger + Brand Logo */}
-          <div className="flex items-center justify-start gap-1.5 sm:gap-2.5 flex-shrink-0 sm:min-w-[180px] md:min-w-[210px]">
-            {/* Mobile Menu Hamburger (on the left) */}
+          <div className="flex items-center justify-start gap-1.5 sm:gap-2.5 flex-shrink-0 sm:min-w-[180px] md:min-w-[205px]">
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="p-2 sm:hidden rounded-xl text-slate-700 hover:bg-white/90 border border-white/80 liquid-glass-pill transition-all cursor-pointer flex items-center justify-center flex-shrink-0"
+              className="p-2 sm:hidden rounded-full text-[#3c4043] hover:bg-[#f1f3f4] transition-colors cursor-pointer flex items-center justify-center flex-shrink-0"
               aria-label="Toggle menu"
             >
-              {isMobileMenuOpen ? <X className="w-5 h-5 text-black" /> : <Menu className="w-5 h-5 text-slate-700" />}
+              {isMobileMenuOpen ? <X className="w-5 h-5 text-[#202124]" /> : <Menu className="w-5 h-5 text-[#3c4043]" />}
             </button>
 
             <Link to="/" className="flex items-center gap-2.5 group py-1" title="Midusa Elibrary Home">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-md bg-white flex items-center justify-center border border-slate-200/90 group-hover:scale-105 transition-transform duration-200 overflow-hidden flex-shrink-0">
-                <img className="w-full h-full object-cover rounded-md" src={Logo} alt="Midusa Elibrary Logo" width="40" height="40" />
+              <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center border border-[#dadce0] overflow-hidden flex-shrink-0">
+                <img className="w-full h-full object-cover" src={Logo} alt="Midusa Elibrary Logo" width="36" height="36" />
               </div>
-              <span className="hidden sm:inline text-lg sm:text-xl font-black tracking-tight select-none">
-                <span className="text-black">Midusa</span>
+              <span className="hidden sm:inline text-lg sm:text-[19px] font-bold tracking-tight select-none font-display">
+                <span className="text-[#202124]">Midusa</span>
                 <span className="text-[#1E90FF]">Elibrary</span>
               </span>
             </Link>
           </div>
 
-          {/* 2. Center: Centered Navigation Items (Shop + Extended Search Bar) */}
-          <div className="flex-1 flex items-center justify-center gap-3.5 max-w-xl lg:max-w-2xl xl:max-w-3xl mx-auto">
-            {/* Centered Shop Link - Red by default, faded red on click/active */}
+          {/* 2. Center: Red Shop Pill + Google Material 3 Full-Pill Search Bar */}
+          <div className="flex-1 flex items-center justify-center gap-3 max-w-xl lg:max-w-2xl mx-auto">
+            {/* Red Shop Button (Red by default, faded red on click/active) */}
             <Link
               to="/library"
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all duration-150 flex-shrink-0 active:bg-[#F40009]/55 active:border-[#F40009]/55 active:scale-[0.98] ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-150 flex-shrink-0 active:bg-[#F40009]/55 active:border-[#F40009]/55 active:scale-[0.98] ${
                 isActive('/library')
-                  ? 'text-white bg-[#F40009]/75 shadow-sm shadow-[#F40009]/15 border border-[#F40009]/75 hover:bg-[#F40009]/85'
-                  : 'text-white bg-[#F40009] hover:bg-[#dc0008] shadow-md shadow-[#F40009]/25 border border-[#F40009]'
+                  ? 'text-white bg-[#F40009]/75 border border-[#F40009]/75 hover:bg-[#F40009]/85'
+                  : 'text-white bg-[#F40009] hover:bg-[#dc0008] shadow-xs border border-[#F40009]'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>Shop</span>
             </Link>
 
-            {/* Extended Width Search Bar with Liquid Glass High Refraction */}
+            {/* Google Play Store Full-Pill Search Bar */}
             <div
               className="flex-1 w-full relative hidden sm:flex"
               ref={searchContainerRef}
@@ -240,7 +235,7 @@ export default function Navigation() {
                 type="submit"
                 aria-label="Submit search"
                 title="Search"
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#1E90FF] transition-colors p-1 rounded-xl cursor-pointer z-10"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5f6368] hover:text-[#1E90FF] transition-colors p-1 rounded-full cursor-pointer z-10"
               >
                 <Search className="w-4 h-4" />
               </button>
@@ -260,15 +255,15 @@ export default function Navigation() {
                     setIsSuggestionsOpen(false);
                   }
                 }}
-                placeholder="Search thousands of books, authors, or genres..."
-                className="w-full pl-11 pr-10 py-2.5 bg-white/80 hover:bg-white/90 focus:bg-white border border-slate-200 hover:border-slate-300 focus:border-[#1E90FF] rounded-xl text-sm text-black placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 transition-all shadow-[inset_0_1px_3px_rgba(0,0,0,0.04)] backdrop-blur-md"
+                placeholder="Search books, authors, or genres"
+                className="w-full pl-11 pr-10 py-2.5 bg-[#f1f3f4] hover:bg-[#e8eaed] focus:bg-white border border-transparent focus:border-[#dadce0] rounded-full text-sm text-[#202124] placeholder:text-[#5f6368] focus:outline-none focus:shadow-[0_1px_6px_rgba(32,33,36,0.18)] transition-all"
               />
 
               {searchQuery && (
                 <button
                   type="button"
                   onClick={handleClearSearch}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-black cursor-pointer p-1 rounded-xl z-10"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5f6368] hover:text-[#202124] hover:bg-[#e8eaed] cursor-pointer p-1 rounded-full z-10"
                   aria-label="Clear search"
                   title="Clear"
                 >
@@ -277,9 +272,9 @@ export default function Navigation() {
               )}
             </form>
 
-            {/* Instant Live Search Suggestions Dropdown with 32px Blur */}
+            {/* Material 3 Search Suggestions Dropdown */}
             {isSuggestionsOpen && searchQuery.trim().length >= 2 && (
-              <div className="absolute left-0 right-0 top-full mt-2 liquid-glass rounded-2xl p-2.5 border border-white/80 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
+              <div className="absolute left-0 right-0 top-full mt-2 bg-white rounded-2xl p-2 border border-[#dadce0] shadow-[0_6px_20px_rgba(60,64,67,0.18)] z-50">
                 {suggestions.length > 0 ? (
                   <div className="space-y-1">
                     <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
@@ -350,32 +345,32 @@ export default function Navigation() {
             {/* Wishlist */}
             <Link
               to="/wishlist"
-              className="relative p-2.5 rounded-xl text-slate-700 hover:text-[#F40009] hover:bg-white/90 border border-white/80 liquid-glass-pill transition-all focus:outline-none cursor-pointer"
+              className="relative p-2.5 rounded-full text-[#5f6368] hover:text-[#202124] hover:bg-[#f1f3f4] transition-colors focus:outline-none cursor-pointer"
               aria-label={`Wishlist with ${wishlistCount} items`}
               title="Your Wishlist"
             >
-              <Heart className={`w-4 h-4 sm:w-5 sm:h-5 ${wishlistCount > 0 ? 'text-[#F40009] fill-[#F40009]/15' : ''}`} />
+              <Heart className={`w-5 h-5 ${wishlistCount > 0 ? 'text-[#dc2626] fill-[#dc2626]/15' : ''}`} />
               {wishlistCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-[#F40009] text-white text-[10px] font-bold rounded-xl h-4.5 min-w-[18px] px-1 flex items-center justify-center shadow-xs">
+                <span className="absolute top-0.5 right-0.5 bg-[#dc2626] text-white text-[10px] font-semibold rounded-full h-4 min-w-[16px] px-1 flex items-center justify-center">
                   {wishlistCount}
                 </span>
               )}
             </Link>
 
-            {/* Cart with smooth visual counter badge update */}
+            {/* Cart */}
             <Link
               to="/cart"
-              className={`relative p-2.5 rounded-xl text-slate-700 hover:text-[#1E90FF] hover:bg-white/90 border border-white/80 liquid-glass-pill transition-all focus:outline-none cursor-pointer ${
-                cartAnimate ? 'scale-110 border-[#1E90FF]' : ''
+              className={`relative p-2.5 rounded-full text-[#5f6368] hover:text-[#1E90FF] hover:bg-[#f1f3f4] transition-all focus:outline-none cursor-pointer ${
+                cartAnimate ? 'scale-110' : ''
               }`}
               aria-label={`Shopping cart with ${cartCount} items`}
               title="Shopping Cart"
             >
-              <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5" />
+              <ShoppingCart className="w-5 h-5" />
               {cartCount > 0 && (
                 <span
-                  className={`absolute -top-1 -right-1 bg-[#1E90FF] text-white text-[10px] font-extrabold rounded-xl h-5 min-w-[20px] px-1.5 flex items-center justify-center shadow-md shadow-[#1E90FF]/30 transition-transform duration-300 ${
-                    cartAnimate ? 'scale-125 bg-[#00A651]' : 'scale-100'
+                  className={`absolute top-0.5 right-0.5 bg-[#1E90FF] text-white text-[10px] font-semibold rounded-full h-4.5 min-w-[18px] px-1 flex items-center justify-center transition-transform duration-300 ${
+                    cartAnimate ? 'scale-125 bg-[#16a34a]' : 'scale-100'
                   }`}
                 >
                   {cartCount}
@@ -479,7 +474,7 @@ export default function Navigation() {
                 onClick={() => openAuthModal()}
                 aria-label="Sign In"
                 title="Sign In"
-                className="flex items-center justify-center gap-1.5 p-2.5 sm:px-4 sm:py-2 rounded-xl bg-[#1E90FF] hover:bg-blue-600 text-white text-xs sm:text-sm font-bold shadow-xs hover:shadow-md transition-all cursor-pointer"
+                className="flex items-center justify-center gap-1.5 p-2.5 sm:px-5 sm:py-2 rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs sm:text-sm font-medium shadow-xs transition-all cursor-pointer"
               >
                 <User className="w-4 h-4 sm:w-3.5 sm:h-3.5 flex-shrink-0" />
                 <span className="hidden sm:inline">Sign In</span>

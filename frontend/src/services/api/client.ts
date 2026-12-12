@@ -1,4 +1,4 @@
-export const API_BASE_URL =
+export const API_BASE_URL: string =
   import.meta.env.VITE_API_URL ||
   (import.meta.env.PROD
     ? 'https://midusa-elibrary-api.onrender.com/api'
@@ -7,6 +7,6 @@ export const API_BASE_URL =
 /**
  * Helper to build auth headers
  */
-export function authHeader(token) {
+export function authHeader(token?: string | null): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }

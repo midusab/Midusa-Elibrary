@@ -314,11 +314,11 @@ export default function Library() {
           </div>
         </div>
 
-        {/* Search & Filter Controls Bar — Liquid Glass */}
-        <div className="liquid-glass specular-sheen p-3 sm:p-4 rounded-2xl shadow-sm mb-5 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-          {/* Search bar */}
+        {/* Search & Filter Controls Bar — Google Material 3 */}
+        <div className="bg-white border border-[#dadce0] p-3 sm:p-4 rounded-2xl mb-5 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+          {/* Pill Search bar */}
           <div className="relative flex-1">
-            <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+            <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5f6368] w-4 h-4" />
             <input
               type="text"
               value={searchQuery}
@@ -333,8 +333,8 @@ export default function Library() {
                 next.delete('page');
                 setSearchParams(next);
               }}
-              placeholder="Search by book title, author, or keyword..."
-              className="w-full pl-10 pr-9 py-2 bg-white/70 hover:bg-white/90 focus:bg-white border border-white/70 rounded-xl text-sm text-black placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] transition-all shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)] backdrop-blur-md"
+              placeholder="Search by book title, author, or keyword"
+              className="w-full pl-10 pr-9 py-2.5 bg-[#f1f3f4] hover:bg-[#e8eaed] focus:bg-white border border-transparent focus:border-[#dadce0] rounded-full text-sm text-[#202124] placeholder-[#5f6368] focus:outline-none focus:shadow-[0_1px_4px_rgba(32,33,36,0.16)] transition-all"
             />
             {searchQuery && (
               <button
@@ -345,7 +345,7 @@ export default function Library() {
                   next.delete('page');
                   setSearchParams(next);
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-black cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5f6368] hover:text-[#202124] cursor-pointer"
                 aria-label="Clear search"
               >
                 <FiX className="w-4 h-4" />
@@ -357,11 +357,11 @@ export default function Library() {
           <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
             {/* Price filter dropdown */}
             <div className="flex-1 sm:flex-initial flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-slate-500 hidden sm:inline">Price:</span>
+              <span className="text-xs font-medium text-[#64748b] hidden sm:inline">Price:</span>
               <select
                 value={selectedPriceRange}
                 onChange={(e) => handlePriceRangeChange(e.target.value)}
-                className="w-full sm:w-auto px-2.5 py-2 bg-white/70 hover:bg-white/90 border border-white/70 rounded-xl text-xs sm:text-sm text-black focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] cursor-pointer font-medium backdrop-blur-md"
+                className="w-full sm:w-auto px-3.5 py-2 bg-white hover:bg-[#f8f9fa] border border-[#dadce0] rounded-full text-xs sm:text-sm text-[#202124] focus:outline-none focus:border-[#1E90FF] cursor-pointer font-medium"
               >
                 {dynamicPriceRanges.map((range) => (
                   <option key={range.id} value={range.id}>
@@ -373,11 +373,11 @@ export default function Library() {
 
             {/* Sort dropdown */}
             <div className="flex-1 sm:flex-initial flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-slate-500 hidden sm:inline">Sort:</span>
+              <span className="text-xs font-medium text-[#64748b] hidden sm:inline">Sort:</span>
               <select
                 value={sortBy}
                 onChange={(e) => handleSortChange(e.target.value)}
-                className="w-full sm:w-auto px-2.5 py-2 bg-white/70 hover:bg-white/90 border border-white/70 rounded-xl text-xs sm:text-sm text-black focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] cursor-pointer font-medium backdrop-blur-md"
+                className="w-full sm:w-auto px-3.5 py-2 bg-white hover:bg-[#f8f9fa] border border-[#dadce0] rounded-full text-xs sm:text-sm text-[#202124] focus:outline-none focus:border-[#1E90FF] cursor-pointer font-medium"
               >
                 {SORT_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -417,19 +417,19 @@ export default function Library() {
               msOverflowStyle: 'none',
             }}
           >
-            {/* All Books Pill */}
+            {/* All Books Material 3 Filter Chip */}
             <button
               onClick={() => handleCategoryChange('all')}
-              className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer flex-shrink-0 flex items-center gap-2 ${
+              className={`px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition-all cursor-pointer flex-shrink-0 flex items-center gap-2 border ${
                 selectedCategory === 'all'
-                  ? 'bg-black text-white shadow-sm'
-                  : 'liquid-glass-pill hover:bg-white text-slate-700 border border-white/80'
+                  ? 'bg-[#E8F3FF] text-[#1063B0] border-[#1E90FF]/30 font-semibold'
+                  : 'bg-white text-[#3c4043] border-[#dadce0] hover:bg-[#f8f9fa]'
               }`}
             >
-              <span>All Titles</span>
+              <span>All titles</span>
             </button>
 
-            {/* Dynamic Category Pills */}
+            {/* Dynamic Category Material 3 Filter Chips */}
             {categories.map((cat) => {
               const isSelected = selectedCategory.toLowerCase() === cat.name.toLowerCase();
 
@@ -437,15 +437,15 @@ export default function Library() {
                 <button
                   key={cat.id}
                   onClick={() => handleCategoryChange(cat.name)}
-                  className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer flex-shrink-0 flex items-center gap-2 ${
+                  className={`px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition-all cursor-pointer flex-shrink-0 flex items-center gap-2 border ${
                     isSelected
-                      ? 'bg-[#1E90FF] text-white shadow-md shadow-[#1E90FF]/25 font-bold border border-[#1E90FF]'
-                      : 'liquid-glass-pill hover:bg-white text-slate-700 border border-white/80'
+                      ? 'bg-[#E8F3FF] text-[#1063B0] border-[#1E90FF]/35 font-semibold'
+                      : 'bg-white text-[#3c4043] border-[#dadce0] hover:bg-[#f8f9fa]'
                   }`}
                 >
                   <CategoryIcon
                     slug={cat.slug || cat.name?.toLowerCase().replace(/[^a-z0-9]+/g, '-')}
-                    className={`w-3.5 h-3.5 flex-shrink-0 ${isSelected ? 'text-white' : 'text-[#1E90FF]'}`}
+                    className={`w-3.5 h-3.5 flex-shrink-0 ${isSelected ? 'text-[#1E90FF]' : 'text-[#5f6368]'}`}
                   />
                   <span>{cat.name}</span>
                 </button>

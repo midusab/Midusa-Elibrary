@@ -46,10 +46,10 @@
     <!-- Preconnect to primary API origin to eliminate TCP+TLS latency on first requests -->
     <link rel="preconnect" href="https://midusa-elibrary-api.onrender.com" crossorigin />
     <link rel="dns-prefetch" href="//midusa-elibrary-api.onrender.com" />
-    <!-- Apple SF Pro Font with non-CORS preconnect matching stylesheet request -->
-    <link rel="preconnect" href="https://fonts.cdnfonts.com" />
-    <link rel="dns-prefetch" href="//fonts.cdnfonts.com" />
-    <link href="https://fonts.cdnfonts.com/css/sf-pro-display" rel="stylesheet" media="print" onload="this.media='all'" />
+    <!-- Google Sans-style Material 3 Typography: Plus Jakarta Sans + Roboto -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
     <!-- DNS prefetch for lazy auth origins -->
     <link rel="dns-prefetch" href="//midusaelibrary.firebaseapp.com" />
     <link rel="dns-prefetch" href="//apis.google.com" />
@@ -113,6 +113,6 @@
 </script>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

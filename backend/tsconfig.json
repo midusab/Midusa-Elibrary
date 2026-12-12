@@ -1,0 +1,38 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "outDir": "./dist",
+    "rootDir": ".",
+    "allowJs": true,
+    "checkJs": false,
+    "strict": false,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true
+  },
+  "include": [
+    "server.ts",
+    "server.js",
+    "types/**/*.ts",
+    "config/**/*.ts",
+    "config/**/*.js",
+    "middleware/**/*.ts",
+    "middleware/**/*.js",
+    "controllers/**/*.ts",
+    "controllers/**/*.js",
+    "services/**/*.ts",
+    "services/**/*.js",
+    "routes/**/*.ts",
+    "routes/**/*.js",
+    "utils/**/*.ts",
+    "utils/**/*.js",
+    "payment/**/*.ts",
+    "payment/**/*.js"
+  ],
+  "exclude": ["node_modules", "dist", "scripts"]
+}
