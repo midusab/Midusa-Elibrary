@@ -253,13 +253,13 @@ export default function Navigation() {
 
           {/* 2. Center: Red Shop Pill + Google Material 3 Full-Pill Search Bar */}
           <div className="flex-1 flex items-center justify-center gap-3 max-w-xl lg:max-w-2xl mx-auto">
-            {/* Red Shop Button (Red by default, faded red on click/active) */}
+            {/* DodgerBlue Shop Button (faded DodgerBlue on click/active) */}
             <Link
               to="/library"
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-150 flex-shrink-0 active:bg-[#F40009]/55 active:border-[#F40009]/55 active:scale-[0.98] ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-150 flex-shrink-0 active:bg-[#1E90FF]/60 active:border-[#1E90FF]/60 active:scale-[0.98] ${
                 isActive('/library')
-                  ? 'text-white bg-[#F40009]/75 border border-[#F40009]/75 hover:bg-[#F40009]/85'
-                  : 'text-white bg-[#F40009] hover:bg-[#dc0008] shadow-xs border border-[#F40009]'
+                  ? 'text-white bg-[#1E90FF]/75 border border-[#1E90FF]/75 hover:bg-[#1E90FF]/85'
+                  : 'text-white bg-[#1E90FF] hover:bg-[#167CD9] shadow-xs border border-[#1E90FF]'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
@@ -616,10 +616,10 @@ export default function Navigation() {
             <Link
               to="/library"
               onClick={() => setIsMobileMenuOpen(false)}
-              className={`flex items-center justify-between px-3 py-2.5 rounded-xl transition-all active:bg-[#F40009]/55 ${
+              className={`flex items-center justify-between px-3 py-2.5 rounded-full transition-all active:bg-[#1E90FF]/60 ${
                 isActive('/library')
-                  ? 'bg-[#F40009]/75 text-white'
-                  : 'bg-[#F40009] hover:bg-[#dc0008] text-white shadow-sm'
+                  ? 'bg-[#1E90FF]/75 text-white'
+                  : 'bg-[#1E90FF] hover:bg-[#167CD9] text-white shadow-xs'
               }`}
             >
               <span className="flex items-center gap-2.5">
