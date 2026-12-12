@@ -76,7 +76,8 @@ export default function AdminUsersTab({
           <div className="flex items-center justify-between">
             <h3 className="text-2xl font-bold text-slate-900">
               {formatPrice(
-                usersList.reduce((sum, u) => sum + (Number(u.totalSpent) || 0), 0)
+                derivedStats?.revenue ??
+                  usersList.reduce((sum, u) => sum + (Number(u.totalSpent) || 0), 0)
               )}
             </h3>
             <div className="w-8 h-8 rounded-md bg-purple-50 text-purple-600 flex items-center justify-center">

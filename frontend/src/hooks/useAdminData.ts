@@ -107,8 +107,8 @@ export function useAdminData(token) {
         }));
 
     return {
-      revenue: analytics?.totalRevenue ?? totalRev,
-      sales: analytics?.totalSales ?? totalSalesCount,
+      revenue: orders.length > 0 ? totalRev : (analytics?.totalRevenue ?? totalRev),
+      sales: orders.length > 0 ? totalSalesCount : (analytics?.totalSales ?? totalSalesCount),
       totalBooks: analytics?.totalBooks ?? totalTitles,
       totalUsers: analytics?.totalUsers ?? totalMembers,
       totalVisits: analytics?.totalVisits ?? 0,
