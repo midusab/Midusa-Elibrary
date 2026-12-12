@@ -26,23 +26,29 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
       window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+    const hasFinePointer =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(pointer: fine)').matches;
+
     let renderer: THREE.WebGLRenderer | null = null;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: !isMobileViewport,
         alpha: true,
-        powerPreference: 'high-performance',
+        powerPreference: isMobileViewport ? 'low-power' : 'high-performance',
       });
     } catch {
       return;
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.5 : 2);
     renderer.setPixelRatio(dpr);
     renderer.setClearColor(0x000000, 0);
 
     const width = container.clientWidth || window.innerWidth;
-    const height = container.clientHeight || 460;
+    const height = container.clientHeight || (isMobileViewport ? 380 : 460);
     renderer.setSize(width, height);
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -54,9 +60,9 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
     camera.position.set(0, 2.2, 11.5);
     camera.lookAt(0, 0, 0);
 
-    // 1. Undulating 3D DodgerBlue & Ice-Blue Particle Wave Field
-    const cols = 42;
-    const rows = 20;
+    // 1. Adaptive 3D DodgerBlue Particle Wave Field (lighter geometry on mobile for 60fps & battery)
+    const cols = isMobileViewport ? 24 : 42;
+    const rows = isMobileViewport ? 10 : 20;
     const count = cols * rows;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
@@ -108,7 +114,12 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
     scene.add(wavePoints);
 
     // Subtle faded DodgerBlue undulating wireframe wave sitting beneath the particle crests
-    const shadowWaveGeom = new THREE.PlaneGeometry(24, 11, 36, 16);
+    const shadowWaveGeom = new THREE.PlaneGeometry(
+      24,
+      11,
+      isMobileViewport ? 20 : 36,
+      isMobileViewport ? 8 : 16
+    );
     const shadowWaveMat = new THREE.MeshBasicMaterial({
       color: 0x1e90ff,
       wireframe: true,
@@ -145,7 +156,7 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
     ring2.rotation.set(0.7, -0.5, 0.2);
     scene.add(ring2);
 
-    // Smooth mouse parallax state
+    // Smooth mouse parallax state (desktop / fine pointer only)
     const pointer = { x: 0, y: 0, targetX: 0, targetY: 0 };
     const handlePointerMove = (e: MouseEvent) => {
       const rect = container.getBoundingClientRect();
@@ -153,13 +164,15 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
       pointer.targetX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
       pointer.targetY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
     };
-    window.addEventListener('mousemove', handlePointerMove, { passive: true });
+    if (hasFinePointer) {
+      window.addEventListener('mousemove', handlePointerMove, { passive: true });
+    }
 
     // Resize observer
     const handleResize = () => {
       if (!container || !renderer) return;
       const w = container.clientWidth || window.innerWidth;
-      const h = container.clientHeight || 460;
+      const h = container.clientHeight || (isMobileViewport ? 380 : 460);
       camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -167,11 +180,45 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
 
+    // Pause WebGL render loop automatically when scrolled off-screen or tab is hidden
+    let isVisible = true;
+    let isTabVisible = typeof document === 'undefined' ? true : !document.hidden;
     let rafId = 0;
     let slidePhase = 0;
     const clock = new THREE.Clock();
 
+    const startLoop = () => {
+      if (rafId || !isVisible || !isTabVisible) return;
+      rafId = requestAnimationFrame(animate);
+    };
+
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const intersectionObserver = new IntersectionObserver(
+      ([entry]) => {
+        isVisible = Boolean(entry?.isIntersecting);
+        if (isVisible && isTabVisible) startLoop();
+        else stopLoop();
+      },
+      { threshold: 0.01 }
+    );
+    intersectionObserver.observe(container);
+
+    const handleVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      if (isVisible && isTabVisible) startLoop();
+      else stopLoop();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
     const animate = () => {
+      rafId = 0;
+      if (!isVisible || !isTabVisible) return;
       rafId = requestAnimationFrame(animate);
       const t = prefersReducedMotion ? 0 : clock.getElapsedTime();
 
@@ -214,12 +261,16 @@ export default function HeroThreeCanvas({ slideIndex = 0 }: HeroThreeCanvasProps
       renderer?.render(scene, camera);
     };
 
-    animate();
+    startLoop();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      stopLoop();
       resizeObserver.disconnect();
-      window.removeEventListener('mousemove', handlePointerMove);
+      intersectionObserver.disconnect();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (hasFinePointer) {
+        window.removeEventListener('mousemove', handlePointerMove);
+      }
       particleGeom.dispose();
       particleMat.dispose();
       shadowWaveGeom.dispose();

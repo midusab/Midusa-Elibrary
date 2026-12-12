@@ -1,6 +1,5 @@
-import { useState, useEffect, useRef, type ComponentType } from 'react';
+import { useState, useEffect, useRef, useMemo, type ComponentType } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import {
   ArrowRight,
   ChevronLeft,
@@ -50,16 +49,10 @@ function BookShelf({
   };
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 12 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-20px' }}
-      transition={{ duration: 0.3, ease: 'easeOut' }}
-      className="py-3"
-    >
+    <section className="py-2.5 sm:py-3 shelf-cv">
       <div className="max-w-[1440px] mx-auto">
         {/* Google Play Books Section Header */}
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center justify-between mb-3 sm:mb-4 gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             {Icon && (
               <div
@@ -70,7 +63,7 @@ function BookShelf({
               </div>
             )}
             <div className="min-w-0">
-              <h2 className="text-lg sm:text-[21px] font-semibold text-[#202124] tracking-tight truncate font-display">
+              <h2 className="text-base sm:text-[21px] font-semibold text-[#202124] tracking-tight truncate font-display">
                 {title}
               </h2>
               {subtitle && (
@@ -82,7 +75,7 @@ function BookShelf({
           {viewAllLink && (
             <Link
               to={viewAllLink}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs sm:text-sm text-[#1E90FF] hover:bg-[#E8F3FF] font-medium transition-colors flex-shrink-0"
+              className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[36px] rounded-full text-xs sm:text-sm text-[#1E90FF] hover:bg-[#E8F3FF] font-medium transition-colors flex-shrink-0"
             >
               <span>See all</span>
               <ArrowRight className="w-4 h-4" />
@@ -90,7 +83,7 @@ function BookShelf({
           )}
         </div>
 
-        {/* Scrollable Row with Material 3 Circular Floating Arrows */}
+        {/* Scrollable Row with Snap-Scroll on Mobile + Floating Arrows on Desktop */}
         <div className="relative group/shelf">
           <button
             type="button"
@@ -103,12 +96,12 @@ function BookShelf({
 
           <div
             ref={rowRef}
-            className="flex gap-3.5 sm:gap-4 overflow-x-auto pb-3 pt-1 scroll-smooth"
+            className="flex gap-3 sm:gap-4 overflow-x-auto pb-3 pt-1 -mx-3 px-3 sm:mx-0 sm:px-0 scroll-smooth snap-x snap-mandatory overscroll-x-contain"
             style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
           >
             {loading
               ? Array.from({ length: 6 }).map((_, i) => (
-                  <div key={i} className="flex-shrink-0 w-36 sm:w-44">
+                  <div key={i} className="flex-shrink-0 w-[148px] sm:w-44 snap-start">
                     <LoadingSkeleton className="w-full aspect-[3/4] rounded-2xl mb-2" />
                     <LoadingSkeleton className="h-3.5 w-3/4 rounded-md mb-1.5" />
                     <LoadingSkeleton className="h-3 w-1/2 rounded-md mb-2" />
@@ -116,7 +109,7 @@ function BookShelf({
                   </div>
                 ))
               : books.map((book) => (
-                  <div key={book.id} className="flex-shrink-0 w-36 sm:w-44">
+                  <div key={book.id} className="flex-shrink-0 w-[148px] sm:w-44 snap-start">
                     <BookCard book={book} onAddToCart={onAddToCart} />
                   </div>
                 ))}
@@ -132,7 +125,7 @@ function BookShelf({
           </button>
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 }
 
@@ -140,27 +133,17 @@ function BookShelf({
 export default function Hero() {
   const { addToCart } = useCart();
 
-  const [featuredBooks, setFeaturedBooks] = useState<Book[]>([]);
-  const [bestsellers, setBestsellers] = useState<Book[]>([]);
-  const [recentBooks, setRecentBooks] = useState<Book[]>([]);
   const [allBooks, setAllBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Single compact catalog request replaces 4 heavy API calls AND pre-warms 0ms search index
   useEffect(() => {
     let mounted = true;
     async function load() {
       try {
-        const [featRes, bestRes, recentRes, allRes] = await Promise.all([
-          getBooks({ featured: true, limit: 12 }),
-          getBooks({ bestseller: true, limit: 12 }),
-          getBooks({ sortBy: 'created_at', sortOrder: 'desc', limit: 12 }),
-          getBooks({ limit: 50 }),
-        ]);
+        const res = await getBooks({ limit: 500, compact: true });
         if (!mounted) return;
-        setFeaturedBooks(Array.isArray(featRes?.books) ? featRes.books : []);
-        setBestsellers(Array.isArray(bestRes?.books) ? bestRes.books : []);
-        setRecentBooks(Array.isArray(recentRes?.books) ? recentRes.books : []);
-        setAllBooks(Array.isArray(allRes?.books) ? allRes.books : []);
+        setAllBooks(Array.isArray(res?.books) ? res.books : []);
       } catch {
         // silent
       } finally {
@@ -173,14 +156,25 @@ export default function Hero() {
     };
   }, []);
 
-  const categoryMap: Record<string, Book[]> = {};
-  allBooks.forEach((b) => {
-    const cat = b.category || 'General';
-    if (!categoryMap[cat]) categoryMap[cat] = [];
-    categoryMap[cat].push(b);
-  });
-  const categoryShelfEntries = Object.entries(categoryMap).filter(([, books]) => books.length >= 2);
-  const categoryNames = categoryShelfEntries.map(([name]) => name);
+  const { featuredBooks, bestsellers, recentBooks, categoryShelfEntries, categoryNames } = useMemo(() => {
+    const recent = allBooks.slice(0, 12);
+    const best = allBooks.filter((b) => Boolean(b.bestseller)).slice(0, 12);
+    const feat = allBooks.filter((b) => Boolean(b.featured)).slice(0, 12);
+    const catMap: Record<string, Book[]> = {};
+    allBooks.forEach((b) => {
+      const cat = b.category || 'General';
+      if (!catMap[cat]) catMap[cat] = [];
+      if (catMap[cat].length < 14) catMap[cat].push(b);
+    });
+    const entries = Object.entries(catMap).filter(([, list]) => list.length >= 2);
+    return {
+      featuredBooks: feat,
+      bestsellers: best,
+      recentBooks: recent,
+      categoryShelfEntries: entries,
+      categoryNames: entries.map(([name]) => name),
+    };
+  }, [allBooks]);
 
   return (
     <div className="min-h-screen bg-white text-[#202124] pb-16">

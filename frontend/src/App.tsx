@@ -1,7 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Flame, X } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { ThemeProvider } from './context/ThemeContext';
 import { CartProvider } from './context/CartContext';
 import { AuthProvider } from './context/AuthContext';
@@ -13,15 +12,13 @@ import { FlashSaleProvider, useFlashSale } from './context/FlashSaleContext';
 import Navigation from './components/Navigation';
 import Footer from './components/layout/Footer';
 import WhatsAppButton from './components/common/WhatsAppButton';
-import CookieConsentModal from './components/common/CookieConsentModal';
-import WelcomeTourModal from './components/common/WelcomeTourModal';
 import { PageSkeleton } from './components/ui/LoadingSkeleton';
 
-// Primary landing & book detail views are eager for instant rendering without lazy chunk flash
+// Primary landing view is eager for instant LCP without lazy chunk flash
 import Hero from './pages/Hero';
-import BookDetails from './pages/BookDetails';
 
-// Secondary views are lazily code-split to dramatically shrink initial bundle download
+// Secondary routes & non-critical overlays are code-split to slash initial mobile JS payload
+const BookDetails = lazy(() => import('./pages/BookDetails'));
 const Categories = lazy(() => import('./pages/Categories'));
 const CategoryLanding = lazy(() => import('./pages/CategoryLanding'));
 const Library = lazy(() => import('./pages/Library'));
@@ -32,13 +29,17 @@ const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const Legal = lazy(() => import('./pages/Legal'));
 const AuthorPage = lazy(() => import('./pages/AuthorPage'));
 const NotFound = lazy(() => import('./pages/NotFound'));
+const AuthModal = lazy(() => import('./components/auth/AuthModal'));
+const CookieConsentModal = lazy(() => import('./components/common/CookieConsentModal'));
+const WelcomeTourModal = lazy(() => import('./components/common/WelcomeTourModal'));
 
 import { useAuth } from './context/AuthContext';
 import { useToast } from './context/ToastContext';
 import { recordSiteVisit } from './services/api';
 import { popOAuthRedirect } from './utils/redirectProtection';
 
-import { ProtectedRoute, AdminRoute, AuthModal } from './components/auth';
+import ProtectedRoute from './components/auth/ProtectedRoute';
+import AdminRoute from './components/auth/AdminRoute';
 
 /**
  * Fixed full-width flash sale banner pinned to the bottom of the viewport.
@@ -195,10 +196,13 @@ export default function App() {
                   <WishlistProvider>
                     <FlashSaleProvider>
                       <AppLifecycleHandlers />
-                      {/* Minimal global overlays (removed redundant floating cart & scroll bar) */}
+                      {/* Minimal global overlays (code-split so initial load stays ultra-fast) */}
                       <WhatsAppButton />
-                      <AuthModal />
-                      <WelcomeTourModal />
+                      <Suspense fallback={null}>
+                        <AuthModal />
+                        <WelcomeTourModal />
+                        <CookieConsentModal />
+                      </Suspense>
                     <div className="min-h-screen flex flex-col bg-white text-slate-900 overflow-x-hidden w-full relative">
                       <div className="fixed inset-0 pointer-events-none -z-10 bg-white" aria-hidden="true" />
 
@@ -207,10 +211,7 @@ export default function App() {
                       {/* ── Fixed Flash Sale Bottom Bar ── */}
                       <FlashSaleBottomBar />
 
-                      {/* ── Full Width User Data Privacy Cookie Consent Banner ── */}
-                      <CookieConsentModal />
-
-                      <main className="flex-1 pt-16 sm:pt-[72px] bg-transparent">
+                      <main className="flex-1 pt-16 bg-transparent">
                         <Suspense fallback={<PageSkeleton />}>
                           <Routes>
                             <Route path="/" element={<Hero />} />

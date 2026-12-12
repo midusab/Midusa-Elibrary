@@ -90,7 +90,7 @@ export default function BookCard({ book, onAddToCart }: BookCardProps) {
       {/* Google Play Books Clean Cover Frame */}
       <div className="relative bg-[#f8f9fa] flex items-center justify-center overflow-hidden aspect-[3/4]">
         <img
-          src={resolveCoverUrl(book.coverImage)}
+          src={resolveCoverUrl(book.coverImage, 360)}
           alt={`${book.title} by ${book.author} eBook cover`}
           width={240}
           height={320}
@@ -118,7 +118,7 @@ export default function BookCard({ book, onAddToCart }: BookCardProps) {
             }
           }}
           aria-label={inWishlist ? 'Remove from wishlist' : 'Add to wishlist'}
-          className={`absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer z-10 ${
+          className={`absolute top-2 right-2 w-9 h-9 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-all cursor-pointer z-10 ${
             inWishlist
               ? 'bg-white text-[#dc2626] shadow-xs opacity-100'
               : 'bg-black/45 text-white hover:bg-white hover:text-[#dc2626] opacity-90 sm:opacity-0 sm:group-hover:opacity-100'
@@ -175,7 +175,7 @@ export default function BookCard({ book, onAddToCart }: BookCardProps) {
             onClick={handleAdd}
             aria-label={added ? 'Added to cart' : 'Add to cart'}
             title={added ? 'Added to cart' : 'Add to cart'}
-            className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 transition-all cursor-pointer active:scale-95 ${
+            className={`w-9 h-9 sm:w-8 sm:h-8 rounded-full flex items-center justify-center flex-shrink-0 transition-all cursor-pointer active:scale-95 ${
               added
                 ? 'bg-[#16a34a] text-white'
                 : 'bg-[#f1f3f4] hover:bg-[#1E90FF] text-[#3c4043] hover:text-white'

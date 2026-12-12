@@ -202,6 +202,7 @@
 html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
   background-color: #ffffff;
 }
 
@@ -215,6 +216,28 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Remove 300ms mobile tap delay on interactive elements */
+a, button, input, select, textarea {
+  touch-action: manipulation;
+}
+
+/* Skip layout/paint for off-screen book shelves & footer on mobile */
+.shelf-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Subtle clean scrollbar */

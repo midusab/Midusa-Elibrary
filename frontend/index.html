@@ -46,10 +46,18 @@
     <!-- Preconnect to primary API origin to eliminate TCP+TLS latency on first requests -->
     <link rel="preconnect" href="https://midusa-elibrary-api.onrender.com" crossorigin />
     <link rel="dns-prefetch" href="//midusa-elibrary-api.onrender.com" />
-    <!-- Google Sans-style Material 3 Typography: Plus Jakarta Sans + Roboto -->
+    <!-- Google Sans-style Material 3 Typography: Non-blocking preload + swap -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Roboto:wght@400;500;700&display=swap"
+      onload="this.onload=null;this.rel='stylesheet'"
+    />
+    <noscript>
+      <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+    </noscript>
     <!-- DNS prefetch for lazy auth origins -->
     <link rel="dns-prefetch" href="//midusaelibrary.firebaseapp.com" />
     <link rel="dns-prefetch" href="//apis.google.com" />
@@ -98,19 +106,30 @@
       }
     </script>
     <script type="text/javascript">
-    (function(c,l,a,r,i,t,y){
-        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-    })(window, document, "clarity", "script", "zqa0crlnaq");
-</script>
+      // Defer analytics scripts until after first paint / idle so mobile LCP stays fast
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){window.dataLayer.push(arguments);}
+      gtag('js', new Date());
+      (function loadAnalyticsDeferred() {
+        var init = function() {
+          (function(c,l,a,r,i,t,y){
+            c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+            t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+            y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+          })(window, document, "clarity", "script", "zqa0crlnaq");
+          var gtm = document.createElement('script');
+          gtm.async = true;
+          gtm.src = 'https://www.googletagmanager.com/gtm.js?id=G-W95C923J6E';
+          document.head.appendChild(gtm);
+        };
+        if ('requestIdleCallback' in window) {
+          window.requestIdleCallback(init, { timeout: 3500 });
+        } else {
+          window.addEventListener('load', function() { setTimeout(init, 1500); }, { once: true });
+        }
+      })();
+    </script>
   </head>
-  <script async src="https://www.googletagmanager.com/gtm.js?id=G-W95C923J6E"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-</script>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

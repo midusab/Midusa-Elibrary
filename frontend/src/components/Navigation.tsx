@@ -28,13 +28,15 @@ import Logo from '../assets/logo.jpg';
 export default function Navigation() {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
   const [isSearching, setIsSearching] = useState(false);
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
   const [cartAnimate, setCartAnimate] = useState(false);
-  const searchInputRef = useRef(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement | null>(null);
 
   const userMenuRef = useRef(null);
   const searchContainerRef = useRef(null);
@@ -82,6 +84,7 @@ export default function Navigation() {
   if (location.pathname !== prevPathname) {
     setPrevPathname(location.pathname);
     setIsMobileMenuOpen(false);
+    setIsMobileSearchOpen(false);
     setIsUserMenuOpen(false);
     setIsSuggestionsOpen(false);
   }
@@ -186,6 +189,7 @@ export default function Navigation() {
     const trimmed = searchQuery.trim();
     setIsSuggestionsOpen(false);
     setIsMobileMenuOpen(false);
+    setIsMobileSearchOpen(false);
 
     if (trimmed) {
       navigate(`/library?search=${encodeURIComponent(trimmed)}`);
@@ -234,8 +238,11 @@ export default function Navigation() {
           <div className="flex items-center justify-start gap-1.5 sm:gap-2.5 flex-shrink-0 sm:min-w-[180px] md:min-w-[205px]">
             <button
               type="button"
-              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="p-2 sm:hidden rounded-full text-[#3c4043] hover:bg-[#f1f3f4] transition-colors cursor-pointer flex items-center justify-center flex-shrink-0"
+              onClick={() => {
+                setIsMobileSearchOpen(false);
+                setIsMobileMenuOpen(!isMobileMenuOpen);
+              }}
+              className="w-10 h-10 sm:hidden rounded-full text-[#3c4043] hover:bg-[#f1f3f4] transition-colors cursor-pointer flex items-center justify-center flex-shrink-0"
               aria-label="Toggle menu"
             >
               {isMobileMenuOpen ? <X className="w-5 h-5 text-[#202124]" /> : <Menu className="w-5 h-5 text-[#3c4043]" />}
@@ -407,12 +414,35 @@ export default function Navigation() {
             </div>
           </div>
 
-          {/* 3. Right: Wishlist + Cart + User Profile / Sign In */}
-          <div className="flex items-center justify-end gap-2 sm:gap-3 flex-shrink-0 sm:min-w-[180px] md:min-w-[210px]">
+          {/* 3. Right: Mobile Search + Wishlist + Cart + User Profile / Sign In */}
+          <div className="flex items-center justify-end gap-1 sm:gap-3 flex-shrink-0 sm:min-w-[180px] md:min-w-[210px]">
+            {/* One-tap Mobile Search Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                const next = !isMobileSearchOpen;
+                setIsMobileMenuOpen(false);
+                setIsMobileSearchOpen(next);
+                if (next) {
+                  prefetchBooksCatalog();
+                  setTimeout(() => mobileSearchInputRef.current?.focus(), 60);
+                }
+              }}
+              aria-label="Search books"
+              title="Search books"
+              className={`sm:hidden w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                isMobileSearchOpen
+                  ? 'bg-[#E8F3FF] text-[#1E90FF]'
+                  : 'text-[#5f6368] hover:bg-[#f1f3f4]'
+              }`}
+            >
+              {isMobileSearchOpen ? <X className="w-5 h-5" /> : <Search className="w-5 h-5" />}
+            </button>
+
             {/* Wishlist */}
             <Link
               to="/wishlist"
-              className="relative p-2.5 rounded-full text-[#5f6368] hover:text-[#202124] hover:bg-[#f1f3f4] transition-colors focus:outline-none cursor-pointer"
+              className="relative w-10 h-10 flex items-center justify-center rounded-full text-[#5f6368] hover:text-[#202124] hover:bg-[#f1f3f4] transition-colors focus:outline-none cursor-pointer"
               aria-label={`Wishlist with ${wishlistCount} items`}
               title="Your Wishlist"
             >
@@ -427,7 +457,7 @@ export default function Navigation() {
             {/* Cart */}
             <Link
               to="/cart"
-              className={`relative p-2.5 rounded-full text-[#5f6368] hover:text-[#1E90FF] hover:bg-[#f1f3f4] transition-all focus:outline-none cursor-pointer ${
+              className={`relative w-10 h-10 flex items-center justify-center rounded-full text-[#5f6368] hover:text-[#1E90FF] hover:bg-[#f1f3f4] transition-all focus:outline-none cursor-pointer ${
                 cartAnimate ? 'scale-110' : ''
               }`}
               aria-label={`Shopping cart with ${cartCount} items`}
@@ -551,6 +581,89 @@ export default function Navigation() {
         </div>
       </nav>
 
+      {/* ── One-Tap Inline Mobile Search Bar (Instant 0ms Autocomplete) ── */}
+      {isMobileSearchOpen && (
+        <div className="sm:hidden border-t border-[#e8eaed] bg-white px-3 py-2.5 shadow-md">
+          <form onSubmit={handleSearchSubmit} className="relative w-full">
+            <button
+              type="submit"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5f6368]"
+              aria-label="Submit search"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+            <input
+              ref={mobileSearchInputRef}
+              type="search"
+              enterKeyHint="search"
+              value={searchQuery}
+              onChange={handleQueryChange}
+              onFocus={() => prefetchBooksCatalog()}
+              placeholder="Search books, authors, or genres..."
+              className="w-full pl-10 pr-9 py-2.5 bg-[#f1f3f4] focus:bg-white border border-transparent focus:border-[#dadce0] rounded-full text-base text-[#202124] placeholder:text-[#5f6368] focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5f6368] p-1"
+                aria-label="Clear search"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </form>
+
+          {searchQuery.trim().length >= 2 && (
+            <div className="mt-2 bg-white border border-[#dadce0] rounded-2xl p-1.5 space-y-1 max-h-[60vh] overflow-y-auto">
+              {suggestions.length > 0 ? (
+                <>
+                  {suggestions.slice(0, 5).map((book) => (
+                    <button
+                      key={book.id}
+                      type="button"
+                      onClick={() => {
+                        setIsMobileSearchOpen(false);
+                        handleSelectBook(book);
+                      }}
+                      className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-[#f1f3f4] text-left cursor-pointer"
+                    >
+                      <img
+                        src={resolveCoverUrl(book.coverImage, 120)}
+                        alt={`${book.title} cover`}
+                        width="34"
+                        height="44"
+                        loading="lazy"
+                        decoding="async"
+                        className="w-8 h-11 object-cover rounded-md bg-[#f8f9fa] flex-shrink-0 border border-[#e2e8f0]"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-medium text-[#202124] truncate">{book.title}</p>
+                        <p className="text-[11px] text-[#64748b] truncate">
+                          {book.author} · <span className="font-semibold text-[#202124]">{formatPrice(book.price)}</span>
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => handleSearchSubmit()}
+                    className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#1E90FF] hover:bg-blue-50 rounded-xl cursor-pointer"
+                  >
+                    <span>See all results for &ldquo;{searchQuery}&rdquo;</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              ) : !isSearching ? (
+                <p className="px-3 py-2.5 text-xs text-center text-[#64748b]">No direct matches found</p>
+              ) : (
+                <p className="px-3 py-2.5 text-xs text-center text-[#64748b]">Searching...</p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ── Mobile Menu Dropdown ── */}
       {isMobileMenuOpen && (
         <div className="sm:hidden border-t border-slate-200/80 bg-white/98 backdrop-blur-2xl px-4 py-4 space-y-3.5 shadow-xl animate-in slide-in-from-top-2">
@@ -594,10 +707,12 @@ export default function Navigation() {
                     className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-[#f1f3f4] text-left cursor-pointer"
                   >
                     <img
-                      src={resolveCoverUrl(book.coverImage)}
+                      src={resolveCoverUrl(book.coverImage, 120)}
                       alt={`${book.title} cover`}
                       width="32"
                       height="42"
+                      loading="lazy"
+                      decoding="async"
                       className="w-8 h-10 object-cover rounded-md bg-[#f8f9fa] flex-shrink-0 border border-[#e2e8f0]"
                     />
                     <div className="flex-1 min-w-0">

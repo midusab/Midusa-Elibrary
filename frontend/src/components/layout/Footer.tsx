@@ -8,8 +8,11 @@ export default function Footer() {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="bg-[#f8f9fa] text-[#3c4043] border-t border-[#dadce0]">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
+    <footer className="bg-[#f8f9fa] text-[#3c4043] border-t border-[#dadce0] shelf-cv">
+      <div
+        className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:py-12"
+        style={{ paddingBottom: 'calc(2.5rem + env(safe-area-inset-bottom, 0px))' }}
+      >
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-start">
           {/* Column 1: Brand & Tagline */}
           <div className="space-y-3">
