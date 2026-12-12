@@ -267,7 +267,25 @@ export default function Navigation() {
               {isMobileMenuOpen ? <X className="w-5 h-5 text-[#202124]" /> : <Menu className="w-5 h-5 text-[#3c4043]" />}
             </button>
 
-            <Link to="/" className="flex items-center gap-2.5 group py-1" title="Midusa Elibrary Home">
+            <Link
+              to="/"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                setIsMobileSearchOpen(false);
+                if (location.pathname === '/') {
+                  const heroEl = document.getElementById('hero-section');
+                  if (heroEl) {
+                    heroEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  } else {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                } else {
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
+              className="flex items-center gap-2.5 group py-1 cursor-pointer"
+              title="Midusa Elibrary Home"
+            >
               <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center border border-[#dadce0] overflow-hidden flex-shrink-0">
                 <img className="w-full h-full object-cover" src={Logo} alt="Midusa Elibrary Logo" width="36" height="36" />
               </div>

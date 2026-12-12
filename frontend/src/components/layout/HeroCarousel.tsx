@@ -190,8 +190,9 @@ export default function HeroCarousel({
 
   return (
     <section
+      id="hero-section"
       aria-label="Featured eBooks Carousel"
-      className="relative w-full bg-[#090b10] text-white overflow-hidden select-none"
+      className="relative w-full bg-[#090b10] text-white overflow-hidden select-none scroll-mt-20"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
