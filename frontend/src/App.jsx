@@ -14,6 +14,7 @@ import Navigation from './components/Navigation';
 import Footer from './components/layout/Footer';
 import WhatsAppButton from './components/common/WhatsAppButton';
 import CookieConsentModal from './components/common/CookieConsentModal';
+import WelcomeTourModal from './components/common/WelcomeTourModal';
 import { PageSkeleton } from './components/ui/LoadingSkeleton';
 
 // Primary landing & book detail views are eager for instant rendering without lazy chunk flash
@@ -197,6 +198,7 @@ export default function App() {
                       {/* Minimal global overlays (removed redundant floating cart & scroll bar) */}
                       <WhatsAppButton />
                       <AuthModal />
+                      <WelcomeTourModal />
                     <div className="min-h-screen flex flex-col bg-white text-slate-900 overflow-x-hidden w-full relative">
                       <div className="fixed inset-0 pointer-events-none -z-10 bg-white" aria-hidden="true" />
 
