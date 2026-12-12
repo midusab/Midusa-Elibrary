@@ -1,5 +1,6 @@
 const { prisma } = require('../config/database');
 const paymentService = require('../payment/payment.service');
+const paystack = require('../payment/paystack');
 const { getDiscountedPriceForBook } = require('./flashSaleController');
 
 const isUuid = (str) =>
@@ -215,6 +216,13 @@ const createOrder = async (req, res) => {
     const normalizedMethod = String(paymentMethod || 'mpesa').trim().toLowerCase();
     if (!['mpesa', 'paystack'].includes(normalizedMethod)) {
       return res.status(400).json({ error: 'Unsupported payment method. Choose mpesa or paystack.' });
+    }
+
+    if (normalizedMethod === 'paystack' && !paystack.isInternationalPaymentsEnabled()) {
+      return res.status(503).json({
+        error: 'International card & Paystack payments are coming soon. Please use M-Pesa for now.',
+        code: 'COMING_SOON',
+      });
     }
 
     if (!items || !Array.isArray(items) || items.length === 0) {

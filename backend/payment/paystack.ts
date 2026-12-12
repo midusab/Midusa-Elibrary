@@ -204,6 +204,7 @@ const RATES_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 export interface PaystackConfigStatus {
   enabled: boolean;
+  comingSoon: boolean;
   publicKey: string;
   mode: 'live' | 'test' | 'unconfigured';
   currency: string;
@@ -281,11 +282,16 @@ export function isPaystackConfigured(): boolean {
   return Boolean(secret && (secret.startsWith('sk_live_') || secret.startsWith('sk_test_')));
 }
 
+export function isInternationalPaymentsEnabled(): boolean {
+  return process.env.ENABLE_INTERNATIONAL_PAYMENTS === 'true' && isPaystackConfigured();
+}
+
 export function getPaystackPublicConfig(): PaystackConfigStatus {
   const secret = getSecretKey();
   const publicKey = getPublicKey();
-  const enabled = isPaystackConfigured();
-  const mode: 'live' | 'test' | 'unconfigured' = !enabled
+  const configured = isPaystackConfigured();
+  const enabled = isInternationalPaymentsEnabled();
+  const mode: 'live' | 'test' | 'unconfigured' = !configured
     ? 'unconfigured'
     : secret.startsWith('sk_live_')
     ? 'live'
@@ -293,7 +299,8 @@ export function getPaystackPublicConfig(): PaystackConfigStatus {
 
   return {
     enabled,
-    publicKey,
+    comingSoon: !enabled,
+    publicKey: enabled ? publicKey : '',
     mode,
     currency: getPaystackCurrency(),
     channels: [...DEFAULT_PAYSTACK_CHANNELS],
@@ -524,6 +531,7 @@ export default {
   generatePaystackReference,
   toSubunit,
   isPaystackConfigured,
+  isInternationalPaymentsEnabled,
   getPaystackPublicConfig,
   getPaystackCurrency,
   getPaystackCallbackUrl,

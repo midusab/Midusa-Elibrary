@@ -37,6 +37,8 @@ import type { CartItem, FlashPricing } from '../types';
 
 type PaymentMethodTab = 'mpesa' | 'paystack';
 
+const INTERNATIONAL_PAYMENTS_ENABLED = false;
+
 interface PurchasedBookItem {
   id: string;
   title: string;
@@ -144,7 +146,7 @@ export default function Checkout() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodTab>(() =>
-    isKenya ? 'mpesa' : 'paystack'
+    INTERNATIONAL_PAYMENTS_ENABLED && !isKenya ? 'paystack' : 'mpesa'
   );
   const userToggledMethodRef = useRef(false);
   const [buyerEmail, setBuyerEmail] = useState<string>(user?.email || '');
@@ -183,9 +185,9 @@ export default function Checkout() {
   // Auto-select payment gateway based on explicit IP geolocation (unless user already switched manually)
   useEffect(() => {
     if (userToggledMethodRef.current) return;
-    if (!isKenya && paymentConfig?.paystack?.enabled) {
+    if (INTERNATIONAL_PAYMENTS_ENABLED && !isKenya && paymentConfig?.paystack?.enabled) {
       setPaymentMethod('paystack');
-    } else if (isKenya) {
+    } else {
       setPaymentMethod('mpesa');
     }
   }, [isKenya, paymentConfig?.paystack?.enabled]);
@@ -385,6 +387,10 @@ export default function Checkout() {
     );
 
     if (paymentMethod === 'paystack') {
+      if (!INTERNATIONAL_PAYMENTS_ENABLED) {
+        error('International card & Paystack payments are coming soon. Please use M-Pesa for now.');
+        return;
+      }
       const cleanEmail = buyerEmail.trim().toLowerCase();
       if (!isValidEmail(cleanEmail)) {
         setEmailError('Enter a valid email address for your receipt');
@@ -916,30 +922,50 @@ export default function Checkout() {
                 )}
               </div>
 
-              {/* ── Option 2: Debit / Credit Card & Apple Pay (Paystack International) ── */}
+              {/* ── Option 2: Debit / Credit Card & Apple Pay (Coming Soon) ── */}
               <div
                 className={`transition-colors ${
-                  paymentMethod === 'paystack' ? 'bg-white' : 'bg-[#fafafa]/60 hover:bg-[#f8f9fa]'
+                  !INTERNATIONAL_PAYMENTS_ENABLED
+                    ? 'bg-[#f8f9fa] opacity-80'
+                    : paymentMethod === 'paystack'
+                    ? 'bg-white'
+                    : 'bg-[#fafafa]/60 hover:bg-[#f8f9fa]'
                 }`}
               >
                 <button
                   type="button"
+                  disabled={!INTERNATIONAL_PAYMENTS_ENABLED}
                   onClick={() => {
+                    if (!INTERNATIONAL_PAYMENTS_ENABLED) return;
                     userToggledMethodRef.current = true;
                     setPaymentMethod('paystack');
                     setPhoneError('');
                   }}
-                  aria-expanded={paymentMethod === 'paystack'}
-                  className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left cursor-pointer"
+                  aria-expanded={INTERNATIONAL_PAYMENTS_ENABLED && paymentMethod === 'paystack'}
+                  className={`w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left ${
+                    INTERNATIONAL_PAYMENTS_ENABLED ? 'cursor-pointer' : 'cursor-not-allowed'
+                  }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <RadioDot selected={paymentMethod === 'paystack'} accent="blue" />
+                    <RadioDot
+                      selected={INTERNATIONAL_PAYMENTS_ENABLED && paymentMethod === 'paystack'}
+                      accent="blue"
+                    />
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#202124] font-display">
-                        Card, Apple Pay &amp; Global
-                      </p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-sm font-semibold text-[#202124] font-display">
+                          Card, Apple Pay &amp; Global
+                        </p>
+                        {!INTERNATIONAL_PAYMENTS_ENABLED && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#E8F3FF] text-[#1063B0] text-[10px] font-semibold">
+                            Coming soon
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-[#64748b] truncate">
-                        Visa, Mastercard, Apple Pay via Paystack
+                        {INTERNATIONAL_PAYMENTS_ENABLED
+                          ? 'Visa, Mastercard, Apple Pay via Paystack'
+                          : 'Visa, Mastercard, Apple Pay · Coming soon'}
                       </p>
                     </div>
                   </div>
@@ -947,7 +973,7 @@ export default function Checkout() {
                 </button>
 
                 {/* Inline Expanded Paystack Input */}
-                {paymentMethod === 'paystack' && (
+                {INTERNATIONAL_PAYMENTS_ENABLED && paymentMethod === 'paystack' && (
                   <div className="px-4 sm:px-5 pb-5 pt-1 pl-12 sm:pl-[52px] space-y-3.5">
                     <div>
                       <div className="flex items-center justify-between mb-1.5">

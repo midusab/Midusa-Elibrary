@@ -202,6 +202,14 @@ const registerC2bUrl = async (req, res) => {
 // Initialize Paystack International Payment (Cards, Apple Pay, Mobile Money)
 const initiatePaystack = async (req, res) => {
   try {
+    const paystack = require('./paystack');
+    if (!paystack.isInternationalPaymentsEnabled()) {
+      return res.status(503).json({
+        error: 'International card & Paystack payments are coming soon. Please use M-Pesa for now.',
+        code: 'COMING_SOON',
+      });
+    }
+
     const { orderId, email, amount, callbackUrl, displayCurrency } = req.body || {};
     const userId = req.user?.id;
     const effectiveEmail = email || req.user?.email;
