@@ -65,36 +65,28 @@ export const BookShelfSkeleton = () => {
  */
 export const HeroCarouselSkeleton = () => {
   return (
-    <div className="relative bg-[#090b10] min-h-[450px] sm:min-h-[530px] lg:min-h-[580px] flex flex-col justify-between overflow-hidden">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 pt-10 pb-8 w-full flex-1 flex flex-col justify-between gap-8">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center my-auto">
-          <div className="md:col-span-7 space-y-4">
-            <div className="flex gap-2">
-              <LoadingSkeleton className="h-6 w-28 rounded-md bg-white/10 before:via-white/15" />
-              <LoadingSkeleton className="h-6 w-14 rounded-md bg-white/10 before:via-white/15" />
-              <LoadingSkeleton className="h-6 w-16 rounded-md bg-white/10 before:via-white/15" />
-            </div>
-            <LoadingSkeleton className="h-11 sm:h-14 w-4/5 rounded-xl bg-white/10 before:via-white/15" />
-            <LoadingSkeleton className="h-4 w-1/2 rounded-md bg-white/10 before:via-white/15" />
-            <LoadingSkeleton className="h-4 w-full max-w-xl rounded-md bg-white/10 before:via-white/15" />
-            <LoadingSkeleton className="h-4 w-3/4 max-w-lg rounded-md bg-white/10 before:via-white/15" />
-            <div className="flex gap-3 pt-2">
-              <LoadingSkeleton className="h-12 w-40 rounded-xl bg-white/15 before:via-white/20" />
-              <LoadingSkeleton className="h-12 w-32 rounded-xl bg-white/10 before:via-white/15" />
-              <LoadingSkeleton className="h-12 w-24 rounded-xl bg-white/10 before:via-white/15" />
-            </div>
+    <div className="relative bg-[#090b10] min-h-[430px] sm:min-h-[510px] lg:min-h-[560px] flex flex-col justify-end overflow-hidden">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-16 pb-10 w-full space-y-6">
+        <div className="max-w-2xl space-y-4">
+          <LoadingSkeleton className="h-11 sm:h-14 w-4/5 rounded-xl bg-white/10 before:via-white/15" />
+          <LoadingSkeleton className="h-4 w-40 rounded-md bg-white/10 before:via-white/15" />
+          <div className="flex items-center gap-3">
+            <LoadingSkeleton className="h-8 w-28 rounded-lg bg-white/10 before:via-white/15" />
+            <LoadingSkeleton className="h-7 w-16 rounded-full bg-white/10 before:via-white/15" />
           </div>
-          <div className="hidden md:flex md:col-span-5 justify-end">
-            <LoadingSkeleton className="w-52 lg:w-[260px] aspect-[3/4] rounded-2xl bg-white/10 before:via-white/15 shadow-2xl" />
+          <LoadingSkeleton className="h-4 w-full max-w-xl rounded-md bg-white/10 before:via-white/15" />
+          <LoadingSkeleton className="h-4 w-3/4 max-w-lg rounded-md bg-white/10 before:via-white/15" />
+          <div className="flex gap-3 pt-2">
+            <LoadingSkeleton className="h-11 w-36 rounded-full bg-white/15 before:via-white/20" />
+            <LoadingSkeleton className="h-11 w-28 rounded-full bg-white/10 before:via-white/15" />
+            <LoadingSkeleton className="h-11 w-24 rounded-full bg-white/10 before:via-white/15" />
           </div>
         </div>
-        <div className="pt-3 border-t border-white/10 flex items-center gap-3 overflow-hidden">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <LoadingSkeleton
-              key={i}
-              className="h-14 w-12 sm:w-44 rounded-xl bg-white/10 before:via-white/15 flex-shrink-0"
-            />
-          ))}
+        <div className="flex items-center gap-2 pt-1">
+          <LoadingSkeleton className="h-1.5 w-9 rounded-full bg-white/20 before:via-white/25" />
+          <LoadingSkeleton className="h-1.5 w-2.5 rounded-full bg-white/10 before:via-white/15" />
+          <LoadingSkeleton className="h-1.5 w-2.5 rounded-full bg-white/10 before:via-white/15" />
+          <LoadingSkeleton className="h-1.5 w-2.5 rounded-full bg-white/10 before:via-white/15" />
         </div>
       </div>
     </div>

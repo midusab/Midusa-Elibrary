@@ -165,7 +165,7 @@ export default function BookCard({ book, onAddToCart }: BookCardProps) {
               {formatPrice(finalPrice)}
             </span>
             {hasDiscount && finalOriginalPrice > finalPrice && (
-              <span className="text-[11px] text-[#64748b] line-through">
+              <span className="text-[11px] font-medium text-[#F40009] line-through">
                 {formatPrice(finalOriginalPrice)}
               </span>
             )}
