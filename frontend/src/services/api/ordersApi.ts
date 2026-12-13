@@ -22,12 +22,12 @@ export async function quoteOrder(items: any[], token?: string) {
 /**
  * Create Order in backend database
  */
-export async function createOrder(orderData, token) {
+export async function createOrder(orderData: any, token?: string) {
   const res = await fetch(`${API_BASE_URL}/orders`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...authHeader(token)
+      ...(token ? authHeader(token) : {})
     },
     body: JSON.stringify(orderData)
   });
@@ -36,6 +36,26 @@ export async function createOrder(orderData, token) {
     throw new Error(err.details || err.error || 'Failed to create order');
   }
   return res.json();
+}
+
+/**
+ * Claim a completed guest M-Pesa order into the newly signed-in user's permanent library
+ */
+export async function claimGuestOrder(orderId: string, guestOrderToken: string, token: string) {
+  const res = await fetch(`${API_BASE_URL}/orders/${encodeURIComponent(orderId)}/claim`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeader(token),
+      'x-guest-order-token': guestOrderToken,
+    },
+    body: JSON.stringify({ guestOrderToken }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Failed to save books to your library');
+  }
+  return data;
 }
 
 /**

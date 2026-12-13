@@ -95,7 +95,8 @@ const getPaymentStatus = async (req, res) => {
       return res.status(400).json({ error: 'Payment ID or CheckoutRequestID is required' });
     }
 
-    const payment = await paymentService.checkPaymentStatus(id, req.user);
+    const guestToken = req.header('x-guest-order-token') || req.query?.guestToken || null;
+    const payment = await paymentService.checkPaymentStatus(id, req.user, guestToken);
     res.status(200).json({
       success: true,
       payment,

@@ -10,7 +10,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Info,
-  ShoppingCart,
+  Zap,
   Star,
   Check,
   Plus,
@@ -125,18 +125,12 @@ export default function HeroCarousel({
     return () => clearTimeout(timer);
   }, [currentIndex, isPaused, total]);
 
-  const handleQuickAdd = (e: MouseEvent<HTMLButtonElement>, book: Book) => {
+  const handleQuickBuy = (e: MouseEvent<HTMLButtonElement>, book: Book) => {
     e.preventDefault();
     e.stopPropagation();
     if (onAddToCart) onAddToCart(book);
     setAddedIds((prev) => ({ ...prev, [book.id]: true }));
-    success('Added to cart', {
-      label: 'View cart',
-      onClick: () => navigate('/cart'),
-    });
-    setTimeout(() => {
-      setAddedIds((prev) => ({ ...prev, [book.id]: false }));
-    }, 1800);
+    navigate('/checkout');
   };
 
   const handleToggleList = (e: MouseEvent<HTMLButtonElement>, book: Book) => {
@@ -286,7 +280,7 @@ export default function HeroCarousel({
               <div className="flex items-center flex-wrap gap-2.5 sm:gap-3 pt-1.5">
                 <button
                   type="button"
-                  onClick={(e) => handleQuickAdd(e, currentBook)}
+                  onClick={(e) => handleQuickBuy(e, currentBook)}
                   className={`inline-flex items-center justify-center gap-2 px-5 sm:px-7 min-h-[44px] py-2.5 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer active:scale-[0.98] ${
                     addedIds[currentBook.id]
                       ? 'bg-[#16a34a] text-white shadow-[0_6px_20px_rgba(22,163,74,0.4)]'
@@ -296,12 +290,12 @@ export default function HeroCarousel({
                   {addedIds[currentBook.id] ? (
                     <>
                       <Check className="w-4 h-4 stroke-[2.5]" />
-                      <span>Added</span>
+                      <span>Opening Checkout…</span>
                     </>
                   ) : (
                     <>
-                      <ShoppingCart className="w-4 h-4" />
-                      <span>Buy · {formatPrice(currentBook.price)}</span>
+                      <Zap className="w-4 h-4 fill-white" />
+                      <span>Buy Now · {formatPrice(currentBook.price)}</span>
                     </>
                   )}
                 </button>

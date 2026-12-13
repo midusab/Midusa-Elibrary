@@ -2,6 +2,7 @@ const { prisma } = require('../config/database');
 const mpesa = require('./mpesa');
 const paystack = require('./paystack');
 const { repriceSingleBookFromBehavior } = require('../services/pricingEngine');
+const { resolveSignedPdfUrl, verifyGuestOrderToken } = require('../utils/pdfAccess');
 
 /**
  * Payment Business Logic Service
@@ -288,7 +289,7 @@ async function handleMpesaCallback(callbackBody) {
 /**
  * Check Payment Status (by payment ID or CheckoutRequestID)
  */
-async function checkPaymentStatus(identifier, user = null) {
+async function checkPaymentStatus(identifier, user = null, guestToken = null) {
   // Query by payment ID (if UUID) or checkout_request_id
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(identifier || ''));
   const where = isUuid
@@ -315,10 +316,17 @@ async function checkPaymentStatus(identifier, user = null) {
     throw new Error('Payment not found');
   }
 
-  // Check authorization — allow admin, or match by userId or user email
+  const hasValidGuestToken = Boolean(
+    guestToken && payment.order_id && verifyGuestOrderToken(payment.order_id, guestToken)
+  );
+
+  // Check authorization — allow admin, matching user, or valid signed guest order token
+  let isAuthorizedOwner = hasValidGuestToken;
   if (user && payment.user_id) {
     const isAdmin = typeof user === 'object' && user.role === 'admin';
-    if (!isAdmin) {
+    if (isAdmin) {
+      isAuthorizedOwner = true;
+    } else {
       const userId = typeof user === 'string' ? user : user.id;
       const userEmail = typeof user === 'object' ? user.email : null;
 
@@ -329,10 +337,13 @@ async function checkPaymentStatus(identifier, user = null) {
         payment.users.email.trim().toLowerCase() === String(userEmail).trim().toLowerCase()
       );
 
-      if (!matchesId && !matchesEmail) {
+      if (!matchesId && !matchesEmail && !hasValidGuestToken) {
         throw new Error('Unauthorized to view this payment');
       }
+      isAuthorizedOwner = matchesId || matchesEmail || hasValidGuestToken;
     }
+  } else if (user && !payment.user_id && typeof user === 'object' && user.role === 'admin') {
+    isAuthorizedOwner = true;
   }
 
   // If still pending and has CheckoutRequestID/reference, verify with the appropriate provider
@@ -374,25 +385,27 @@ async function checkPaymentStatus(identifier, user = null) {
 
             for (const item of orderItems) {
               try {
-                await prisma.purchases.upsert({
-                  where: {
-                    user_id_book_id: {
+                if (payment.user_id) {
+                  await prisma.purchases.upsert({
+                    where: {
+                      user_id_book_id: {
+                        user_id: payment.user_id,
+                        book_id: item.book_id,
+                      },
+                    },
+                    update: {
+                      order_id: payment.order_id,
+                      payment_id: payment.id,
+                    },
+                    create: {
                       user_id: payment.user_id,
                       book_id: item.book_id,
+                      order_id: payment.order_id,
+                      payment_id: payment.id,
+                      price: item.price || 0,
                     },
-                  },
-                  update: {
-                    order_id: payment.order_id,
-                    payment_id: payment.id,
-                  },
-                  create: {
-                    user_id: payment.user_id,
-                    book_id: item.book_id,
-                    order_id: payment.order_id,
-                    payment_id: payment.id,
-                    price: item.price || 0,
-                  },
-                });
+                  });
+                }
 
                 await updateBookBestsellerStatus(item.book_id);
                 repriceSingleBookFromBehavior(item.book_id).catch(() => {});
@@ -470,20 +483,24 @@ async function checkPaymentStatus(identifier, user = null) {
     }
   }
 
-  // 🔒 CRITICAL: Sanitize returned order items so pdf_url is NEVER leaked unless payment is confirmed completed
+  // 🔒 CRITICAL: Sanitize & sign returned order items so pdf_url is ONLY released when completed & authorized
   if (payment?.orders?.items && Array.isArray(payment.orders.items)) {
-    const isCompleted = payment.status === 'completed';
-    payment.orders.items = payment.orders.items.map(item => ({
-      ...item,
-      books: item.books ? {
-        id: item.books.id,
-        title: item.books.title,
-        author: item.books.author,
-        cover_url: item.books.cover_url,
-        price: item.books.price,
-        pdf_url: isCompleted ? item.books.pdf_url : null,
-      } : null,
-    }));
+    const canReleasePdfs = payment.status === 'completed' && isAuthorizedOwner;
+    payment.orders.items = await Promise.all(
+      payment.orders.items.map(async (item) => ({
+        ...item,
+        books: item.books ? {
+          id: item.books.id,
+          title: item.books.title,
+          author: item.books.author,
+          cover_url: item.books.cover_url,
+          price: item.books.price,
+          pdf_url: canReleasePdfs && item.books.pdf_url
+            ? await resolveSignedPdfUrl(item.books.pdf_url)
+            : null,
+        } : null,
+      }))
+    );
   }
 
   return payment;

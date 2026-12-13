@@ -2,7 +2,7 @@ const { prisma } = require('../config/database');
 const paymentService = require('../payment/payment.service');
 const paystack = require('../payment/paystack');
 const { getDiscountedPriceForBook } = require('./flashSaleController');
-const { resolveSignedPdfUrl } = require('../utils/pdfAccess');
+const { resolveSignedPdfUrl, signGuestOrderToken, verifyGuestOrderToken } = require('../utils/pdfAccess');
 
 const isUuid = (str) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str || ''));
@@ -334,9 +334,11 @@ const createOrder = async (req, res) => {
     }
 
     // Format response to match frontend expectations
+    const guestOrderToken = !dbUserId ? signGuestOrderToken(order.id) : null;
     const formattedOrder = {
       ...order,
       userId: order.user_id,
+      guestOrderToken,
       createdAt: order.created_at,
       updatedAt: order.updated_at,
       items: (order.items || []).map(it => {
@@ -723,6 +725,91 @@ const deleteUserOrder = async (req, res) => {
   }
 };
 
+// Claim a completed Guest M-Pesa Express order into the authenticated user's permanent library
+const claimGuestOrder = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const guestOrderToken =
+      req.body?.guestOrderToken || req.header('x-guest-order-token') || '';
+
+    if (!id || !isUuid(id)) {
+      return res.status(400).json({ error: 'Invalid order ID' });
+    }
+    if (!verifyGuestOrderToken(id, guestOrderToken)) {
+      return res.status(403).json({ error: 'Invalid or expired guest order token.' });
+    }
+
+    const dbUserId = await resolveDbUserId(req.user);
+    if (!dbUserId) {
+      return res.status(401).json({ error: 'Sign in required to save books to your library.' });
+    }
+
+    const order = await prisma.orders.findUnique({
+      where: { id },
+      include: {
+        items: true,
+        payments: { orderBy: { created_at: 'desc' }, take: 1 },
+      },
+    });
+
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+    if (order.user_id && order.user_id !== dbUserId) {
+      return res.status(403).json({ error: 'This order is already linked to another account.' });
+    }
+    if (order.status !== 'completed' && order.status !== 'success') {
+      return res.status(400).json({ error: 'Only completed orders can be saved to your library.' });
+    }
+
+    const latestPayment = order.payments?.[0] || null;
+
+    await prisma.orders.update({
+      where: { id: order.id },
+      data: { user_id: dbUserId },
+    });
+
+    if (latestPayment && !latestPayment.user_id) {
+      await prisma.payments.update({
+        where: { id: latestPayment.id },
+        data: { user_id: dbUserId },
+      });
+    }
+
+    for (const item of order.items || []) {
+      await prisma.purchases.upsert({
+        where: {
+          user_id_book_id: {
+            user_id: dbUserId,
+            book_id: item.book_id,
+          },
+        },
+        update: {
+          order_id: order.id,
+          payment_id: latestPayment?.id || null,
+          price: item.price || 0,
+        },
+        create: {
+          user_id: dbUserId,
+          book_id: item.book_id,
+          order_id: order.id,
+          payment_id: latestPayment?.id || null,
+          price: item.price || 0,
+        },
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Your purchased eBooks have been saved to My Library!',
+      savedCount: (order.items || []).length,
+    });
+  } catch (error) {
+    console.error('Error claiming guest order:', error);
+    return res.status(500).json({ error: 'Failed to save order to your library.' });
+  }
+};
+
 module.exports = {
   quoteOrder,
   createOrder,
@@ -731,5 +818,6 @@ module.exports = {
   getOrderById,
   updateOrderStatus,
   getAllOrders,
-  deleteUserOrder
+  deleteUserOrder,
+  claimGuestOrder
 };

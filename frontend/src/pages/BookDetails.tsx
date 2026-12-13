@@ -26,7 +26,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useFlashSale } from '../context/FlashSaleContext';
-import { Flame } from 'lucide-react';
+import { Flame, Zap } from 'lucide-react';
 import BookCard from '../components/books/BookCard';
 import SEO from '../components/seo/SEO';
 
@@ -227,6 +227,21 @@ export default function BookDetails() {
     setTimeout(() => setIsAdded(false), 2000);
   };
 
+  // 1-Tap Instant Buy: add book if not in cart and go directly to Guest M-Pesa Express Checkout
+  const handleBuyNow = () => {
+    const alreadyInCart = Array.isArray(cart) && cart.some((item) => item.id === book.id);
+    if (!alreadyInCart) {
+      addToCart({
+        ...book,
+        price: book.price,
+        originalPrice: book.price,
+        discountPercent: 0,
+        isFlashSale: false
+      });
+    }
+    navigate('/checkout');
+  };
+
   const handleFavorite = () => {
     if (book) {
       toggleWishlist(book);
@@ -310,7 +325,7 @@ export default function BookDetails() {
   const bookSeo = buildBookSeo(book, effectivePrice, reviewsList);
 
   return (
-    <div className="min-h-screen py-6 sm:py-10">
+    <div className="min-h-screen py-6 pb-24 sm:py-10">
       <SEO {...bookSeo} />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         
@@ -462,7 +477,7 @@ export default function BookDetails() {
                       </span>
                       {flashPricing ? (
                         <>
-                          <span className="text-base text-[#64748b] line-through">
+                          <span className="text-base font-medium text-[#F40009] line-through">
                             {formatPrice(flashPricing.originalPrice)}
                           </span>
                           <span className="text-xs font-semibold text-[#16a34a] bg-[#16a34a]/10 px-2.5 py-0.5 rounded-full">
@@ -472,7 +487,7 @@ export default function BookDetails() {
                       ) : (
                         book.discountPercent > 0 && book.originalPrice > book.price && (
                           <>
-                            <span className="text-base text-[#64748b] line-through">
+                            <span className="text-base font-medium text-[#F40009] line-through">
                               {formatPrice(book.originalPrice)}
                             </span>
                             <span className="text-xs font-semibold text-[#16a34a] bg-[#16a34a]/10 px-2.5 py-0.5 rounded-full">
@@ -485,47 +500,46 @@ export default function BookDetails() {
                   </div>
                 </div>
 
-                {/* Material 3 Pill Purchase Buttons */}
-                <div className="flex flex-col sm:flex-row gap-3">
+                {/* 1-Tap Instant Buy + Add to Cart Pill Buttons */}
+                <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
                   <button
                     type="button"
-                    className={`flex-1 py-3 px-6 rounded-full text-sm font-semibold cursor-pointer transition-all flex items-center justify-center text-white active:scale-[0.98] ${
+                    onClick={handleBuyNow}
+                    className="flex-1 py-3.5 px-6 rounded-full text-sm font-bold cursor-pointer transition-all flex items-center justify-center gap-2 bg-[#1E90FF] hover:bg-[#167CD9] text-white shadow-[0_6px_18px_rgba(30,144,255,0.3)] active:scale-[0.98]"
+                  >
+                    <Zap className="w-4 h-4 fill-white" />
+                    <span>Buy Now · {formatPrice(effectivePrice)}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`py-3.5 px-5 rounded-full text-sm font-semibold cursor-pointer transition-all flex items-center justify-center flex-shrink-0 active:scale-[0.98] ${
                       isAdded
-                        ? 'bg-[#16a34a] hover:bg-[#15803d]'
-                        : 'bg-[#1E90FF] hover:bg-[#167CD9]'
+                        ? 'bg-[#16a34a] text-white'
+                        : 'bg-[#f1f3f4] hover:bg-[#e8eaed] text-[#202124]'
                     }`}
                     onClick={handleAddToCart}
                   >
                     {isAdded ? (
                       <>
-                        <FiCheck className="mr-2 w-4 h-4" />
-                        Added to cart · {formatPrice(effectivePrice)}
+                        <FiCheck className="mr-1.5 w-4 h-4" />
+                        <span>Added</span>
                       </>
                     ) : (
                       <>
-                        <FiShoppingCart className="mr-2 w-4 h-4" />
-                        Add to cart · {formatPrice(effectivePrice)}
+                        <FiShoppingCart className="mr-1.5 w-4 h-4 text-[#1E90FF]" />
+                        <span>Add to cart</span>
                       </>
                     )}
                   </button>
-
-                  {(isAdded || (cart && cart.some(item => item.id === book?.id))) && (
-                    <Link
-                      to="/cart"
-                      className="py-3 px-6 rounded-full text-sm font-medium transition-all flex items-center justify-center bg-[#f1f3f4] hover:bg-[#e8eaed] text-[#202124] cursor-pointer flex-shrink-0"
-                    >
-                      <FiShoppingCart className="mr-2 w-4 h-4 text-[#1E90FF]" />
-                      <span>View cart</span>
-                    </Link>
-                  )}
                 </div>
 
-                <div className="mt-4 pt-4 border-t border-[#e8eaed] flex items-center justify-between text-xs text-[#64748b]">
+                <div className="mt-4 pt-4 border-t border-[#e8eaed] flex items-center justify-between flex-wrap gap-2 text-xs text-[#64748b]">
                   <div className="flex items-center gap-1.5">
-                    <FiShield className="text-[#16a34a] w-4 h-4" />
-                    <span>M-PESA checkout · Instant delivery</span>
+                    <FiShield className="text-[#16a34a] w-4 h-4 flex-shrink-0" />
+                    <span>No account needed · Instant PDF after M-Pesa PIN</span>
                   </div>
-                  <span>Lifetime access</span>
+                  <span className="font-medium text-[#202124]">Lifetime access</span>
                 </div>
               </div>
 
@@ -822,6 +836,44 @@ export default function BookDetails() {
           )}
         </section>
 
+        </div>
+      </div>
+
+      {/* ── Sticky Mobile Thumb-Zone 1-Tap Buy Now Bar ── */}
+      <div
+        className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#e2e8f0] px-4 py-3 shadow-[0_-6px_24px_rgba(15,23,42,0.08)]"
+        style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] text-[#64748b] truncate leading-tight">{book.title}</p>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-base font-extrabold text-[#202124] font-display">
+                {formatPrice(effectivePrice)}
+              </span>
+              {flashPricing ? (
+                <span className="text-xs font-medium text-[#F40009] line-through">
+                  {formatPrice(flashPricing.originalPrice)}
+                </span>
+              ) : (
+                book.discountPercent > 0 &&
+                book.originalPrice > book.price && (
+                  <span className="text-xs font-medium text-[#F40009] line-through">
+                    {formatPrice(book.originalPrice)}
+                  </span>
+                )
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleBuyNow}
+            className="inline-flex items-center justify-center gap-1.5 px-5 min-h-[44px] rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-sm font-bold shadow-sm active:scale-[0.98] flex-shrink-0 cursor-pointer"
+          >
+            <Zap className="w-4 h-4 fill-white" />
+            <span>Buy Now</span>
+          </button>
         </div>
       </div>
     </div>

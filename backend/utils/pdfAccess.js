@@ -27,6 +27,43 @@ function verifyFileDownloadToken(fileId, expRaw, sigRaw) {
   }
 }
 
+const GUEST_ORDER_TOKEN_TTL_SECONDS = 24 * 60 * 60; // 24 hours
+
+/**
+ * Issues a 24-hour HMAC-signed guest access token bound strictly to a single order ID.
+ * Enables secure Guest M-Pesa Express polling, instant PDF download, and optional post-purchase claim.
+ */
+function signGuestOrderToken(orderId, ttlSeconds = GUEST_ORDER_TOKEN_TTL_SECONDS) {
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const sig = crypto
+    .createHmac('sha256', getJwtSecret())
+    .update(`guest-order:${orderId}:${exp}`)
+    .digest('hex');
+  return `${exp}.${sig}`;
+}
+
+function verifyGuestOrderToken(orderId, rawToken) {
+  if (!orderId || !rawToken || typeof rawToken !== 'string') return false;
+  const parts = rawToken.trim().split('.');
+  if (parts.length !== 2) return false;
+  const exp = Number(parts[0]);
+  const sigRaw = parts[1];
+  if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000) || !sigRaw) {
+    return false;
+  }
+  const expected = crypto
+    .createHmac('sha256', getJwtSecret())
+    .update(`guest-order:${orderId}:${exp}`)
+    .digest('hex');
+  try {
+    const a = Buffer.from(sigRaw, 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Converts a stored PDF URL (Supabase Storage or /api/upload/file/:id) into a
  * short-lived (15-minute) cryptographically signed download URL so links cannot
@@ -72,4 +109,6 @@ module.exports = {
   resolveSignedPdfUrl,
   signFileDownloadToken,
   verifyFileDownloadToken,
+  signGuestOrderToken,
+  verifyGuestOrderToken,
 };

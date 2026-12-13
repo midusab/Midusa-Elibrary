@@ -118,9 +118,16 @@ export async function verifyPaystackPayment(reference: string, token?: string) {
 /**
  * Poll payment status by payment ID or CheckoutRequestID / Paystack reference
  */
-export async function getPaymentStatus(paymentId: string, token?: string) {
+export async function getPaymentStatus(
+  paymentId: string,
+  token?: string,
+  guestOrderToken?: string | null
+) {
   const res = await fetch(`${API_BASE_URL}/payments/status/${encodeURIComponent(paymentId)}`, {
-    headers: { ...authHeader(token) },
+    headers: {
+      ...(token ? authHeader(token) : {}),
+      ...(guestOrderToken ? { 'x-guest-order-token': guestOrderToken } : {}),
+    },
     cache: 'no-store',
   });
   if (!res.ok) return null;

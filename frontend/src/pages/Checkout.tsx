@@ -29,6 +29,7 @@ import {
   quoteOrder,
   verifyPaystackPayment,
   getPaymentStatus,
+  claimGuestOrder,
 } from '../services/api';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../utils/imageUrl';
 import SEO from '../components/seo/SEO';
@@ -169,6 +170,9 @@ export default function Checkout() {
   const [purchasedBooks, setPurchasedBooks] = useState<PurchasedBookItem[]>([]);
   const [confirmedReceipt, setConfirmedReceipt] = useState<string | null>(null);
   const [confirmedMethod, setConfirmedMethod] = useState<PaymentMethodTab>('mpesa');
+  const [guestClaimInfo, setGuestClaimInfo] = useState<{ orderId: string; token: string } | null>(null);
+  const [guestClaimSaved, setGuestClaimSaved] = useState(false);
+  const [isClaimingGuest, setIsClaimingGuest] = useState(false);
 
   const [pendingPaymentId, setPendingPaymentId] = useState<string | null>(null);
   const [isPolling, setIsPolling] = useState(false);
@@ -321,7 +325,32 @@ export default function Checkout() {
     };
   }, []);
 
-  const startPolling = (paymentId: string) => {
+  // Automatically save guest purchase to permanent library if user signs in right after paying
+  useEffect(() => {
+    if (!orderComplete || !user?.token || !guestClaimInfo || guestClaimSaved || isClaimingGuest) {
+      return;
+    }
+    let active = true;
+    setIsClaimingGuest(true);
+    claimGuestOrder(guestClaimInfo.orderId, guestClaimInfo.token, user.token)
+      .then(() => {
+        if (!active) return;
+        setGuestClaimSaved(true);
+        setGuestClaimInfo(null);
+        success('Saved to your permanent library!');
+      })
+      .catch((claimErr: unknown) => {
+        console.warn('Guest order claim notice:', claimErr);
+      })
+      .finally(() => {
+        if (active) setIsClaimingGuest(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [orderComplete, user?.token, guestClaimInfo, guestClaimSaved, isClaimingGuest, success]);
+
+  const startPolling = (paymentId: string, guestToken?: string | null) => {
     setIsPolling(true);
     setPollCount(0);
     let count = 0;
@@ -329,7 +358,7 @@ export default function Checkout() {
       count++;
       setPollCount(count);
       try {
-        const payment = await getPaymentStatus(paymentId, user?.token);
+        const payment = await getPaymentStatus(paymentId, user?.token, guestToken);
         if (!payment) return;
         if (payment.status === 'completed') {
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
@@ -339,7 +368,7 @@ export default function Checkout() {
           setPurchasedBooks(extractConfirmedBooks(payment));
           setOrderComplete(true);
           clearCart();
-          success('Payment confirmed');
+          success('Payment confirmed — your PDF is ready!');
         } else if (payment.status === 'failed') {
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
           setIsPolling(false);
@@ -374,12 +403,6 @@ export default function Checkout() {
   const isPhoneValid = phoneNumber.trim().length >= 9 && phoneValidation.valid;
 
   const submitCheckout = async () => {
-    if (!user) {
-      error('Sign in to complete checkout');
-      openAuthModal({ redirectPath: '/checkout' });
-      return;
-    }
-
     const orderItemsPayload = cartItems.map((item) =>
       item.isBundle
         ? { bundleId: item.bundleId || item.id, isBundle: true, quantity: item.quantity || 1 }
@@ -389,6 +412,11 @@ export default function Checkout() {
     if (paymentMethod === 'paystack') {
       if (!INTERNATIONAL_PAYMENTS_ENABLED) {
         error('International card & Paystack payments are coming soon. Please use M-Pesa for now.');
+        return;
+      }
+      if (!user) {
+        error('Sign in to complete card checkout');
+        openAuthModal({ redirectPath: '/checkout' });
         return;
       }
       const cleanEmail = buyerEmail.trim().toLowerCase();
@@ -449,15 +477,19 @@ export default function Checkout() {
           paymentMethod: 'mpesa',
           expectedTotal: syncedQuoteTotal,
         },
-        user.token
+        user?.token
       );
       if (orderResult?.amount !== undefined) {
         setSyncedQuoteTotal(Number(orderResult.amount));
       }
       const paymentId = orderResult.payment?.paymentId;
+      const guestToken = orderResult.guestOrderToken || null;
+      if (guestToken && orderResult.id) {
+        setGuestClaimInfo({ orderId: orderResult.id, token: guestToken });
+      }
       if (paymentId) {
         setPendingPaymentId(paymentId);
-        startPolling(paymentId);
+        startPolling(paymentId, guestToken);
       } else {
         throw new Error(
           orderResult.payment?.customerMessage ||
@@ -553,7 +585,9 @@ export default function Checkout() {
             Payment successful
           </h1>
           <p className="text-xs sm:text-sm text-[#64748b] mb-6">
-            Your eBooks are unlocked and saved to your library.
+            {user || guestClaimSaved
+              ? 'Your eBooks are unlocked and saved to your library.'
+              : 'Your eBooks are unlocked — tap below to download your PDF right now.'}
           </p>
 
           {confirmedReceipt && (
@@ -613,10 +647,38 @@ export default function Checkout() {
             )}
           </div>
 
+          {/* Optional Post-Purchase Account Save for Guest Buyers */}
+          {!user && guestClaimInfo && (
+            <div className="mb-5 p-4 rounded-xl bg-[#E8F3FF]/65 border border-[#1E90FF]/25 text-left">
+              <p className="text-xs font-semibold text-[#202124]">
+                Want to keep these books saved forever?
+              </p>
+              <p className="text-[11px] text-[#5f6368] mt-0.5 mb-3">
+                Sign in with Google to save your purchase permanently in My Library so you can re-download anytime.
+              </p>
+              <button
+                type="button"
+                onClick={() => openAuthModal({ redirectPath: null })}
+                className="w-full py-2.5 px-4 rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Save to My Library (Sign in with Google)
+              </button>
+            </div>
+          )}
+
+          {guestClaimSaved && (
+            <div className="mb-5 px-4 py-2.5 rounded-xl bg-[#16a34a]/10 border border-[#16a34a]/25 text-[#16a34a] text-xs font-semibold flex items-center justify-center gap-1.5">
+              <Check className="w-4 h-4 stroke-[2.5]" />
+              <span>Saved to your permanent library!</span>
+            </div>
+          )}
+
           <div className="pt-4 border-t border-[#e8eaed] flex items-center justify-center gap-5 text-xs">
-            <Link to="/dashboard" className="font-medium text-[#1E90FF] hover:underline">
-              My Library
-            </Link>
+            {(user || guestClaimSaved) && (
+              <Link to="/dashboard?tab=library" className="font-medium text-[#1E90FF] hover:underline">
+                My Library
+              </Link>
+            )}
             <Link to="/library" className="text-[#64748b] hover:text-[#202124]">
               Keep browsing
             </Link>
@@ -908,6 +970,12 @@ export default function Checkout() {
                       <p className="mt-1.5 text-xs text-[#dc2626] flex items-center gap-1.5">
                         <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                         <span>{phoneError}</span>
+                      </p>
+                    )}
+
+                    {!user && (
+                      <p className="mt-2 text-[11px] text-[#64748b]">
+                        No account needed — enter your number, approve the M-Pesa PIN prompt, and download immediately.
                       </p>
                     )}
                   </div>
