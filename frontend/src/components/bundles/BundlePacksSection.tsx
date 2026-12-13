@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Package, ShoppingCart, Check, BookOpen, Flame, Zap } from 'lucide-react';
+import { Package, ShoppingCart, Check, BookOpen, Flame } from 'lucide-react';
 import { getBundles } from '../../services/api';
 import { useCart } from '../../context/CartContext';
 import { useToast } from '../../context/ToastContext';
@@ -271,7 +271,7 @@ export default function BundlePacksSection({ className = '' }) {
                         onClick={() => handleInstantBuyBundle(bundle)}
                         className="px-4 py-2 min-h-[38px] rounded-full text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 bg-[#F40009] hover:bg-[#D60008] text-white shadow-[0_4px_14px_rgba(244,0,9,0.28)] active:scale-95"
                       >
-                        <Zap className="w-3.5 h-3.5 fill-white" />
+                        <ShoppingCart className="w-3.5 h-3.5" />
                         <span>Claim Pack</span>
                       </button>
                     </div>

@@ -26,7 +26,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useFlashSale } from '../context/FlashSaleContext';
-import { Flame, Zap } from 'lucide-react';
+import { Flame } from 'lucide-react';
 import BookCard from '../components/books/BookCard';
 import SEO from '../components/seo/SEO';
 
@@ -507,7 +507,7 @@ export default function BookDetails() {
                     onClick={handleBuyNow}
                     className="flex-1 py-3.5 px-6 rounded-full text-sm font-bold cursor-pointer transition-all flex items-center justify-center gap-2 bg-[#1E90FF] hover:bg-[#167CD9] text-white shadow-[0_6px_18px_rgba(30,144,255,0.3)] active:scale-[0.98]"
                   >
-                    <Zap className="w-4 h-4 fill-white" />
+                    <FiShoppingCart className="w-4 h-4" />
                     <span>Buy Now · {formatPrice(effectivePrice)}</span>
                   </button>
 
@@ -871,7 +871,7 @@ export default function BookDetails() {
             onClick={handleBuyNow}
             className="inline-flex items-center justify-center gap-1.5 px-5 min-h-[44px] rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-sm font-bold shadow-sm active:scale-[0.98] flex-shrink-0 cursor-pointer"
           >
-            <Zap className="w-4 h-4 fill-white" />
+            <FiShoppingCart className="w-4 h-4" />
             <span>Buy Now</span>
           </button>
         </div>

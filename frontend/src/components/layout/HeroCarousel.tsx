@@ -10,7 +10,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Info,
-  Zap,
+  ShoppingCart,
   Star,
   Check,
   Plus,
@@ -294,7 +294,7 @@ export default function HeroCarousel({
                     </>
                   ) : (
                     <>
-                      <Zap className="w-4 h-4 fill-white" />
+                      <ShoppingCart className="w-4 h-4" />
                       <span>Buy Now · {formatPrice(currentBook.price)}</span>
                     </>
                   )}
