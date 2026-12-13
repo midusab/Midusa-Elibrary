@@ -269,7 +269,7 @@ export default function Hero() {
         {(loading || featuredBooks.length > 0) && (
           <BookShelf
             title="Editor's choice"
-            subtitle="Hand-picked reads curated for you"
+            subtitle="Hand-picked reads selected for you"
             icon={Award}
             accentColor="#16a34a"
             books={featuredBooks}

@@ -78,7 +78,7 @@ export default function BundlePacksSection({ className = '' }) {
           </div>
           <div>
             <h2 className="text-lg sm:text-[21px] font-semibold text-[#202124] tracking-tight font-display">
-              Curated bundles
+              Value bundles
             </h2>
             <p className="text-xs text-[#64748b]">
               Save more by unlocking multi-book collections in one M-PESA checkout

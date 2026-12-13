@@ -34,13 +34,13 @@ export default function Categories() {
     <div className="min-h-screen py-10 sm:py-16">
       <SEO
         title="eBook Categories — Psychology, Finance, Business & Christianity | MidusaElibrary"
-        description="Explore curated eBook categories on MidusaElibrary. Top-rated reads in Personal Growth, Wealth Creation, Mindset, and Christian Faith with instant M-PESA delivery."
+        description="Explore top eBook categories on MidusaElibrary. Top-rated reads in Personal Growth, Wealth Creation, Mindset, and Christian Faith with instant M-PESA delivery."
         canonical="https://midusaelibrary.co.ke/categories"
         schema={{
           "@context": "https://schema.org",
           "@type": "CollectionPage",
           "name": "eBook Categories",
-          "description": "Explore curated eBook collections on MidusaElibrary.",
+          "description": "Explore top eBook collections on MidusaElibrary.",
           "url": "https://midusaelibrary.co.ke/categories"
         }}
       />
@@ -118,7 +118,7 @@ export default function Categories() {
                       </div>
 
                       <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                        <span className="text-slate-400 font-medium">Curated collection</span>
+                        <span className="text-slate-400 font-medium">Featured collection</span>
                         <span className="text-primary font-semibold flex items-center group-hover:translate-x-1 transition-transform">
                           Explore <FiArrowRight className="ml-1" />
                         </span>

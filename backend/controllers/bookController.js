@@ -446,7 +446,7 @@ const createBook = async (req, res) => {
         create: {
           name: catName,
           slug: slugify(catName, 60),
-          description: `Explore curated ${catName} eBooks at MidusaElibrary. Instant digital download in Kenya with automated M-PESA checkout.`
+          description: `Explore top ${catName} eBooks at MidusaElibrary. Instant digital download in Kenya with automated M-PESA checkout.`
         },
       });
       categoryId = cat.id;
@@ -617,7 +617,7 @@ const updateBook = async (req, res) => {
           create: {
             name: catName,
             slug: slugify(catName, 60),
-            description: `Explore curated ${catName} eBooks at MidusaElibrary. Instant digital download in Kenya with automated M-PESA checkout.`
+            description: `Explore top ${catName} eBooks at MidusaElibrary. Instant digital download in Kenya with automated M-PESA checkout.`
           },
         });
         data.category_id = cat.id;

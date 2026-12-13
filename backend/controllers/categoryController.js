@@ -209,7 +209,7 @@ const createCategory = async (req, res) => {
 
     const finalSlug = await generateUniqueCategorySlug(prisma, slug || name.trim());
     const finalDesc = String(description || '').trim() ||
-      `Explore curated ${name.trim()} eBooks at MidusaElibrary. Instant digital download in Kenya with automated M-PESA checkout.`;
+      `Explore top ${name.trim()} eBooks at MidusaElibrary. Instant digital download in Kenya with automated M-PESA checkout.`;
 
     const category = await prisma.categories.create({
       data: {

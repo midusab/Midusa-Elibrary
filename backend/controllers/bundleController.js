@@ -40,7 +40,7 @@ function formatBundle(bundle) {
     id: bundle.id,
     title: bundle.title,
     description: bundle.description || '',
-    category: bundle.category || (books[0]?.category || 'Curated Pack'),
+    category: bundle.category || (books[0]?.category || 'Value Pack'),
     bundlePrice,
     price: bundlePrice,
     totalIndividualPrice,
@@ -153,7 +153,7 @@ const saveBundle = async (req, res) => {
       ? Math.max(30, Math.round(totalIndividual * (1 - normalizedDiscount / 100)))
       : Math.max(10, Math.round(Number(bundlePrice) || totalIndividual));
 
-    const derivedCategory = String(category || '').trim() || selectedBooks[0]?.categories?.name || 'Curated Pack';
+    const derivedCategory = String(category || '').trim() || selectedBooks[0]?.categories?.name || 'Value Pack';
 
     let bundle;
     if (id && isUuid(id)) {
@@ -295,7 +295,7 @@ async function generateSmartBundlesFromBehavior() {
 
     if (catBooks.length < 2) continue;
 
-    const displayCat = catBooks[0].categories?.name || 'Curated';
+    const displayCat = catBooks[0].categories?.name || 'Featured';
     const bundleTitle = `${displayCat} Essentials Pack (${catBooks.length} eBooks)`;
     if (existingTitles.has(bundleTitle.toLowerCase())) continue;
 

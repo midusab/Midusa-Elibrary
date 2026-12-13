@@ -235,7 +235,7 @@ export default function Legal() {
               <section className="space-y-3">
                 <h3 className="text-base font-bold text-slate-900">1. Respect for Intellectual Property</h3>
                 <p className="text-sm text-slate-600">
-                  MidusaElibrary strictly respects the rights of writers, creators, and publishing houses. All titles in our catalog are curated for educational, developmental, and transformative reading.
+                  MidusaElibrary strictly respects the rights of writers, creators, and publishing houses. All titles in our catalog are selected for educational, developmental, and transformative reading.
                 </p>
               </section>
 

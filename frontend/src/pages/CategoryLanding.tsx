@@ -127,7 +127,7 @@ export default function CategoryLanding() {
   const seoTitle = category.seoTitle?.trim() || `${category.name} eBooks in Kenya | MidusaElibrary`;
   const introText =
     category.description?.trim() ||
-    `Explore curated ${category.name} eBooks on MidusaElibrary. Instant digital download in Kenya with automated M-PESA checkout.`;
+    `Explore top ${category.name} eBooks on MidusaElibrary. Instant digital download in Kenya with automated M-PESA checkout.`;
   const seoDesc = (category.seoDescription?.trim() || introText).slice(0, 160);
 
   const schema = {

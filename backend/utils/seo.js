@@ -319,7 +319,7 @@ function buildCategorySeoPayload(category, books = []) {
   const title = category.seo_title?.trim() || category.seoTitle?.trim()
     || `${category.name} eBooks in Kenya | MidusaElibrary`;
   const intro = (category.description || '').trim()
-    || `Explore curated ${category.name} eBooks at MidusaElibrary. Instant digital download in Kenya with automated M-PESA checkout.`;
+    || `Explore top ${category.name} eBooks at MidusaElibrary. Instant digital download in Kenya with automated M-PESA checkout.`;
   const description = truncateAtWord(
     category.seo_description?.trim() || category.seoDescription?.trim() || intro,
     160

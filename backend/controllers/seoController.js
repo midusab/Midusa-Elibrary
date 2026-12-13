@@ -261,7 +261,7 @@ const getSeoPageData = async (req, res) => {
         statusCode: 200,
         noindex: false,
         title: 'eBook Categories — Psychology, Finance, Self Improvement & More | MidusaElibrary',
-        description: 'Explore curated eBook categories on MidusaElibrary Kenya with instant M-PESA delivery.',
+        description: 'Explore top eBook categories on MidusaElibrary Kenya with instant M-PESA delivery.',
         canonicalUrl: `${SITE_ORIGIN}/categories`,
         ogType: 'website',
         ogImage: DEFAULT_OG_IMAGE,
