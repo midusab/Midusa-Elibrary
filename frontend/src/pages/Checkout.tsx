@@ -853,9 +853,6 @@ export default function Checkout() {
               <span className="text-sm font-bold text-[#202124] font-display">
                 {formatPrice(liveTotal)}
               </span>
-              {displayCurrency !== 'KES' && (
-                <span className="block text-[10px] text-[#64748b]">{formatKes(liveTotal)}</span>
-              )}
             </div>
           </button>
 
