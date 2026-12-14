@@ -15,6 +15,7 @@ router.delete('/:id', auth, orderController.deleteUserOrder);
 // Admin only routes
 router.get('/admin/all', adminAuth, orderController.getAllOrders);
 router.post('/admin/:id/assign', adminAuth, orderController.assignOrderToUser);
+router.delete('/admin/:id', adminAuth, orderController.adminDeleteOrder);
 router.put('/:id/status', adminAuth, orderController.updateOrderStatus);
 
 module.exports = router;

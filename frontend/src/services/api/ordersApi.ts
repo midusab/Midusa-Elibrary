@@ -204,3 +204,20 @@ export async function assignOrderToUser(orderId: string, email: string, token: s
   }
   return data;
 }
+
+/**
+ * Admin-only: permanently delete an order and its linked payment/item/purchase records
+ */
+export async function adminDeleteOrder(orderId: string, token: string) {
+  const res = await fetch(`${API_BASE_URL}/orders/admin/${encodeURIComponent(orderId)}`, {
+    method: 'DELETE',
+    headers: {
+      ...authHeader(token),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Failed to delete order');
+  }
+  return data;
+}

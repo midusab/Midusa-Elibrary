@@ -908,6 +908,45 @@ const assignOrderToUser = async (req, res) => {
   }
 };
 
+// Admin-only: delete any order (including related purchases, payments, and order_items)
+const adminDeleteOrder = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!id || !isUuid(id)) {
+      return res.status(400).json({ error: 'Invalid order ID' });
+    }
+
+    const order = await prisma.orders.findUnique({
+      where: { id },
+      include: {
+        payments: { select: { id: true } },
+      },
+    });
+
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    const paymentIds = (order.payments || []).map((p) => p.id);
+    const purchaseWhere =
+      paymentIds.length > 0
+        ? { OR: [{ order_id: id }, { payment_id: { in: paymentIds } }] }
+        : { order_id: id };
+
+    await prisma.$transaction([
+      prisma.purchases.deleteMany({ where: purchaseWhere }),
+      prisma.order_items.deleteMany({ where: { order_id: id } }),
+      prisma.payments.deleteMany({ where: { order_id: id } }),
+      prisma.orders.delete({ where: { id } }),
+    ]);
+
+    return res.json({ success: true, message: 'Order deleted.' });
+  } catch (error) {
+    console.error('Error deleting order (admin):', error);
+    return res.status(500).json({ error: 'Failed to delete order' });
+  }
+};
+
 module.exports = {
   quoteOrder,
   createOrder,
@@ -918,5 +957,6 @@ module.exports = {
   getAllOrders,
   deleteUserOrder,
   claimGuestOrder,
-  assignOrderToUser
+  assignOrderToUser,
+  adminDeleteOrder
 };

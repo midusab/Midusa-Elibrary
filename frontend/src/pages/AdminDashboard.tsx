@@ -23,6 +23,7 @@ import {
   syncBestsellers,
   autoPriceBooks,
   resetOrders,
+  adminDeleteOrder,
   uploadPdf,
   uploadImage
 } from '../services/api';
@@ -121,6 +122,7 @@ export default function AdminDashboard() {
   const [isAutoPricing, setIsAutoPricing] = useState(false);
   const [uploadStage, setUploadStage] = useState('idle'); // 'idle' | 'cover' | 'pdf' | 'saving'
   const [deletingId, setDeletingId] = useState(null);
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
   const [bookModalError, setBookModalError] = useState(null);
 
   // -------------------------------------------------------------
@@ -589,6 +591,25 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleDeleteOrder = async (order) => {
+    const isPaid = order?.status === 'completed' || order?.status === 'success';
+    const message = isPaid
+      ? `Delete completed order #${order.id.slice(0, 8)}?\n\nThis will permanently remove the order, its payment record, and any linked book library access for this order.`
+      : `Delete order #${order.id.slice(0, 8)}? This cannot be undone.`;
+    if (!window.confirm(message)) return;
+
+    setDeletingOrderId(order.id);
+    try {
+      await adminDeleteOrder(order.id, token);
+      success(`Order #${order.id.slice(0, 8)} deleted.`);
+      loadDashboardData(true);
+    } catch (err: any) {
+      toastError(err.message || 'Failed to delete order.');
+    } finally {
+      setDeletingOrderId(null);
+    }
+  };
+
   // -------------------------------------------------------------
   // Filtered Sets
   // -------------------------------------------------------------
@@ -765,6 +786,8 @@ export default function AdminDashboard() {
             orderStatusFilter={orderStatusFilter}
             setOrderStatusFilter={setOrderStatusFilter}
             handleResetOrders={handleResetOrders}
+            handleDeleteOrder={handleDeleteOrder}
+            deletingOrderId={deletingOrderId}
             token={user?.token}
             onOrderAssigned={() => loadDashboardData(true)}
           />

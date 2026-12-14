@@ -10,6 +10,8 @@ export default function AdminOrdersTab({
   orderStatusFilter,
   setOrderStatusFilter,
   handleResetOrders,
+  handleDeleteOrder,
+  deletingOrderId,
   token,
   onOrderAssigned,
 }: any) {
@@ -105,6 +107,7 @@ export default function AdminOrdersTab({
                   <th className="py-3.5 px-4">Amount</th>
                   <th className="py-3.5 px-4">Date</th>
                   <th className="py-3.5 px-4">Payment Status</th>
+                  {handleDeleteOrder && <th className="py-3.5 px-4 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -191,6 +194,20 @@ export default function AdminOrdersTab({
                         {statusLabel(ord.status)}
                       </span>
                     </td>
+                    {handleDeleteOrder && (
+                      <td className="py-3.5 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteOrder(ord)}
+                          disabled={deletingOrderId === ord.id}
+                          title={`Delete order #${ord.id.slice(0, 8)}`}
+                          aria-label={`Delete order #${ord.id.slice(0, 8)}`}
+                          className="inline-flex items-center justify-center p-2 rounded-lg text-slate-400 hover:text-[#dc2626] hover:bg-[#dc2626]/10 disabled:opacity-40 transition-colors cursor-pointer"
+                        >
+                          <FiTrash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
