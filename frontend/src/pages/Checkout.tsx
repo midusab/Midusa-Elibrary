@@ -37,6 +37,7 @@ import type { CartItem, FlashPricing } from '../types';
 type PaymentMethodTab = 'mpesa' | 'paystack';
 
 const INTERNATIONAL_PAYMENTS_ENABLED = false;
+const PENDING_CHECKOUT_KEY = 'midusa_pending_checkout';
 
 interface PurchasedBookItem {
   id: string;
@@ -170,6 +171,28 @@ export default function Checkout() {
   const pollInFlightRef = useRef(false);
   const pollStartMsRef = useRef<number>(0);
   const verifiedRefOnce = useRef<string | null>(null);
+  const pendingAuthResumeRef = useRef(false);
+
+  // Restore phone entered before OAuth redirect if returning to complete payment
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(PENDING_CHECKOUT_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved?.ts && Date.now() - Number(saved.ts) > 15 * 60 * 1000) {
+        sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
+        return;
+      }
+      if (typeof saved?.phoneNumber === 'string' && saved.phoneNumber && !phoneNumber) {
+        setPhoneNumber(saved.phoneNumber);
+      }
+      pendingAuthResumeRef.current = true;
+    } catch {
+      // ignore storage errors
+    }
+    // Run once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (user?.email && !buyerEmail) {
@@ -413,10 +436,18 @@ export default function Checkout() {
   const phoneValidation = validateKenyanPhone(phoneNumber);
   const isPhoneValid = phoneNumber.trim().length >= 9 && phoneValidation.valid;
 
-  const submitCheckout = async () => {
+  const submitCheckout = async (overridePhone?: string) => {
     if (!user?.token) {
-      error('Please sign in to complete checkout so your eBooks are saved in My Library.');
-      openAuthModal({ redirectPath: '/checkout' });
+      pendingAuthResumeRef.current = true;
+      try {
+        sessionStorage.setItem(
+          PENDING_CHECKOUT_KEY,
+          JSON.stringify({ phoneNumber, paymentMethod, ts: Date.now() })
+        );
+      } catch {
+        // ignore storage errors
+      }
+      openAuthModal({ redirectPath: '/checkout', reason: 'checkout' });
       return;
     }
 
@@ -472,7 +503,8 @@ export default function Checkout() {
       return;
     }
 
-    const val = validateKenyanPhone(phoneNumber);
+    const effectivePhone = typeof overridePhone === 'string' ? overridePhone : phoneNumber;
+    const val = validateKenyanPhone(effectivePhone);
     if (!val.valid) {
       setPhoneError(val.error || 'Invalid phone number');
       return;
@@ -519,6 +551,49 @@ export default function Checkout() {
     e.preventDefault();
     submitCheckout();
   };
+
+  // Automatically continue purchase once user finishes Google Sign-In after clicking Pay
+  useEffect(() => {
+    if (
+      !user?.token ||
+      isQuoteLoading ||
+      syncedQuoteTotal === null ||
+      cartItems.length === 0 ||
+      isProcessing ||
+      isPolling ||
+      orderComplete ||
+      paymentFailed
+    ) {
+      return;
+    }
+
+    let savedPhone = '';
+    let hasPending = pendingAuthResumeRef.current;
+    try {
+      const raw = sessionStorage.getItem(PENDING_CHECKOUT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (!parsed?.ts || Date.now() - Number(parsed.ts) <= 15 * 60 * 1000) {
+          hasPending = true;
+          savedPhone = typeof parsed?.phoneNumber === 'string' ? parsed.phoneNumber : '';
+        }
+        sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    pendingAuthResumeRef.current = false;
+
+    if (!hasPending) return;
+    const phoneToUse = savedPhone || phoneNumber;
+    if (savedPhone && savedPhone !== phoneNumber) {
+      setPhoneNumber(savedPhone);
+    }
+    if (validateKenyanPhone(phoneToUse).valid) {
+      submitCheckout(phoneToUse);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.token, isQuoteLoading, syncedQuoteTotal, cartItems.length]);
 
   const handleRetry = () => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
@@ -908,7 +983,27 @@ export default function Checkout() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* LEFT: App-Style Expandable Payment Methods Radio Stack */}
-          <form onSubmit={handleSubmit} className="lg:col-span-7 space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="lg:col-span-7 space-y-4">
+            {!user?.token && (
+              <div className="p-3.5 rounded-xl bg-[#E8F3FF] border border-[#1E90FF]/25 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#1e3a8a]">
+                    Sign in required to make payment
+                  </p>
+                  <p className="text-[11px] text-[#1e40af] mt-0.5 leading-snug">
+                    Sign in with Google so your purchased books stay saved in My Library.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openAuthModal({ redirectPath: '/checkout', reason: 'checkout' })}
+                  className="flex-shrink-0 px-3 py-1.5 rounded-lg bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Sign in
+                </button>
+              </div>
+            )}
+
             {paymentMethod === 'paystack' && paystackMode === 'test' && (
               <div className="flex items-center justify-end">
                 <span className="text-[11px] font-semibold text-[#1E90FF] bg-[#E8F3FF] px-2 py-0.5 rounded-full">
@@ -984,7 +1079,6 @@ export default function Checkout() {
                         value={phoneNumber}
                         onChange={handlePhoneChange}
                         placeholder="0712 345 678"
-                        required={paymentMethod === 'mpesa'}
                         disabled={isProcessing}
                         className="flex-1 px-3.5 py-3 text-base sm:text-sm bg-white text-[#202124] placeholder-[#94a3b8] focus:outline-none"
                       />
@@ -1090,7 +1184,6 @@ export default function Checkout() {
                           value={buyerEmail}
                           onChange={handleEmailChange}
                           placeholder="you@example.com"
-                          required={paymentMethod === 'paystack'}
                           disabled={isProcessing}
                           className="flex-1 px-3.5 py-3 text-base sm:text-sm bg-white text-[#202124] placeholder-[#94a3b8] focus:outline-none"
                         />
@@ -1235,7 +1328,7 @@ export default function Checkout() {
       >
         <button
           type="button"
-          onClick={submitCheckout}
+          onClick={() => submitCheckout()}
           disabled={isSubmitDisabled}
           className={`w-full min-h-[48px] py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer active:scale-[0.99] ${
             paymentMethod === 'paystack'

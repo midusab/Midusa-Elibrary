@@ -175,7 +175,7 @@ export default function AuthModal({
               <h2 className="text-xl font-bold text-[#202124] tracking-tight font-display">
                 {isCheckoutAuth ? (
                   <>
-                    Sign in to <span className="text-[#1E90FF]">checkout</span>
+                    Sign in to <span className="text-[#1E90FF]">continue purchase</span>
                   </>
                 ) : (
                   <>
@@ -185,7 +185,7 @@ export default function AuthModal({
               </h2>
               <p className="text-xs text-[#64748b] mt-1.5 leading-relaxed max-w-xs">
                 {isCheckoutAuth
-                  ? 'Sign in with Google to get permanent My Library access to all your purchased books.'
+                  ? 'Sign in with Google to make payment and get permanent My Library access to your purchased books.'
                   : 'Use your Google account to access your library and instant eBook downloads.'}
               </p>
               {isCheckoutAuth && (
