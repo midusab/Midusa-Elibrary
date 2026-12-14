@@ -55,7 +55,7 @@ export default function BookDetails() {
   const [reviewFormSuccess, setReviewFormSuccess] = useState('');
   const [shareFeedback, setShareFeedback] = useState(false);
 
-  const { user } = useAuth();
+  const { user, isAuthenticated, openAuthModal } = useAuth();
   const { cart, addToCart } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const { isBookInFlashSale, getDiscountedPrice, countdown: flashCountdown } = useFlashSale();
@@ -227,7 +227,7 @@ export default function BookDetails() {
     setTimeout(() => setIsAdded(false), 2000);
   };
 
-  // 1-Tap Instant Buy: add book if not in cart and go directly to Guest M-Pesa Express Checkout
+  // 1-Tap Instant Buy: add book if not in cart and proceed to Checkout (requires sign-in for Library access)
   const handleBuyNow = () => {
     const alreadyInCart = Array.isArray(cart) && cart.some((item) => item.id === book.id);
     if (!alreadyInCart) {
@@ -238,6 +238,10 @@ export default function BookDetails() {
         discountPercent: 0,
         isFlashSale: false
       });
+    }
+    if (!isAuthenticated) {
+      openAuthModal({ redirectPath: '/checkout', reason: 'checkout' });
+      return;
     }
     navigate('/checkout');
   };

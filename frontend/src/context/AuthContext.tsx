@@ -21,12 +21,14 @@ import type { AuthUser } from '../types';
 export interface AuthModalOptions {
   initialMode?: 'signin' | 'signup' | 'forgot' | string;
   redirectPath?: string | null;
+  reason?: 'checkout' | 'library' | string | null;
 }
 
 export interface AuthModalState {
   isOpen: boolean;
   initialMode: string;
   redirectPath: string | null;
+  reason: string | null;
 }
 
 export interface AuthContextValue {
@@ -126,14 +128,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [authModalState, setAuthModalState] = useState<AuthModalState>({
     isOpen: false,
     initialMode: 'signin',
-    redirectPath: null
+    redirectPath: null,
+    reason: null,
   });
 
   const openAuthModal = useCallback((options: AuthModalOptions = {}) => {
     setAuthModalState({
       isOpen: true,
       initialMode: options.initialMode || 'signin',
-      redirectPath: options.redirectPath || null
+      redirectPath: options.redirectPath || null,
+      reason: options.reason || null,
     });
   }, []);
 

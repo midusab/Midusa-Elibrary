@@ -15,6 +15,7 @@ import {
   Check,
   Plus,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { resolveCoverUrl, buildCoverSrcSet, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
@@ -87,6 +88,7 @@ export default function HeroCarousel({
   const touchStartYRef = useRef<number | null>(null);
 
   const navigate = useNavigate();
+  const { isAuthenticated, openAuthModal } = useAuth();
   const { success } = useToast();
   const { formatPrice } = useCurrency();
   const { isInWishlist, toggleWishlist } = useWishlist();
@@ -130,6 +132,10 @@ export default function HeroCarousel({
     e.stopPropagation();
     if (onAddToCart) onAddToCart(book);
     setAddedIds((prev) => ({ ...prev, [book.id]: true }));
+    if (!isAuthenticated) {
+      openAuthModal({ redirectPath: '/checkout', reason: 'checkout' });
+      return;
+    }
     navigate('/checkout');
   };
 

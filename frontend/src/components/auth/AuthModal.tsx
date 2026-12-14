@@ -13,12 +13,14 @@ export interface AuthModalProps {
   isOpen?: boolean;
   onClose?: () => void;
   redirectPath?: string | null;
+  reason?: string | null;
 }
 
 export default function AuthModal({
   isOpen: propIsOpen,
   onClose: propOnClose,
   redirectPath: propRedirectPath,
+  reason: propReason,
 }: AuthModalProps = {}) {
   const {
     authModalState,
@@ -31,6 +33,8 @@ export default function AuthModal({
   const isOpen = propIsOpen !== undefined ? propIsOpen : (authModalState?.isOpen ?? false);
   const onClose = propOnClose || closeAuthModal;
   const redirectPath = propRedirectPath !== undefined ? propRedirectPath : (authModalState?.redirectPath || null);
+  const modalReason = propReason !== undefined ? propReason : (authModalState?.reason || null);
+  const isCheckoutAuth = modalReason === 'checkout' || Boolean(redirectPath && redirectPath.startsWith('/checkout'));
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -169,11 +173,26 @@ export default function AuthModal({
                 <img src={Logo} alt="Midusa" className="w-full h-full object-cover" />
               </div>
               <h2 className="text-xl font-bold text-[#202124] tracking-tight font-display">
-                Sign in to <span className="text-[#1E90FF]">Midusa</span>
+                {isCheckoutAuth ? (
+                  <>
+                    Sign in to <span className="text-[#1E90FF]">checkout</span>
+                  </>
+                ) : (
+                  <>
+                    Sign in to <span className="text-[#1E90FF]">Midusa</span>
+                  </>
+                )}
               </h2>
               <p className="text-xs text-[#64748b] mt-1.5 leading-relaxed max-w-xs">
-                Use your Google account to access your library and instant eBook downloads.
+                {isCheckoutAuth
+                  ? 'Sign in with Google to get permanent My Library access to all your purchased books.'
+                  : 'Use your Google account to access your library and instant eBook downloads.'}
               </p>
+              {isCheckoutAuth && (
+                <div className="mt-3 w-full rounded-xl bg-[#E8F3FF] border border-[#1E90FF]/25 px-3 py-2 text-[11px] text-[#1e40af] leading-relaxed">
+                  Your paid eBooks are saved automatically to your <span className="font-semibold">My Library</span> account so you never lose access.
+                </div>
+              )}
             </div>
 
             {/* Error Banner */}

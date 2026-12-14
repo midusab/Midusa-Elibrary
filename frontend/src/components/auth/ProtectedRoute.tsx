@@ -15,7 +15,8 @@ export default function ProtectedRoute({ children }) {
     if (!loading && !isAuthenticated) {
       openAuthModal({
         redirectPath: location.pathname + location.search,
-        initialMode: 'signin'
+        initialMode: 'signin',
+        reason: location.pathname.startsWith('/checkout') ? 'checkout' : null,
       });
     }
   }, [loading, isAuthenticated, openAuthModal, location.pathname, location.search]);

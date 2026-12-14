@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Package, ShoppingCart, Check, BookOpen, Flame } from 'lucide-react';
 import { getBundles } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { useToast } from '../../context/ToastContext';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -13,6 +14,7 @@ export default function BundlePacksSection({ className = '' }) {
   const [bundles, setBundles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
+  const { isAuthenticated, openAuthModal } = useAuth();
   const { addToCart } = useCart();
   const { success } = useToast();
   const { formatPrice } = useCurrency();
@@ -64,9 +66,13 @@ export default function BundlePacksSection({ className = '' }) {
     }, 1800);
   };
 
-  // 1-Tap Instant Bundle Checkout (straight to Guest M-Pesa Express)
+  // 1-Tap Instant Bundle Checkout (requires sign-in for permanent Library access)
   const handleInstantBuyBundle = (bundle: any) => {
     addToCart(buildBundleCartItem(bundle));
+    if (!isAuthenticated) {
+      openAuthModal({ redirectPath: '/checkout', reason: 'checkout' });
+      return;
+    }
     navigate('/checkout');
   };
 

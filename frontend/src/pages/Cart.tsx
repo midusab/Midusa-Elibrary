@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ShoppingCart,
   Trash2,
@@ -14,6 +14,7 @@ import {
 import Button from '../components/ui/Button';
 import Breadcrumb from '../components/common/Breadcrumb';
 import SEO from '../components/seo/SEO';
+import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useFlashSale } from '../context/FlashSaleContext';
 import { useToast } from '../context/ToastContext';
@@ -33,6 +34,8 @@ export default function Cart() {
     syncCartPrices,
     cartCount,
   } = useCart();
+  const { isAuthenticated, openAuthModal } = useAuth();
+  const navigate = useNavigate();
   const { getDiscountedPrice } = useFlashSale();
   const { success, info } = useToast();
   const { formatPrice } = useCurrency();
@@ -389,12 +392,29 @@ export default function Cart() {
                 </div>
               </div>
 
-              <Link to="/checkout" className="block w-full">
-                <Button size="md" className="w-full py-3 text-sm font-semibold gap-2">
-                  <span>Continue to checkout</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-              </Link>
+              {isAuthenticated ? (
+                <Link to="/checkout" className="block w-full">
+                  <Button size="md" className="w-full py-3 text-sm font-semibold gap-2">
+                    <span>Continue to checkout</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Button>
+                </Link>
+              ) : (
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    size="md"
+                    onClick={() => openAuthModal({ redirectPath: '/checkout', reason: 'checkout' })}
+                    className="w-full py-3 text-sm font-semibold gap-2"
+                  >
+                    <span>Sign in to checkout</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Button>
+                  <p className="text-[11px] text-center text-[#64748b] leading-relaxed">
+                    Sign in with Google to get <span className="font-semibold text-[#202124]">My Library</span> access to your purchased books.
+                  </p>
+                </div>
+              )}
 
               <div className="mt-4 pt-4 border-t border-[#e8eaed] flex items-center justify-center gap-1.5 text-xs text-[#64748b]">
                 <ShieldCheck className="w-4 h-4 text-[#16a34a] flex-shrink-0" />
