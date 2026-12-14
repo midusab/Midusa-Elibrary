@@ -765,6 +765,8 @@ export default function AdminDashboard() {
             orderStatusFilter={orderStatusFilter}
             setOrderStatusFilter={setOrderStatusFilter}
             handleResetOrders={handleResetOrders}
+            token={user?.token}
+            onOrderAssigned={() => loadDashboardData(true)}
           />
         )}
 

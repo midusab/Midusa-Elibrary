@@ -185,3 +185,22 @@ export async function deleteOrder(orderId, token) {
   }
   return res.json();
 }
+
+/**
+ * Admin-only: assign an unlinked completed order to a user account by email
+ */
+export async function assignOrderToUser(orderId: string, email: string, token: string) {
+  const res = await fetch(`${API_BASE_URL}/orders/admin/${encodeURIComponent(orderId)}/assign`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeader(token),
+    },
+    body: JSON.stringify({ email }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Failed to assign order to user');
+  }
+  return data;
+}

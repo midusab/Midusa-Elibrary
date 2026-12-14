@@ -43,135 +43,140 @@ async function resolveDbUserId(user) {
 // Supports both single eBooks and Bundle Packs — guarantees 100% synchronization
 // between cart preview, order total, and M-Pesa STK charge.
 async function resolveOrderItemsPricing(items) {
-  let totalAmount = 0;
-  const orderItemsToCreate = [];
-  const quoteItems = [];
+  const resolvedEntries = await Promise.all(
+    items.map(async (item) => {
+      const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
+      const isBundle = Boolean(item.isBundle || item.bundleId || item.bundle_id);
+      const bundleId = item.bundleId || item.bundle_id || (item.isBundle ? item.id : null);
 
-  for (const item of items) {
-    const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
-    const isBundle = Boolean(item.isBundle || item.bundleId || item.bundle_id);
-    const bundleId = item.bundleId || item.bundle_id || (item.isBundle ? item.id : null);
+      if (isBundle) {
+        if (!bundleId || !isUuid(bundleId)) {
+          const err = new Error(`Invalid bundle id format: ${bundleId}`);
+          err.status = 400;
+          throw err;
+        }
 
-    if (isBundle) {
-      if (!bundleId || !isUuid(bundleId)) {
-        const err = new Error(`Invalid bundle id format: ${bundleId}`);
+        const bundle = await prisma.bundles.findUnique({
+          where: { id: bundleId },
+          include: {
+            bundle_books: {
+              include: { books: true },
+            },
+          },
+        });
+
+        if (!bundle || !bundle.is_active) {
+          const err = new Error('Selected bundle pack is no longer available');
+          err.status = 404;
+          throw err;
+        }
+
+        const bundleBooks = (bundle.bundle_books || []).map((bb) => bb.books).filter(Boolean);
+        if (bundleBooks.length === 0) {
+          const err = new Error(`Bundle "${bundle.title}" contains no books`);
+          err.status = 400;
+          throw err;
+        }
+
+        const bundleUnitPrice = Math.max(1, Math.round(Number(bundle.bundle_price) || 0));
+        const bundleLineTotal = bundleUnitPrice * qty;
+
+        const sumIndividual = bundleBooks.reduce((s, b) => s + Math.max(1, Number(b.price) || 1), 0);
+        let allocatedSum = 0;
+        const bundleOrderItems = bundleBooks.map((b, idx) => {
+          const isLast = idx === bundleBooks.length - 1;
+          const share = isLast
+            ? Math.max(1, bundleUnitPrice - allocatedSum)
+            : Math.max(1, Math.round((Math.max(1, Number(b.price) || 1) / sumIndividual) * bundleUnitPrice));
+          allocatedSum += share;
+          return {
+            book_id: b.id,
+            quantity: qty,
+            price: share,
+          };
+        });
+
+        return {
+          lineTotal: bundleLineTotal,
+          orderItems: bundleOrderItems,
+          quoteItem: {
+            id: bundle.id,
+            bundleId: bundle.id,
+            isBundle: true,
+            title: bundle.title,
+            quantity: qty,
+            price: bundleUnitPrice,
+            effectivePrice: bundleUnitPrice,
+            discount: Number(bundle.discount_percent) || 0,
+            discountPercent: Number(bundle.discount_percent) || 0,
+            flashDiscountPercent: 0,
+            lineTotal: bundleLineTotal,
+          },
+        };
+      }
+
+      const bookId = item.bookId || item.book_id || item.id;
+      if (!bookId || !isUuid(bookId)) {
+        const err = new Error(`Invalid book id format: ${bookId}`);
         err.status = 400;
         throw err;
       }
 
-      const bundle = await prisma.bundles.findUnique({
-        where: { id: bundleId },
-        include: {
-          bundle_books: {
-            include: { books: true },
-          },
-        },
-      });
+      const [book, saleInfo] = await Promise.all([
+        prisma.books.findUnique({ where: { id: bookId } }),
+        getDiscountedPriceForBook(bookId),
+      ]);
 
-      if (!bundle || !bundle.is_active) {
-        const err = new Error('Selected bundle pack is no longer available');
+      if (!book) {
+        const err = new Error(`Book with id ${bookId} not found`);
         err.status = 404;
         throw err;
       }
 
-      const bundleBooks = (bundle.bundle_books || []).map((bb) => bb.books).filter(Boolean);
-      if (bundleBooks.length === 0) {
-        const err = new Error(`Bundle "${bundle.title}" contains no books`);
+      const rawBookPrice = Number(book.price);
+      if (!Number.isFinite(rawBookPrice) || rawBookPrice <= 0) {
+        const err = new Error(`Invalid catalog price for "${book.title}". Please try again later.`);
         err.status = 400;
         throw err;
       }
+      const originalPrice = Math.round(rawBookPrice);
 
-      const bundleUnitPrice = Math.max(1, Math.round(Number(bundle.bundle_price) || 0));
-      const bundleLineTotal = bundleUnitPrice * qty;
-      totalAmount += bundleLineTotal;
+      let finalPrice = originalPrice;
+      if (saleInfo.inSale && saleInfo.discountPercent > 0) {
+        const discount = Math.round(originalPrice * (saleInfo.discountPercent / 100));
+        finalPrice = Math.max(1, originalPrice - discount);
+      }
 
-      // Proportionally allocate bundle price across included books so order_items sum === bundleUnitPrice
-      const sumIndividual = bundleBooks.reduce((s, b) => s + Math.max(1, Number(b.price) || 1), 0);
-      let allocatedSum = 0;
-
-      bundleBooks.forEach((b, idx) => {
-        const isLast = idx === bundleBooks.length - 1;
-        const share = isLast
-          ? Math.max(1, bundleUnitPrice - allocatedSum)
-          : Math.max(1, Math.round((Math.max(1, Number(b.price) || 1) / sumIndividual) * bundleUnitPrice));
-        allocatedSum += share;
-
-        orderItemsToCreate.push({
-          book_id: b.id,
+      const lineTotal = finalPrice * qty;
+      return {
+        lineTotal,
+        orderItems: [
+          {
+            book_id: bookId,
+            quantity: qty,
+            price: finalPrice,
+          },
+        ],
+        quoteItem: {
+          id: bookId,
+          bookId,
+          isBundle: false,
+          title: book.title,
           quantity: qty,
-          price: share,
-        });
-      });
+          price: originalPrice,
+          effectivePrice: finalPrice,
+          discount: Number(book.discount) || 0,
+          discountPercent: Number(book.discount) || 0,
+          flashDiscountPercent: saleInfo.inSale ? saleInfo.discountPercent : 0,
+          lineTotal,
+        },
+      };
+    })
+  );
 
-      quoteItems.push({
-        id: bundle.id,
-        bundleId: bundle.id,
-        isBundle: true,
-        title: bundle.title,
-        quantity: qty,
-        price: bundleUnitPrice,
-        effectivePrice: bundleUnitPrice,
-        discount: Number(bundle.discount_percent) || 0,
-        discountPercent: Number(bundle.discount_percent) || 0,
-        flashDiscountPercent: 0,
-        lineTotal: bundleLineTotal,
-      });
-      continue;
-    }
-
-    const bookId = item.bookId || item.book_id || item.id;
-    if (!bookId || !isUuid(bookId)) {
-      const err = new Error(`Invalid book id format: ${bookId}`);
-      err.status = 400;
-      throw err;
-    }
-
-    const book = await prisma.books.findUnique({ where: { id: bookId } });
-    if (!book) {
-      const err = new Error(`Book with id ${bookId} not found`);
-      err.status = 404;
-      throw err;
-    }
-
-    const rawBookPrice = Number(book.price);
-    if (!Number.isFinite(rawBookPrice) || rawBookPrice <= 0) {
-      const err = new Error(`Invalid catalog price for "${book.title}". Please try again later.`);
-      err.status = 400;
-      throw err;
-    }
-    const originalPrice = Math.round(rawBookPrice);
-
-    // Apply active Flash Sale discount on top of current DB selling price
-    let finalPrice = originalPrice;
-    const saleInfo = await getDiscountedPriceForBook(bookId);
-    if (saleInfo.inSale && saleInfo.discountPercent > 0) {
-      const discount = Math.round(originalPrice * (saleInfo.discountPercent / 100));
-      finalPrice = Math.max(1, originalPrice - discount);
-    }
-
-    const lineTotal = finalPrice * qty;
-    totalAmount += lineTotal;
-
-    orderItemsToCreate.push({
-      book_id: bookId,
-      quantity: qty,
-      price: finalPrice,
-    });
-
-    quoteItems.push({
-      id: bookId,
-      bookId,
-      isBundle: false,
-      title: book.title,
-      quantity: qty,
-      price: originalPrice,
-      effectivePrice: finalPrice,
-      discount: Number(book.discount) || 0,
-      discountPercent: Number(book.discount) || 0,
-      flashDiscountPercent: saleInfo.inSale ? saleInfo.discountPercent : 0,
-      lineTotal,
-    });
-  }
+  const totalAmount = resolvedEntries.reduce((sum, entry) => sum + entry.lineTotal, 0);
+  const orderItemsToCreate = resolvedEntries.flatMap((entry) => entry.orderItems);
+  const quoteItems = resolvedEntries.map((entry) => entry.quoteItem);
 
   return {
     totalAmount: Math.round(totalAmount),
@@ -239,8 +244,13 @@ const createOrder = async (req, res) => {
       return res.status(400).json({ error: 'A valid email address is required for card & international checkout' });
     }
 
-    // Resolve user ID in PostgreSQL database
+    // Resolve user ID in PostgreSQL database — mandatory sign-in ensures every purchase is saved to My Library
     const dbUserId = await resolveDbUserId(req.user);
+    if (!dbUserId) {
+      return res.status(401).json({
+        error: 'Please sign in before checking out so your purchased eBooks are saved permanently in My Library.',
+      });
+    }
 
     // Calculate authoritative total amount & prepare items using shared resolver
     let totalAmount = 0;
@@ -313,6 +323,7 @@ const createOrder = async (req, res) => {
         paymentInfo = await paymentService.initiateMpesaPayment({
           userId: dbUserId,
           orderId: order.id,
+          order,
           phoneNumber: String(phoneNumber).trim(),
           amount: totalAmount,
         });
@@ -810,6 +821,93 @@ const claimGuestOrder = async (req, res) => {
   }
 };
 
+// Admin-only: assign an orphaned/guest completed order to a user account by email
+const assignOrderToUser = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const targetEmail = String(req.body?.email || '').trim().toLowerCase();
+
+    if (!id || !isUuid(id)) {
+      return res.status(400).json({ error: 'Invalid order ID' });
+    }
+    if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+      return res.status(400).json({ error: 'Valid customer email is required' });
+    }
+
+    let user = await prisma.users.findUnique({ where: { email: targetEmail } });
+    if (!user) {
+      user = await prisma.users.create({
+        data: {
+          email: targetEmail,
+          fullname: targetEmail.split('@')[0],
+          role: 'user',
+        },
+      });
+    }
+
+    const order = await prisma.orders.findUnique({
+      where: { id },
+      include: {
+        items: true,
+        payments: { orderBy: { created_at: 'desc' }, take: 1 },
+      },
+    });
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    const latestPayment = order.payments?.[0] || null;
+
+    await prisma.orders.update({
+      where: { id: order.id },
+      data: { user_id: user.id },
+    });
+
+    if (latestPayment) {
+      await prisma.payments.update({
+        where: { id: latestPayment.id },
+        data: { user_id: user.id },
+      });
+    }
+
+    if (order.status === 'completed' || order.status === 'success') {
+      await Promise.all(
+        (order.items || []).map((item) =>
+          prisma.purchases.upsert({
+            where: {
+              user_id_book_id: {
+                user_id: user.id,
+                book_id: item.book_id,
+              },
+            },
+            update: {
+              order_id: order.id,
+              payment_id: latestPayment?.id || null,
+              price: item.price || 0,
+            },
+            create: {
+              user_id: user.id,
+              book_id: item.book_id,
+              order_id: order.id,
+              payment_id: latestPayment?.id || null,
+              price: item.price || 0,
+            },
+          })
+        )
+      );
+    }
+
+    return res.json({
+      success: true,
+      message: `Order assigned to ${user.email} and unlocked in My Library.`,
+      user: { id: user.id, email: user.email, fullname: user.fullname },
+    });
+  } catch (error) {
+    console.error('Error assigning order to user:', error);
+    return res.status(500).json({ error: 'Failed to assign order to user' });
+  }
+};
+
 module.exports = {
   quoteOrder,
   createOrder,
@@ -819,5 +917,6 @@ module.exports = {
   updateOrderStatus,
   getAllOrders,
   deleteUserOrder,
-  claimGuestOrder
+  claimGuestOrder,
+  assignOrderToUser
 };

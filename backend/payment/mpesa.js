@@ -25,6 +25,25 @@ const getBaseUrl = () => {
 };
 
 /**
+ * Resolves a live, reachable HTTPS callback URL for Safaricom Daraja webhooks.
+ * Prevents stale local/ngrok URLs from breaking callbacks in production.
+ */
+function resolveMpesaCallbackUrl() {
+  const configured = (process.env.MPESA_CALLBACK_URL || '').trim();
+  const isLocalOrNgrok =
+    !configured || /localhost|127\.0\.0\.1|ngrok/i.test(configured);
+  if (!isLocalOrNgrok) {
+    return configured;
+  }
+  const publicApiBase = (
+    process.env.PUBLIC_API_URL || 'https://midusa-elibrary-api.onrender.com'
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  return `${publicApiBase}/api/payments/callback`;
+}
+
+/**
  * Generates an unpredictable webhook authentication token for M-Pesa callbacks.
  * Uses MPESA_CALLBACK_SECRET if configured, otherwise derives one via HMAC from
  * private Daraja credentials so callbacks are protected automatically out of the box.
@@ -92,7 +111,7 @@ let tokenExpiresAt = 0;
 /**
  * Obtain Daraja OAuth 2.0 Access Token with automatic retry
  */
-async function getAccessToken(retryCount = 2) {
+async function getAccessToken(retryCount = 1) {
   const consumerKey = (process.env.MPESA_CONSUMER_KEY || '').trim();
   const consumerSecret = (process.env.MPESA_CONSUMER_SECRET || '').trim();
   const baseUrl = getBaseUrl();
@@ -118,7 +137,7 @@ async function getAccessToken(retryCount = 2) {
             'Content-Type': 'application/json',
           },
           httpsAgent,
-          timeout: 35000,
+          timeout: 12000,
         }
       );
 
@@ -139,9 +158,25 @@ async function getAccessToken(retryCount = 2) {
         console.error('Error fetching M-Pesa access token:', errorMsg);
         throw new Error('Unable to connect to M-Pesa service. Please try again in a moment.');
       }
-      console.warn(`[M-PESA OAuth] Attempt ${attempt + 1} failed (${errorMsg}), retrying in 1s...`);
-      await new Promise(r => setTimeout(r, 1000));
+      console.warn(`[M-PESA OAuth] Attempt ${attempt + 1} failed (${errorMsg}), retrying in 400ms...`);
+      await new Promise(r => setTimeout(r, 400));
     }
+  }
+}
+
+/**
+ * Pre-warms Daraja OAuth token in memory so customer STK Push requests
+ * never wait for an extra OAuth round-trip.
+ */
+async function warmAccessToken() {
+  if (!process.env.MPESA_CONSUMER_KEY || !process.env.MPESA_CONSUMER_SECRET) {
+    return null;
+  }
+  try {
+    return await getAccessToken(1);
+  } catch (err) {
+    console.warn('[M-PESA] Token pre-warm skipped:', err.message);
+    return null;
   }
 }
 
@@ -160,7 +195,7 @@ async function stkPush({
   const tillNumber = process.env.MPESA_TILL_NUMBER || process.env.MPESA_SHORTCODE;
   const transactionType = process.env.MPESA_TRANSACTION_TYPE || 'CustomerBuyGoodsOnline';
   const passkey = process.env.MPESA_PASSKEY;
-  const callbackUrl = process.env.MPESA_CALLBACK_URL;
+  const callbackUrl = resolveMpesaCallbackUrl();
   const baseUrl = getBaseUrl();
 
   if (!shortcode || !passkey || !callbackUrl) {
@@ -214,7 +249,7 @@ async function stkPush({
           'Content-Type': 'application/json',
         },
         httpsAgent,
-        timeout: 35000,
+        timeout: 20000,
       }
     );
 
@@ -304,7 +339,7 @@ async function stkPushQuery({ checkoutRequestId }) {
           'Content-Type': 'application/json',
         },
         httpsAgent,
-        timeout: 35000,
+        timeout: 12000,
       }
     );
 
@@ -386,6 +421,8 @@ async function registerC2BUrl({
 
 module.exports = {
   getAccessToken,
+  warmAccessToken,
+  resolveMpesaCallbackUrl,
   stkPush,
   stkPushQuery,
   registerC2BUrl,

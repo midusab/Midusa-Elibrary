@@ -18,6 +18,8 @@ import { calculateAndApplyCatalogPricing } from './services/pricingEngine';
 const { registerWorker, delCache } = require('./config/redis');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { slugify, toAbsoluteUrl, escapeHtml } = require('./utils/seo');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { warmAccessToken, resolveMpesaCallbackUrl } = require('./payment/mpesa');
 
 dotenv.config();
 
@@ -484,7 +486,12 @@ export function startServer() {
   return app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server is running on port ${PORT} (http://localhost:${PORT})`);
     console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
-    console.log(`M-Pesa Callback URL: ${process.env.MPESA_CALLBACK_URL || '⚠ NOT SET'}`);
+    console.log(`M-Pesa Callback URL: ${resolveMpesaCallbackUrl()}`);
+    // Pre-warm Daraja OAuth token on boot & every 45 mins so STK Push has zero OAuth latency
+    warmAccessToken();
+    setInterval(() => {
+      warmAccessToken();
+    }, 45 * 60 * 1000).unref();
     console.log(
       `Paystack Gateway: ${
         process.env.PAYSTACK_SECRET_KEY

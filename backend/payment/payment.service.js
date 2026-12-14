@@ -26,12 +26,12 @@ function parseMpesaDate(dateStr) {
 /**
  * Initiate an M-Pesa STK Push Payment
  */
-async function initiateMpesaPayment({ userId, orderId, phoneNumber, amount }) {
+async function initiateMpesaPayment({ userId, orderId, order: preloadedOrder = null, phoneNumber, amount }) {
   let payableAmount = amount;
-  let order = null;
+  let order = preloadedOrder;
 
-  // 1. If orderId is provided, validate and fetch the order
-  if (orderId) {
+  // 1. Validate and fetch the order only if not already provided by caller
+  if (!order && orderId) {
     order = await prisma.orders.findUnique({
       where: { id: orderId },
       include: {
@@ -42,7 +42,9 @@ async function initiateMpesaPayment({ userId, orderId, phoneNumber, amount }) {
         },
       },
     });
+  }
 
+  if (orderId) {
     if (!order) {
       throw new Error(`Order ${orderId} not found`);
     }
@@ -76,12 +78,8 @@ async function initiateMpesaPayment({ userId, orderId, phoneNumber, amount }) {
     },
   });
 
-  // 4. Pre-flight: ensure callback URL is configured
-  let callbackUrl = process.env.MPESA_CALLBACK_URL || '';
-  if (!callbackUrl || callbackUrl.includes('localhost') || callbackUrl.includes('127.0.0.1')) {
-    // In dev / sandbox or when local, provide fallback so STK push is not blocked
-    callbackUrl = 'https://violet-research-swiftness.ngrok-free.dev/api/payments/callback';
-  }
+  // 4. Pre-flight: ensure live callback URL
+  const callbackUrl = mpesa.resolveMpesaCallbackUrl();
 
   // 5. Trigger Safaricom STK Push
   try {
@@ -217,38 +215,39 @@ async function handleMpesaCallback(callbackBody) {
       });
 
       if (payment.user_id && orderItems.length > 0) {
-        for (const item of orderItems) {
-          try {
-            await prisma.purchases.upsert({
-              where: {
-                user_id_book_id: {
+        await Promise.all(
+          orderItems.map((item) =>
+            prisma.purchases
+              .upsert({
+                where: {
+                  user_id_book_id: {
+                    user_id: payment.user_id,
+                    book_id: item.book_id,
+                  },
+                },
+                update: {
+                  order_id: payment.order_id,
+                  payment_id: payment.id,
+                  price: item.price || 0,
+                },
+                create: {
                   user_id: payment.user_id,
                   book_id: item.book_id,
+                  order_id: payment.order_id,
+                  payment_id: payment.id,
+                  price: item.price || 0,
                 },
-              },
-              update: {
-                order_id: payment.order_id,
-                payment_id: payment.id,
-                price: item.price || 0,
-              },
-              create: {
-                user_id: payment.user_id,
-                book_id: item.book_id,
-                order_id: payment.order_id,
-                payment_id: payment.id,
-                price: item.price || 0,
-              },
-            });
-
-            // Auto-mark book as bestseller after purchase
-            await updateBookBestsellerStatus(item.book_id);
-
-            // Non-blocking: recalculate behavior-driven price/discount for future buyers
-            repriceSingleBookFromBehavior(item.book_id).catch(() => {});
-          } catch (pErr) {
-            console.warn(`Could not add purchase for book ${item.book_id}:`, pErr.message);
-          }
-        }
+              })
+              .then(() => {
+                // Non-blocking background analytics & repricing updates
+                updateBookBestsellerStatus(item.book_id).catch(() => {});
+                repriceSingleBookFromBehavior(item.book_id).catch(() => {});
+              })
+              .catch((pErr) => {
+                console.warn(`Could not add purchase for book ${item.book_id}:`, pErr.message);
+              })
+          )
+        );
       }
     }
 
@@ -347,6 +346,7 @@ async function checkPaymentStatus(identifier, user = null, guestToken = null) {
   }
 
   // If still pending and has CheckoutRequestID/reference, verify with the appropriate provider
+  const paymentAgeMs = payment.created_at ? Date.now() - new Date(payment.created_at).getTime() : 9999;
   if (payment.status === 'pending' && payment.checkout_request_id) {
     if (payment.payment_method === 'paystack') {
       try {
@@ -354,7 +354,7 @@ async function checkPaymentStatus(identifier, user = null, guestToken = null) {
       } catch (psErr) {
         console.warn('Paystack status check notice:', psErr.message);
       }
-    } else {
+    } else if (paymentAgeMs >= 2500) {
       try {
         const queryResult = await mpesa.stkPushQuery({
           checkoutRequestId: payment.checkout_request_id,
@@ -363,53 +363,63 @@ async function checkPaymentStatus(identifier, user = null, guestToken = null) {
         const numericResultCode = Number(queryResult.resultCode);
 
         if (numericResultCode === 0) {
-          // ✅ Confirmed success via STK query — mark completed and grant access
-          await prisma.payments.update({
-            where: { id: payment.id },
-            data: {
-              status: 'completed',
-              result_code: 0,
-              result_desc: queryResult.resultDesc,
-            },
-          });
+          // ✅ Confirmed success via STK query — update payment & order in parallel and grant access immediately
+          await Promise.all([
+            prisma.payments.update({
+              where: { id: payment.id },
+              data: {
+                status: 'completed',
+                result_code: 0,
+                result_desc: queryResult.resultDesc,
+              },
+            }),
+            payment.order_id
+              ? prisma.orders.update({
+                  where: { id: payment.order_id },
+                  data: { status: 'completed' },
+                })
+              : Promise.resolve(),
+          ]);
 
           if (payment.order_id) {
-            await prisma.orders.update({
-              where: { id: payment.order_id },
-              data: { status: 'completed' },
-            });
+            const orderItems =
+              payment.orders?.items && payment.orders.items.length > 0
+                ? payment.orders.items
+                : await prisma.order_items.findMany({
+                    where: { order_id: payment.order_id },
+                  });
 
-            const orderItems = await prisma.order_items.findMany({
-              where: { order_id: payment.order_id },
-            });
-
-            for (const item of orderItems) {
-              try {
-                if (payment.user_id) {
-                  await prisma.purchases.upsert({
-                    where: {
-                      user_id_book_id: {
+            if (payment.user_id && orderItems.length > 0) {
+              await Promise.all(
+                orderItems.map((item) =>
+                  prisma.purchases
+                    .upsert({
+                      where: {
+                        user_id_book_id: {
+                          user_id: payment.user_id,
+                          book_id: item.book_id,
+                        },
+                      },
+                      update: {
+                        order_id: payment.order_id,
+                        payment_id: payment.id,
+                      },
+                      create: {
                         user_id: payment.user_id,
                         book_id: item.book_id,
+                        order_id: payment.order_id,
+                        payment_id: payment.id,
+                        price: item.price || 0,
                       },
-                    },
-                    update: {
-                      order_id: payment.order_id,
-                      payment_id: payment.id,
-                    },
-                    create: {
-                      user_id: payment.user_id,
-                      book_id: item.book_id,
-                      order_id: payment.order_id,
-                      payment_id: payment.id,
-                      price: item.price || 0,
-                    },
-                  });
-                }
-
-                await updateBookBestsellerStatus(item.book_id);
-                repriceSingleBookFromBehavior(item.book_id).catch(() => {});
-              } catch (err) {}
+                    })
+                    .then(() => {
+                      // Non-blocking background updates so buyer unlocks instantly
+                      updateBookBestsellerStatus(item.book_id).catch(() => {});
+                      repriceSingleBookFromBehavior(item.book_id).catch(() => {});
+                    })
+                    .catch(() => {})
+                )
+              );
             }
           }
           payment.status = 'completed';
@@ -826,7 +836,7 @@ async function validateReceiptCode({ userId, orderId, receiptCode, phoneNumber }
 
   const cleanReceipt = String(receiptCode).trim().toUpperCase();
   if (!/^[A-Z0-9]{8,14}$/.test(cleanReceipt)) {
-    throw new Error('Invalid M-Pesa receipt code format. Please check your Safaricom SMS (e.g., QA12BC34DE)');
+    throw new Error('Invalid M-Pesa receipt code format. Please check your M-Pesa SMS (e.g., QA12BC34DE)');
   }
 
   // Find order

@@ -1,6 +1,8 @@
-import { FiDollarSign, FiInfo, FiTrash2 } from 'react-icons/fi';
+import { useState } from 'react';
+import { FiDollarSign, FiInfo, FiTrash2, FiUserPlus } from 'react-icons/fi';
 import Card from '../ui/Card';
 import { formatPrice } from '../../utils/currency';
+import { assignOrderToUser } from '../../services/api/ordersApi';
 
 export default function AdminOrdersTab({
   orders,
@@ -8,7 +10,31 @@ export default function AdminOrdersTab({
   orderStatusFilter,
   setOrderStatusFilter,
   handleResetOrders,
-}) {
+  token,
+  onOrderAssigned,
+}: any) {
+  const [assigningOrderId, setAssigningOrderId] = useState<string | null>(null);
+  const [assignEmail, setAssignEmail] = useState('');
+  const [isAssigning, setIsAssigning] = useState(false);
+  const [assignFeedback, setAssignFeedback] = useState<{ orderId: string; text: string; ok: boolean } | null>(null);
+
+  const handleAssignSubmit = async (orderId: string) => {
+    const cleanEmail = assignEmail.trim().toLowerCase();
+    if (!cleanEmail || !token) return;
+    setIsAssigning(true);
+    setAssignFeedback(null);
+    try {
+      const res = await assignOrderToUser(orderId, cleanEmail, token);
+      setAssignFeedback({ orderId, text: res.message || 'Linked!', ok: true });
+      setAssigningOrderId(null);
+      setAssignEmail('');
+      onOrderAssigned?.();
+    } catch (err: any) {
+      setAssignFeedback({ orderId, text: err.message || 'Failed to assign order', ok: false });
+    } finally {
+      setIsAssigning(false);
+    }
+  };
   const statusBadge = (status) => {
     if (status === 'completed')
       return 'bg-[#16a34a]/10 text-[#16a34a] border border-[#16a34a]/25';
@@ -89,7 +115,58 @@ export default function AdminOrdersTab({
                     </td>
                     <td className="py-3.5 px-4">
                       <p className="font-bold text-slate-900 text-xs">{ord.user?.fullname || 'Customer'}</p>
-                      <p className="text-[11px] text-slate-400">{ord.user?.email || 'N/A'}</p>
+                      <p className="text-[11px] text-slate-400">{ord.user?.email || 'No linked account'}</p>
+                      {!ord.user && ord.status === 'completed' && token && (
+                        <div className="mt-1.5">
+                          {assigningOrderId === ord.id ? (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <input
+                                type="email"
+                                value={assignEmail}
+                                onChange={(e) => setAssignEmail(e.target.value)}
+                                placeholder="client@gmail.com"
+                                className="px-2 py-1 text-[11px] border border-slate-300 rounded bg-white text-slate-900 w-40 focus:outline-none focus:border-[#1E90FF]"
+                              />
+                              <button
+                                type="button"
+                                disabled={isAssigning || !assignEmail.trim()}
+                                onClick={() => handleAssignSubmit(ord.id)}
+                                className="px-2 py-1 rounded bg-[#1E90FF] text-white text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                              >
+                                {isAssigning ? '...' : 'Link'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAssigningOrderId(null);
+                                  setAssignEmail('');
+                                }}
+                                className="px-2 py-1 rounded bg-slate-100 text-slate-600 text-[11px] cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAssigningOrderId(ord.id);
+                                setAssignEmail('');
+                                setAssignFeedback(null);
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E90FF] hover:underline cursor-pointer"
+                            >
+                              <FiUserPlus className="w-3 h-3" />
+                              <span>Link to customer email</span>
+                            </button>
+                          )}
+                          {assignFeedback?.orderId === ord.id && (
+                            <p className={`text-[11px] mt-1 font-medium ${assignFeedback.ok ? 'text-emerald-600' : 'text-red-600'}`}>
+                              {assignFeedback.text}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="space-y-0.5 max-w-xs">

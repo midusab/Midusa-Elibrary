@@ -239,7 +239,14 @@ export default function App() {
                             <Route path="/books/:slug" element={<BookDetails />} />
                             <Route path="/book/:id" element={<BookDetails />} />
                             <Route path="/cart" element={<Cart />} />
-                            <Route path="/checkout" element={<Checkout />} />
+                            <Route
+                              path="/checkout"
+                              element={
+                                <ProtectedRoute>
+                                  <Checkout />
+                                </ProtectedRoute>
+                              }
+                            />
                             {/* Authentication is handled purely via modal popup */}
                             <Route path="/login" element={<AuthPopupRedirect mode="signin" />} />
                             <Route path="/register" element={<AuthPopupRedirect mode="register" />} />

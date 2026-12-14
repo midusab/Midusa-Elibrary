@@ -537,7 +537,7 @@ export default function BookDetails() {
                 <div className="mt-4 pt-4 border-t border-[#e8eaed] flex items-center justify-between flex-wrap gap-2 text-xs text-[#64748b]">
                   <div className="flex items-center gap-1.5">
                     <FiShield className="text-[#16a34a] w-4 h-4 flex-shrink-0" />
-                    <span>No account needed · Instant PDF after M-Pesa PIN</span>
+                    <span>M-PESA instant PDF · Saved forever in My Library</span>
                   </div>
                   <span className="font-medium text-[#202124]">Lifetime access</span>
                 </div>

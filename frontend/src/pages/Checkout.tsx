@@ -12,7 +12,6 @@ import {
   BookOpen,
   Check,
   AlertCircle,
-  Globe,
   Mail,
   ChevronDown,
   ChevronUp,
@@ -23,13 +22,12 @@ import { useFlashSale } from '../context/FlashSaleContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useCurrency } from '../context/CurrencyContext';
-import { DISPLAY_CURRENCIES } from '../utils/currency';
 import {
   createOrder,
   quoteOrder,
   verifyPaystackPayment,
   getPaymentStatus,
-  claimGuestOrder,
+  validateMpesaReceipt,
 } from '../services/api';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../utils/imageUrl';
 import SEO from '../components/seo/SEO';
@@ -133,22 +131,13 @@ export default function Checkout() {
   const { user, openAuthModal } = useAuth();
   const { success, error } = useToast();
   const {
-    currency: displayCurrency,
-    countryName,
-    city,
-    isKenya,
-    geoDetected,
     paymentConfig,
-    setCurrency: setDisplayCurrency,
     formatPrice,
     formatKes,
-    formatEstimate,
   } = useCurrency();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodTab>(() =>
-    INTERNATIONAL_PAYMENTS_ENABLED && !isKenya ? 'paystack' : 'mpesa'
-  );
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodTab>('mpesa');
   const userToggledMethodRef = useRef(false);
   const [buyerEmail, setBuyerEmail] = useState<string>(user?.email || '');
   const [emailError, setEmailError] = useState('');
@@ -170,14 +159,16 @@ export default function Checkout() {
   const [purchasedBooks, setPurchasedBooks] = useState<PurchasedBookItem[]>([]);
   const [confirmedReceipt, setConfirmedReceipt] = useState<string | null>(null);
   const [confirmedMethod, setConfirmedMethod] = useState<PaymentMethodTab>('mpesa');
-  const [guestClaimInfo, setGuestClaimInfo] = useState<{ orderId: string; token: string } | null>(null);
-  const [guestClaimSaved, setGuestClaimSaved] = useState(false);
-  const [isClaimingGuest, setIsClaimingGuest] = useState(false);
+  const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
+  const [receiptInput, setReceiptInput] = useState('');
+  const [isVerifyingReceipt, setIsVerifyingReceipt] = useState(false);
 
   const [pendingPaymentId, setPendingPaymentId] = useState<string | null>(null);
   const [isPolling, setIsPolling] = useState(false);
-  const [pollCount, setPollCount] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollInFlightRef = useRef(false);
+  const pollStartMsRef = useRef<number>(0);
   const verifiedRefOnce = useRef<string | null>(null);
 
   useEffect(() => {
@@ -186,15 +177,10 @@ export default function Checkout() {
     }
   }, [user?.email, buyerEmail]);
 
-  // Auto-select payment gateway based on explicit IP geolocation (unless user already switched manually)
   useEffect(() => {
     if (userToggledMethodRef.current) return;
-    if (INTERNATIONAL_PAYMENTS_ENABLED && !isKenya && paymentConfig?.paystack?.enabled) {
-      setPaymentMethod('paystack');
-    } else {
-      setPaymentMethod('mpesa');
-    }
-  }, [isKenya, paymentConfig?.paystack?.enabled]);
+    setPaymentMethod('mpesa');
+  }, []);
 
   // Verify Paystack redirect return (?reference=... or ?trxref=...)
   const paystackReturnRef = searchParams.get('reference') || searchParams.get('trxref') || '';
@@ -325,40 +311,29 @@ export default function Checkout() {
     };
   }, []);
 
-  // Automatically save guest purchase to permanent library if user signs in right after paying
-  useEffect(() => {
-    if (!orderComplete || !user?.token || !guestClaimInfo || guestClaimSaved || isClaimingGuest) {
-      return;
-    }
-    let active = true;
-    setIsClaimingGuest(true);
-    claimGuestOrder(guestClaimInfo.orderId, guestClaimInfo.token, user.token)
-      .then(() => {
-        if (!active) return;
-        setGuestClaimSaved(true);
-        setGuestClaimInfo(null);
-        success('Saved to your permanent library!');
-      })
-      .catch((claimErr: unknown) => {
-        console.warn('Guest order claim notice:', claimErr);
-      })
-      .finally(() => {
-        if (active) setIsClaimingGuest(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [orderComplete, user?.token, guestClaimInfo, guestClaimSaved, isClaimingGuest, success]);
-
-  const startPolling = (paymentId: string, guestToken?: string | null) => {
+  const startPolling = (paymentId: string) => {
+    if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     setIsPolling(true);
-    setPollCount(0);
-    let count = 0;
+    setElapsedSeconds(0);
+    pollInFlightRef.current = false;
+    pollStartMsRef.current = Date.now();
+
     pollIntervalRef.current = setInterval(async () => {
-      count++;
-      setPollCount(count);
+      const elapsed = Math.floor((Date.now() - pollStartMsRef.current) / 1000);
+      setElapsedSeconds(elapsed);
+
+      if (elapsed >= 75) {
+        if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+        setIsPolling(false);
+        setPaymentFailed(true);
+        setFailureReason('Payment confirmation timed out. If you entered your M-Pesa PIN, paste your M-Pesa SMS code below to unlock immediately.');
+        return;
+      }
+
+      if (pollInFlightRef.current) return;
+      pollInFlightRef.current = true;
       try {
-        const payment = await getPaymentStatus(paymentId, user?.token, guestToken);
+        const payment = await getPaymentStatus(paymentId, user?.token);
         if (!payment) return;
         if (payment.status === 'completed') {
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
@@ -368,7 +343,7 @@ export default function Checkout() {
           setPurchasedBooks(extractConfirmedBooks(payment));
           setOrderComplete(true);
           clearCart();
-          success('Payment confirmed — your PDF is ready!');
+          success('Payment confirmed — your PDF is saved in My Library!');
         } else if (payment.status === 'failed') {
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
           setIsPolling(false);
@@ -376,17 +351,53 @@ export default function Checkout() {
           setFailureReason(payment.result_desc || 'Payment was cancelled or timed out.');
           error('Payment not completed');
         }
-        if (count >= 24) {
-          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-          setIsPolling(false);
-          setPaymentFailed(true);
-          setFailureReason('Payment timed out without confirmation.');
-        }
       } catch (pollErr: unknown) {
         const msg = pollErr instanceof Error ? pollErr.message : String(pollErr);
         console.warn('Status check notice:', msg);
+      } finally {
+        pollInFlightRef.current = false;
       }
-    }, 4500);
+    }, 2000);
+  };
+
+  const handleManualReceiptVerify = async () => {
+    const code = receiptInput.trim().toUpperCase();
+    if (!code || !activeOrderId || !user?.token) {
+      error('Enter your M-Pesa confirmation code (e.g., QA12BC34DE)');
+      return;
+    }
+    setIsVerifyingReceipt(true);
+    try {
+      const res = await validateMpesaReceipt(
+        {
+          orderId: activeOrderId,
+          receiptCode: code,
+          phoneNumber: phoneValidation.clean || phoneNumber,
+        },
+        user.token
+      );
+      if (res?.validated || res?.status === 'completed') {
+        if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+        setIsPolling(false);
+        setPaymentFailed(false);
+        setConfirmedReceipt(res.receiptNumber || code);
+        setConfirmedMethod('mpesa');
+        if (pendingPaymentId) {
+          const freshPayment = await getPaymentStatus(pendingPaymentId, user.token).catch(() => null);
+          if (freshPayment) {
+            setPurchasedBooks(extractConfirmedBooks(freshPayment));
+          }
+        }
+        setOrderComplete(true);
+        clearCart();
+        success('Payment verified — your eBooks are unlocked!');
+      }
+    } catch (verifyErr: unknown) {
+      const msg = verifyErr instanceof Error ? verifyErr.message : 'Unable to verify M-Pesa code';
+      error(msg);
+    } finally {
+      setIsVerifyingReceipt(false);
+    }
   };
 
   const handlePhoneChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -403,6 +414,12 @@ export default function Checkout() {
   const isPhoneValid = phoneNumber.trim().length >= 9 && phoneValidation.valid;
 
   const submitCheckout = async () => {
+    if (!user?.token) {
+      error('Please sign in to complete checkout so your eBooks are saved in My Library.');
+      openAuthModal({ redirectPath: '/checkout' });
+      return;
+    }
+
     const orderItemsPayload = cartItems.map((item) =>
       item.isBundle
         ? { bundleId: item.bundleId || item.id, isBundle: true, quantity: item.quantity || 1 }
@@ -412,11 +429,6 @@ export default function Checkout() {
     if (paymentMethod === 'paystack') {
       if (!INTERNATIONAL_PAYMENTS_ENABLED) {
         error('International card & Paystack payments are coming soon. Please use M-Pesa for now.');
-        return;
-      }
-      if (!user) {
-        error('Sign in to complete card checkout');
-        openAuthModal({ redirectPath: '/checkout' });
         return;
       }
       const cleanEmail = buyerEmail.trim().toLowerCase();
@@ -437,7 +449,7 @@ export default function Checkout() {
             paymentMethod: 'paystack',
             expectedTotal: syncedQuoteTotal,
             callbackUrl,
-            displayCurrency,
+            displayCurrency: 'KES',
           },
           user.token
         );
@@ -477,19 +489,18 @@ export default function Checkout() {
           paymentMethod: 'mpesa',
           expectedTotal: syncedQuoteTotal,
         },
-        user?.token
+        user.token
       );
       if (orderResult?.amount !== undefined) {
         setSyncedQuoteTotal(Number(orderResult.amount));
       }
-      const paymentId = orderResult.payment?.paymentId;
-      const guestToken = orderResult.guestOrderToken || null;
-      if (guestToken && orderResult.id) {
-        setGuestClaimInfo({ orderId: orderResult.id, token: guestToken });
+      if (orderResult?.id) {
+        setActiveOrderId(orderResult.id);
       }
+      const paymentId = orderResult.payment?.paymentId;
       if (paymentId) {
         setPendingPaymentId(paymentId);
-        startPolling(paymentId, guestToken);
+        startPolling(paymentId);
       } else {
         throw new Error(
           orderResult.payment?.customerMessage ||
@@ -511,12 +522,13 @@ export default function Checkout() {
 
   const handleRetry = () => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+    pollInFlightRef.current = false;
     setPaymentFailed(false);
     setFailureReason('');
     setPendingPaymentId(null);
     setIsPolling(false);
     setIsVerifyingPaystack(false);
-    setPollCount(0);
+    setElapsedSeconds(0);
     setPurchasedBooks([]);
     setOrderComplete(false);
   };
@@ -585,9 +597,7 @@ export default function Checkout() {
             Payment successful
           </h1>
           <p className="text-xs sm:text-sm text-[#64748b] mb-6">
-            {user || guestClaimSaved
-              ? 'Your eBooks are unlocked and saved to your library.'
-              : 'Your eBooks are unlocked — tap below to download your PDF right now.'}
+            Your eBooks are unlocked and saved permanently in My Library.
           </p>
 
           {confirmedReceipt && (
@@ -647,38 +657,10 @@ export default function Checkout() {
             )}
           </div>
 
-          {/* Optional Post-Purchase Account Save for Guest Buyers */}
-          {!user && guestClaimInfo && (
-            <div className="mb-5 p-4 rounded-xl bg-[#E8F3FF]/65 border border-[#1E90FF]/25 text-left">
-              <p className="text-xs font-semibold text-[#202124]">
-                Want to keep these books saved forever?
-              </p>
-              <p className="text-[11px] text-[#5f6368] mt-0.5 mb-3">
-                Sign in with Google to save your purchase permanently in My Library so you can re-download anytime.
-              </p>
-              <button
-                type="button"
-                onClick={() => openAuthModal({ redirectPath: null })}
-                className="w-full py-2.5 px-4 rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Save to My Library (Sign in with Google)
-              </button>
-            </div>
-          )}
-
-          {guestClaimSaved && (
-            <div className="mb-5 px-4 py-2.5 rounded-xl bg-[#16a34a]/10 border border-[#16a34a]/25 text-[#16a34a] text-xs font-semibold flex items-center justify-center gap-1.5">
-              <Check className="w-4 h-4 stroke-[2.5]" />
-              <span>Saved to your permanent library!</span>
-            </div>
-          )}
-
           <div className="pt-4 border-t border-[#e8eaed] flex items-center justify-center gap-5 text-xs">
-            {(user || guestClaimSaved) && (
-              <Link to="/dashboard?tab=library" className="font-medium text-[#1E90FF] hover:underline">
-                My Library
-              </Link>
-            )}
+            <Link to="/dashboard?tab=library" className="font-medium text-[#1E90FF] hover:underline">
+              My Library
+            </Link>
             <Link to="/library" className="text-[#64748b] hover:text-[#202124]">
               Keep browsing
             </Link>
@@ -700,9 +682,35 @@ export default function Checkout() {
           <h1 className="text-xl font-semibold text-[#202124] mb-1.5 font-display">
             Payment not completed
           </h1>
-          <p className="text-xs sm:text-sm text-[#64748b] mb-6 leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#64748b] mb-5 leading-relaxed">
             {failureReason || 'The payment was cancelled or timed out. No funds were charged.'}
           </p>
+
+          {activeOrderId && (
+            <div className="mb-5 p-3.5 rounded-xl bg-[#f8f9fa] border border-[#e8eaed] text-left">
+              <p className="text-[11px] font-semibold text-[#202124] mb-1.5">
+                Already paid? Enter your M-Pesa SMS code:
+              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={receiptInput}
+                  onChange={(e) => setReceiptInput(e.target.value.toUpperCase())}
+                  placeholder="e.g. QA12BC34DE"
+                  className="flex-1 px-3 py-2 text-xs font-mono uppercase bg-white border border-[#dadce0] rounded-lg focus:outline-none focus:border-[#1E90FF]"
+                />
+                <button
+                  type="button"
+                  disabled={isVerifyingReceipt || !receiptInput.trim()}
+                  onClick={handleManualReceiptVerify}
+                  className="px-3.5 py-2 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                >
+                  {isVerifyingReceipt ? '...' : 'Unlock'}
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="space-y-2.5">
             <Button onClick={handleRetry} className="w-full py-3">
               Try again
@@ -720,8 +728,7 @@ export default function Checkout() {
 
   // ── Awaiting M-Pesa PIN (App-Style Live Sheet) ─────────────────────────────
   if (pendingPaymentId && isPolling) {
-    const elapsed = pollCount * 5;
-    const progressPct = Math.min((elapsed / 60) * 100, 100);
+    const progressPct = Math.min((elapsedSeconds / 75) * 100, 100);
 
     return (
       <PageWrap>
@@ -747,9 +754,9 @@ export default function Checkout() {
             <div className="flex justify-between text-xs text-[#64748b] mb-2">
               <span className="flex items-center gap-1.5">
                 <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1E90FF]" />
-                Waiting for M-Pesa…
+                Confirming payment…
               </span>
-              <span className="font-mono">{elapsed}s</span>
+              <span className="font-mono">{elapsedSeconds}s</span>
             </div>
             <div className="w-full bg-[#e8eaed] rounded-full overflow-hidden h-1.5">
               <div
@@ -759,12 +766,37 @@ export default function Checkout() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between px-4 py-3 bg-[#f8f9fa] border border-[#e8eaed] rounded-xl mb-5">
+          <div className="flex items-center justify-between px-4 py-3 bg-[#f8f9fa] border border-[#e8eaed] rounded-xl mb-4">
             <span className="text-xs text-[#64748b]">Total due</span>
             <span className="text-base font-bold text-[#202124] font-display">
               {formatPrice(liveTotal)}
             </span>
           </div>
+
+          {elapsedSeconds >= 10 && activeOrderId && (
+            <div className="mb-4 p-3 rounded-xl bg-[#f8f9fa] border border-[#e8eaed]">
+              <p className="text-[11px] font-semibold text-[#202124] mb-1.5">
+                Already received M-Pesa SMS? Enter code to unlock faster:
+              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={receiptInput}
+                  onChange={(e) => setReceiptInput(e.target.value.toUpperCase())}
+                  placeholder="e.g. QA12BC34DE"
+                  className="flex-1 px-3 py-2 text-xs font-mono uppercase bg-white border border-[#dadce0] rounded-lg focus:outline-none focus:border-[#1E90FF]"
+                />
+                <button
+                  type="button"
+                  disabled={isVerifyingReceipt || !receiptInput.trim()}
+                  onClick={handleManualReceiptVerify}
+                  className="px-3.5 py-2 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                >
+                  {isVerifyingReceipt ? '...' : 'Verify'}
+                </button>
+              </div>
+            </div>
+          )}
 
           <button
             type="button"
@@ -778,8 +810,7 @@ export default function Checkout() {
     );
   }
 
-  // ── Main App-Style Checkout (Stripe / Google Pay / Uber Inspired) ──────────
-  const estimatedForeignTotal = formatEstimate(liveTotal, displayCurrency);
+  // ── Main App-Style Checkout (KES Only) ────────────────────────────────────
   const isSubmitDisabled =
     isProcessing ||
     isQuoteLoading ||
@@ -793,10 +824,6 @@ export default function Checkout() {
       : 'Sending M-Pesa prompt…'
     : isQuoteLoading
     ? 'Updating total…'
-    : paymentMethod === 'paystack'
-    ? displayCurrency !== 'KES'
-      ? `Pay ${estimatedForeignTotal} (${formatKes(liveTotal)})`
-      : `Pay ${formatKes(liveTotal)}`
     : `Pay ${formatKes(liveTotal)}`;
 
   return (
@@ -973,11 +1000,9 @@ export default function Checkout() {
                       </p>
                     )}
 
-                    {!user && (
-                      <p className="mt-2 text-[11px] text-[#64748b]">
-                        No account needed — enter your number, approve the M-Pesa PIN prompt, and download immediately.
-                      </p>
-                    )}
+                    <p className="mt-2 text-[11px] text-[#64748b]">
+                      Purchased books are unlocked instantly and saved forever in your My Library account.
+                    </p>
                   </div>
                 )}
               </div>
@@ -1082,33 +1107,8 @@ export default function Checkout() {
                       )}
                     </div>
 
-                    {/* Sleek Compact Currency Preview Bar */}
-                    <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#f8f9fa] border border-[#e8eaed]">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Globe className="w-3.5 h-3.5 text-[#1E90FF] flex-shrink-0" />
-                        <select
-                          aria-label="Preview currency"
-                          value={displayCurrency}
-                          onChange={(e) => setDisplayCurrency(e.target.value)}
-                          className="bg-transparent text-xs font-semibold text-[#202124] focus:outline-none cursor-pointer"
-                        >
-                          {DISPLAY_CURRENCIES.map((c) => (
-                            <option key={c.code} value={c.code}>
-                              {c.code}
-                            </option>
-                          ))}
-                        </select>
-                        <span className="text-xs text-[#64748b] truncate">
-                          ≈ <strong className="text-[#202124]">{estimatedForeignTotal}</strong>
-                        </span>
-                      </div>
-                      <span className="text-[11px] text-[#64748b] flex-shrink-0">
-                        {geoDetected && countryName ? `${city ? `${city}, ` : ''}${countryName}` : 'Billed in KES'}
-                      </span>
-                    </div>
-
                     <p className="text-[11px] text-[#64748b] leading-relaxed">
-                      You&apos;ll be redirected to Paystack&apos;s encrypted checkout to enter your card or use Apple Pay. Your bank converts from KES automatically.
+                      You&apos;ll be redirected to Paystack&apos;s encrypted checkout to enter your card or use Apple Pay. Settled in KES.
                     </p>
 
                     {paymentConfig && !paystackEnabled && (
@@ -1223,9 +1223,6 @@ export default function Checkout() {
                     <span className="text-lg font-bold text-[#202124] font-display">
                       {formatPrice(liveTotal)}
                     </span>
-                    {displayCurrency !== 'KES' && (
-                      <p className="text-[11px] text-[#64748b]">Settled as {formatKes(liveTotal)}</p>
-                    )}
                   </div>
                 </div>
               </div>

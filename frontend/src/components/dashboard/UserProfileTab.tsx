@@ -12,7 +12,6 @@ import {
   CheckCircle2,
   Image as ImageIcon,
 } from 'lucide-react';
-import { useCurrency } from '../../context/CurrencyContext';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../../utils/imageUrl';
 
 export default function UserProfileTab({
@@ -34,7 +33,6 @@ export default function UserProfileTab({
   onOpenLibrary,
   onOpenFavorites,
 }: any) {
-  const { currency, countryName } = useCurrency();
   const displayName = user.fullname || user.displayName || user.email?.split('@')[0] || 'Reader';
 
   return (
@@ -194,7 +192,7 @@ export default function UserProfileTab({
                 Storefront Currency
               </span>
               <p className="text-sm font-bold text-[#202124]">
-                {currency} {countryName ? `· ${countryName}` : ''}
+                Kenyan Shillings (KES)
               </p>
             </div>
           </div>
