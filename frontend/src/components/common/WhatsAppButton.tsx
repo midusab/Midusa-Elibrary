@@ -15,8 +15,8 @@ export default function WhatsAppButton() {
         href={`https://wa.me/${WA_NUMBER}?text=Hi%20MidusaElibrary%2C%20I%20have%20a%20question%20about%20your%20books.`}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="Chat with us on WhatsApp"
-        title="Chat with us on WhatsApp"
+        aria-label="Message MidusaElibrary on WhatsApp"
+        title="Message MidusaElibrary on WhatsApp"
         className="flex items-center justify-center w-12 h-12 sm:w-[52px] sm:h-[52px] rounded-full bg-[#25D366] text-white shadow-[0_4px_18px_rgba(37,211,102,0.42)] hover:scale-105 active:scale-95 transition-transform duration-150"
       >
         <svg

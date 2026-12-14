@@ -1495,7 +1495,7 @@ async function getPublicConfig(req = null) {
   const storeNumber = process.env.MPESA_STORE_NUMBER || process.env.MPESA_SHORTCODE;
   const shortcode = process.env.MPESA_SHORTCODE;
   const transactionType = process.env.MPESA_TRANSACTION_TYPE || 'CustomerBuyGoodsOnline';
-  const businessName = process.env.MPESA_BUSINESS_NAME || 'Midusa E-Library';
+  const businessName = process.env.MPESA_BUSINESS_NAME || 'MidusaElibrary';
   const environment = process.env.MPESA_ENV || 'production';
 
   const paystackConfig = paystack.getPaystackPublicConfig();

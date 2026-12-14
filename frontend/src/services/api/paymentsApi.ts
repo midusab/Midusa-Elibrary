@@ -59,7 +59,7 @@ export async function getPaymentConfig(): Promise<PaymentPublicConfig> {
   return {
     tillNumber: '1820548',
     storeNumber: '1352040',
-    businessName: 'MidusaELibrary',
+    businessName: 'MidusaElibrary',
     transactionType: 'CustomerBuyGoodsOnline',
     mpesa: { enabled: true, currency: 'KES' },
     paystack: {
