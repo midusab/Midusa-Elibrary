@@ -2,8 +2,8 @@ import { Helmet } from 'react-helmet-async';
 import { useLocation } from 'react-router-dom';
 
 const DEFAULT_ORIGIN = 'https://midusaelibrary.co.ke';
-const DEFAULT_TITLE = "M-PESA eBooks Kenya — Kenyan eBooks for Sale (KES 80–105) | MidusaElibrary";
-const DEFAULT_DESC = "Buy Kenyan eBooks for sale from KES 80–105 — more affordable than any second hand book store. Instant PDF download via M-PESA: The Alchemist, Dopamine Discipline, The Let Them Theory & more.";
+const DEFAULT_TITLE = "M-PESA eBooks Kenya — Kenyan eBooks for Sale (KES 70–105) | MidusaElibrary";
+const DEFAULT_DESC = "Buy Kenyan eBooks for sale from KES 70–105 — more affordable than any second hand book store. Instant PDF download via M-PESA: The Alchemist, Dopamine Discipline, The Let Them Theory & more.";
 const DEFAULT_KEYWORDS = "m-pesa ebooks, ebooks for sale, kenyan ebooks, affordable ebooks Kenya, second hand book store alternative, old book sales near me, The Alchemist ebook, The Dopamine Discipline pdf, The Let Them Theory ebook, instant download ebooks KSh";
 const DEFAULT_OG_IMAGE = 'https://midusaelibrary.co.ke/og-image.jpg';
 

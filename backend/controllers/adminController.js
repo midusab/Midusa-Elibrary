@@ -1,6 +1,6 @@
 const { prisma, supabase } = require('../config/database');
 const { pushAsyncTask, getCache, setCache, delCachePattern } = require('../config/redis');
-const { calculateAndApplyCatalogPricing } = require('../services/pricingEngine');
+const { calculateAndApplyCatalogPricing, BESTSELLER_MIN_SALES } = require('../services/pricingEngine');
 
 const isUuid = (str) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str || ''));
@@ -681,6 +681,7 @@ const getAnalytics = async (req, res) => {
 const autoMarkBestsellers = async (req, res) => {
   try {
     const orders = await prisma.orders.findMany({
+      where: { status: 'completed' },
       include: { items: true }
     });
 
@@ -694,7 +695,7 @@ const autoMarkBestsellers = async (req, res) => {
       });
     });
 
-    const bestsellerBookIds = Object.keys(bookSalesMap).filter(id => bookSalesMap[id] > 0);
+    const bestsellerBookIds = Object.keys(bookSalesMap).filter(id => bookSalesMap[id] >= BESTSELLER_MIN_SALES);
 
     if (bestsellerBookIds.length > 0) {
       await prisma.books.updateMany({

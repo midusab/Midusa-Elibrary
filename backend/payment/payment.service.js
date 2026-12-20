@@ -1,7 +1,7 @@
 const { prisma } = require('../config/database');
 const mpesa = require('./mpesa');
 const paystack = require('./paystack');
-const { repriceSingleBookFromBehavior } = require('../services/pricingEngine');
+const { repriceSingleBookFromBehavior, BESTSELLER_MIN_SALES } = require('../services/pricingEngine');
 const { resolveSignedPdfUrl, verifyGuestOrderToken } = require('../utils/pdfAccess');
 
 /**
@@ -603,7 +603,7 @@ async function updateBookBestsellerStatus(bookId) {
       where: { book_id: bookId },
     });
 
-    if (purchaseCount > 0) {
+    if (purchaseCount >= BESTSELLER_MIN_SALES) {
       await prisma.books.update({
         where: { id: bookId },
         data: { bestseller: true },

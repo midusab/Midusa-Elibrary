@@ -1,6 +1,7 @@
 const { prisma } = require('../config/database');
 const { getCache, setCache, delCachePattern } = require('../config/redis');
 const { slugify, generateUniqueCategorySlug } = require('../utils/seo');
+const { resolveDisplayOriginalPrice } = require('../services/pricingEngine');
 
 function formatCategory(cat) {
   if (!cat) return cat;
@@ -103,9 +104,7 @@ const getCategoryBySlug = async (req, res) => {
     const formattedBooks = books.map((b) => {
       const currentPrice = b.price || 0;
       const discountPercent = Number(b.discount) || 0;
-      const originalPrice = discountPercent > 0
-        ? Math.round(currentPrice / (1 - discountPercent / 100))
-        : currentPrice;
+      const originalPrice = resolveDisplayOriginalPrice(currentPrice, discountPercent);
       const bookSlug = b.slug || b.id;
       return {
         id: b.id,

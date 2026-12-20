@@ -180,8 +180,8 @@ export default function Hero() {
   return (
     <div className="min-h-screen bg-white text-[#202124] pb-16">
       <SEO
-        title="M-PESA eBooks Kenya — Kenyan eBooks for Sale (KES 80–105) | MidusaElibrary"
-        description="Buy Kenyan eBooks for sale from KES 80–105 — more affordable than any second hand book store. Instant PDF download via M-PESA: The Alchemist, Dopamine Discipline, The Let Them Theory & more."
+        title="M-PESA eBooks Kenya — Kenyan eBooks for Sale (KES 70–105) | MidusaElibrary"
+        description="Buy Kenyan eBooks for sale from KES 70–105 — more affordable than any second hand book store. Instant PDF download via M-PESA: The Alchemist, Dopamine Discipline, The Let Them Theory & more."
         canonical="https://midusaelibrary.co.ke/"
         schema={{
           '@context': 'https://schema.org',
@@ -205,7 +205,7 @@ export default function Hero() {
               url: 'https://midusaelibrary.co.ke',
               currenciesAccepted: 'KES',
               paymentAccepted: 'M-PESA',
-              priceRange: 'KES 80 - KES 105',
+              priceRange: 'KES 70 - KES 105',
               areaServed: { '@type': 'Country', name: 'Kenya' },
             },
           ],

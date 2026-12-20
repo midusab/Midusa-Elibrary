@@ -300,8 +300,8 @@ export default function Library() {
   return (
     <div className="min-h-screen py-6 sm:py-10">
       <SEO
-        title="eBooks for Sale in Kenya (KES 80–105) — M-PESA Instant PDF Download | MidusaElibrary"
-        description="Browse affordable Kenyan eBooks for sale from KES 80–105 — cheaper than a second hand book store. Instant PDF download via M-PESA on Psychology, Finance, Fiction & Self-Improvement."
+        title="eBooks for Sale in Kenya (KES 70–105) — M-PESA Instant PDF Download | MidusaElibrary"
+        description="Browse affordable Kenyan eBooks for sale from KES 70–105 — cheaper than a second hand book store. Instant PDF download via M-PESA on Psychology, Finance, Fiction & Self-Improvement."
         keywords="ebooks for sale, m-pesa ebooks, kenyan ebooks, affordable ebooks Kenya, second hand book store alternative, pdf ebooks M-PESA, The Alchemist, Dopamine Discipline pdf, The Let Them Theory"
         canonical="https://midusaelibrary.co.ke/library"
         noindex={hasFilterParams}

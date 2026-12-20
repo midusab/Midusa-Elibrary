@@ -125,7 +125,7 @@ export default function WelcomeTourModal() {
       title: `Welcome, ${firstName}`,
       subtitle: 'Quick 30-second tour',
       description:
-        'MidusaElibrary gives you instant access to bestselling PDF eBooks in Finance, Psychology, Self-Development, and Faith — all priced between KSh 80 and KSh 105.',
+        'MidusaElibrary gives you instant access to bestselling PDF eBooks in Finance, Psychology, Self-Development, and Faith — all priced between KSh 70 and KSh 105.',
       tip: 'Every purchase includes lifetime access in your account.',
       icon: Sparkles,
       accentBg: 'bg-[#E8F3FF]',

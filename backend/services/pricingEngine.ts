@@ -1,8 +1,21 @@
 /**
- * Customer-Behavior Dynamic Pricing & Discount Engine (TypeScript)
+ * Market-Friendly Dynamic Pricing & Demand-Elasticity Engine (TypeScript)
  *
- * Enforces selling & original prices in the KES 80–105 range (divisible by 5)
- * with non-repeating behavioral discounts (divisible by 5).
+ * Principles (Digital Goods / eBook Economics):
+ *  1. Strict Brand Price Band: Selling prices in KES 70–105 (steps of KES 5),
+ *     reference list prices in KES 85–105 (steps of KES 5).
+ *  2. Forward, Mathematically Honest Discounts:
+ *     - First computes a value-based List Price (anchor) from category demand
+ *       and verified quality signals.
+ *     - Then applies a real Demand-Elasticity Markdown to produce the actual
+ *       Selling Price charged via M-Pesa.
+ *     - Discount % is the exact honest percentage off the List Price — never
+ *       fake or clamped into inconsistent math.
+ *  3. Real Conversion Rescue: High-click, zero/low-sale books genuinely drop
+ *     in selling price (toward KES 70–80) to convert price-sensitive buyers.
+ *  4. Anti-Whiplash Stability: Bestseller status and price increases require
+ *     real sales volume (not 1 single sale), and single-sale repricing is
+ *     damped to at most +KES 5 per step so referrals aren't shocked.
  */
 import { prisma } from '../config/database';
 import type { BookPricingInput, BookPricingResult } from '../types';
@@ -10,11 +23,13 @@ import type { BookPricingInput, BookPricingResult } from '../types';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { delCachePattern, delCache } = require('../config/redis');
 
-const MIN_BASE_PRICE = 80;
-const MAX_BASE_PRICE = 105;
-const MIN_SELLING_PRICE = 80;
-const MAX_SELLING_PRICE = 105;
-const DEFAULT_MARKET_PRICE = 95;
+export const MIN_SELLING_PRICE = 70;
+export const MAX_SELLING_PRICE = 105;
+export const MIN_LIST_PRICE = 85;
+export const MAX_LIST_PRICE = 105;
+export const MAX_DISCOUNT_PERCENT = 35; // 70 off 105 = 33.3%
+export const DEFAULT_MARKET_PRICE = 90;
+export const BESTSELLER_MIN_SALES = 3;
 
 export function roundToNearestFive(
   value: number,
@@ -22,6 +37,36 @@ export function roundToNearestFive(
   max = MAX_SELLING_PRICE
 ): number {
   return Math.max(min, Math.min(max, Math.round(value / 5) * 5));
+}
+
+/**
+ * Single source of truth for reconstructing the crossed-out list price
+ * from stored (price, discount) so BookCard, BookDetails, Category pages,
+ * SEO schema, and Admin previews always agree to the exact shilling.
+ */
+export function resolveDisplayOriginalPrice(
+  sellingPrice: number,
+  discountPercent: number
+): number {
+  const price = Number(sellingPrice) || 0;
+  const disc = Math.min(MAX_DISCOUNT_PERCENT, Math.max(0, Number(discountPercent) || 0));
+  if (price <= 0 || disc <= 0 || price >= MAX_LIST_PRICE) {
+    return price;
+  }
+  const reconstructed = Math.round(price / (1 - disc / 100) / 5) * 5;
+  return Math.min(MAX_LIST_PRICE, Math.max(price + 5, reconstructed));
+}
+
+/**
+ * Compute exact honest discount percentage between listPrice and sellingPrice.
+ */
+export function computeHonestDiscountPercent(
+  listPrice: number,
+  sellingPrice: number
+): number {
+  if (listPrice <= sellingPrice || listPrice <= 0) return 0;
+  const raw = Math.round(((listPrice - sellingPrice) / listPrice) * 100);
+  return Math.min(MAX_DISCOUNT_PERCENT, Math.max(0, raw));
 }
 
 function getBookVariationHash(bookInput: BookPricingInput = {}): number {
@@ -152,9 +197,8 @@ export async function collectBehaviorSignals() {
     cStat.clicks += totalClicks;
 
     const currentP = Number(b.price) || 0;
-    const currentD = Math.min(80, Math.max(0, Number(b.discount) || 0));
-    const impliedListPrice =
-      currentP > 0 && currentD > 0 ? Math.round(currentP / (1 - currentD / 100)) : currentP;
+    const currentD = Number(b.discount) || 0;
+    const impliedListPrice = currentP > 0 ? resolveDisplayOriginalPrice(currentP, currentD) : 0;
 
     if (impliedListPrice > 0) {
       cStat.catalogSum += impliedListPrice;
@@ -188,7 +232,7 @@ export async function collectBehaviorSignals() {
     cStat.conversionRate = conv;
     cStat.catalogAvg = cStat.catalogCount > 0 ? cStat.catalogSum / cStat.catalogCount : storeBenchmarkPrice;
 
-    if (cStat.soldUnits >= Math.max(2, avgCategorySales * 1.35) || cStat.soldRevenue > avgCategoryRevenue * 1.4) {
+    if (cStat.soldUnits >= Math.max(3, avgCategorySales * 1.35) || cStat.soldRevenue > avgCategoryRevenue * 1.4) {
       cStat.performanceTier = 'top';
       cStat.tierLabel = 'Top-Performing Category';
     } else if (cStat.soldUnits > 0) {
@@ -224,7 +268,7 @@ export function computeBookPricing(
   const {
     id = null,
     category = 'General',
-    rating = 5,
+    rating = 4.5,
     featured = false,
     bestseller = false,
     clicks_count = 0,
@@ -237,85 +281,91 @@ export function computeBookPricing(
     ? Math.max(Number(clicks_count) || 0, signals.clickEventsByBook.get(id) || 0)
     : 0;
   const reviewInfo = id ? signals.reviewsByBook.get(id) : null;
+  const reviewCount = reviewInfo?.count || 0;
 
   const effectiveRating = reviewInfo?.avgRating || Number(rating) || 4.5;
   const conversionRate = bookClicks > 0 ? bookSales / bookClicks : 0;
 
   const catTier = catStat?.performanceTier || 'emerging';
-  const tierBase = catTier === 'top' ? 95 : catTier === 'steady' ? 90 : 85;
   const anchorSource =
     catStat && catStat.soldUnits > 0
       ? `${category || 'Category'} (${catStat.soldUnits} sold, ${catStat.tierLabel})`
       : `${category || 'Category'} market benchmark`;
 
-  const bookHash = getBookVariationHash(bookInput);
-  const hashSlot = ((bookHash % 5) - 2) * 5;
-  let signalBoost = 0;
+  // ── 1. Value-Based Reference List Price (KES 85 – 105) ────────────────────
+  // Anchored on category demand & verified book quality (no large random noise).
+  let rawListPrice = catTier === 'top' ? 105 : catTier === 'steady' ? 100 : 90;
 
-  if (bookSales >= 3 || (bookSales >= 2 && bookSales >= signals.avgBookSales * 2)) {
-    signalBoost += 5;
-  } else if (bookSales >= 1) {
-    signalBoost += 5;
+  if (featured || (bestseller && bookSales >= BESTSELLER_MIN_SALES)) {
+    rawListPrice += 5;
+  }
+  if (reviewCount >= 2 && effectiveRating >= 4.7) {
+    rawListPrice += 5;
+  } else if (reviewCount >= 2 && effectiveRating > 0 && effectiveRating < 3.5) {
+    rawListPrice -= 5;
   }
 
-  if (effectiveRating >= 4.7) signalBoost += 5;
-  else if (effectiveRating > 0 && effectiveRating < 3.5) signalBoost -= 5;
+  const listPrice = roundToNearestFive(rawListPrice, MIN_LIST_PRICE, MAX_LIST_PRICE);
 
-  if (bestseller || featured) signalBoost += 5;
+  // ── 2. Demand-Elasticity Markdown (Actually Lowers Selling Price) ─────────
+  // Higher elasticity (curious browsers not converting, or new discovery books)
+  // receives a genuine price reduction toward KES 70–80.
+  // Inelastic proven sellers command full list price (KES 100–105).
+  let markdownKes = 10;
+  let behaviorTier = 'Balanced Market Demand';
 
+  if (bookSales >= 5 || (bookSales >= BESTSELLER_MIN_SALES && (conversionRate >= 0.1 || bookClicks === 0))) {
+    markdownKes = 0;
+    behaviorTier = `Proven Bestseller (${bookSales} sold — Full Market Value)`;
+  } else if (bookSales >= 2) {
+    markdownKes = 5;
+    behaviorTier = `Growing Demand (${bookSales} sold — Light Loyalty Promo)`;
+  } else if (bookSales === 1) {
+    markdownKes = 10;
+    behaviorTier = 'Early Traction (1 sold — Momentum Pricing)';
+  } else if (bookClicks >= 15 && bookSales === 0) {
+    markdownKes = 25;
+    behaviorTier = 'High Curiosity / Price-Sensitivity Drop';
+  } else if (bookClicks >= 8 && conversionRate < 0.05) {
+    markdownKes = 20;
+    behaviorTier = 'Conversion Rescue Discount (High Views, Low Sales)';
+  } else if (bookClicks >= 3 && bookSales === 0) {
+    markdownKes = 15;
+    behaviorTier = 'Click-to-Purchase Conversion Nudge';
+  } else if (catTier === 'emerging') {
+    markdownKes = 15;
+    behaviorTier = 'Emerging Category Launch Promo';
+  } else if (catTier === 'steady') {
+    markdownKes = 15;
+    behaviorTier = 'Active Category Discovery Offer';
+  } else {
+    markdownKes = 10;
+    behaviorTier = 'Top Category Discovery Offer';
+  }
+
+  // Subtle deterministic KES 0 or -5 tie-breaker ONLY for zero-sale discovery titles
+  // so books in the same unclicked category vary naturally without overriding sales data.
+  const bookHash = getBookVariationHash(bookInput);
+  const discoveryNudge = bookSales === 0 && bookHash % 2 === 1 ? 5 : 0;
+
+  // ── 3. Final Selling Price (KES 70 – 105) & Honest Discount % ─────────────
   const sellingPrice = roundToNearestFive(
-    tierBase + hashSlot + signalBoost,
+    listPrice - markdownKes - discoveryNudge,
     MIN_SELLING_PRICE,
     MAX_SELLING_PRICE
   );
 
-  let baseDiscount = 15;
-  let behaviorTier = 'Balanced Market Demand';
-
-  if (bookSales >= 2 && (conversionRate >= 0.1 || bookClicks === 0)) {
-    baseDiscount = catTier === 'top' ? 5 : 10;
-    behaviorTier = `Proven Seller (${bookSales} sold)`;
-  } else if (bookSales === 1) {
-    baseDiscount = catTier === 'top' ? 10 : 15;
-    behaviorTier = 'Active Seller Momentum';
-  } else if (bookClicks >= 8 && conversionRate < 0.05) {
-    baseDiscount = catTier === 'emerging' ? 20 : 15;
-    behaviorTier = 'High Curiosity / Price-Sensitivity Boost';
-  } else if (bookClicks >= 3 && bookSales === 0) {
-    baseDiscount = catTier === 'emerging' ? 20 : 15;
-    behaviorTier = 'Click-to-Purchase Conversion Nudge';
-  } else if (catTier === 'top') {
-    baseDiscount = 10;
-    behaviorTier = 'High-Demand Category Discovery';
-  } else if (catTier === 'steady') {
-    baseDiscount = 15;
-    behaviorTier = 'Steady Category Discovery';
-  } else {
-    baseDiscount = 15;
-    behaviorTier = 'Emerging Category Growth Promo';
-  }
-
-  const discountVariation = (((bookHash >> 3) % 3) - 1) * 5;
-  const discountPercent =
-    sellingPrice >= MAX_SELLING_PRICE
-      ? 0
-      : roundToNearestFive(baseDiscount + discountVariation, 5, 25);
-
-  const displayOriginalPrice =
-    discountPercent > 0
-      ? roundToNearestFive(
-          sellingPrice / (1 - discountPercent / 100),
-          Math.min(MAX_BASE_PRICE, sellingPrice + 5),
-          MAX_BASE_PRICE
-        )
-      : sellingPrice;
+  // If sellingPrice ended up >= listPrice, there is no discount.
+  const effectiveListPrice = sellingPrice < listPrice ? listPrice : sellingPrice;
+  const discountPercent = computeHonestDiscountPercent(effectiveListPrice, sellingPrice);
+  const verifiedDisplayOriginalPrice = resolveDisplayOriginalPrice(sellingPrice, discountPercent);
 
   const reason = `${behaviorTier} • Anchored on ${anchorSource}`;
 
   return {
     price: sellingPrice,
-    originalPrice: displayOriginalPrice,
-    basePrice: displayOriginalPrice,
+    originalPrice: verifiedDisplayOriginalPrice,
+    basePrice: verifiedDisplayOriginalPrice,
     discount: discountPercent,
     reason,
     metrics: {
@@ -341,7 +391,7 @@ export async function previewBookPricing(bookInput: BookPricingInput = {}): Prom
       title: bookInput.title ?? matchedBook?.title ?? '',
       category: bookInput.category ?? matchedBook?.categories?.name ?? 'General',
       author: bookInput.author ?? matchedBook?.author ?? '',
-      rating: bookInput.rating ?? (matchedBook?.rating ? Number(matchedBook.rating) : 5),
+      rating: bookInput.rating ?? (matchedBook?.rating ? Number(matchedBook.rating) : 4.5),
       featured: bookInput.featured ?? matchedBook?.featured ?? false,
       bestseller: bookInput.bestseller ?? matchedBook?.bestseller ?? false,
       clicks_count: matchedBook?.clicks_count ?? 0,
@@ -395,7 +445,7 @@ export async function calculateAndApplyCatalogPricing() {
         title: book.title,
         category: book.categories?.name || 'General',
         author: book.author,
-        rating: book.rating ? Number(book.rating) : 5,
+        rating: book.rating ? Number(book.rating) : 4.5,
         featured: Boolean(book.featured),
         bestseller: Boolean(book.bestseller),
         clicks_count: book.clicks_count || 0,
@@ -446,6 +496,10 @@ export async function calculateAndApplyCatalogPricing() {
   };
 }
 
+/**
+ * Reprice a single book after a purchase, with anti-whiplash damping:
+ * never jumps a book's price upward by more than +KES 5 on a single sale.
+ */
 export async function repriceSingleBookFromBehavior(bookId?: string | null) {
   if (!bookId) return null;
   const signals = await collectBehaviorSignals();
@@ -458,7 +512,7 @@ export async function repriceSingleBookFromBehavior(bookId?: string | null) {
       title: book.title,
       category: book.categories?.name || 'General',
       author: book.author,
-      rating: book.rating ? Number(book.rating) : 5,
+      rating: book.rating ? Number(book.rating) : 4.5,
       featured: Boolean(book.featured),
       bestseller: Boolean(book.bestseller),
       clicks_count: book.clicks_count || 0,
@@ -468,12 +522,22 @@ export async function repriceSingleBookFromBehavior(bookId?: string | null) {
     signals
   );
 
-  if (Number(book.price) !== pricing.price || Number(book.discount || 0) !== pricing.discount) {
+  // Anti-whiplash guard: cap upward price step to +KES 5 per sale event
+  const previousPrice = Number(book.price) || 0;
+  let nextPrice = pricing.price;
+  let nextDiscount = pricing.discount;
+  if (previousPrice >= MIN_SELLING_PRICE && nextPrice > previousPrice + 5) {
+    nextPrice = roundToNearestFive(previousPrice + 5, MIN_SELLING_PRICE, MAX_SELLING_PRICE);
+    const listAnchor = Math.max(nextPrice, pricing.originalPrice);
+    nextDiscount = computeHonestDiscountPercent(listAnchor, nextPrice);
+  }
+
+  if (previousPrice !== nextPrice || Number(book.discount || 0) !== nextDiscount) {
     await prisma.books.update({
       where: { id: book.id },
       data: {
-        price: pricing.price,
-        discount: pricing.discount,
+        price: nextPrice,
+        discount: nextDiscount,
         updated_at: new Date(),
       },
     });
@@ -482,10 +546,24 @@ export async function repriceSingleBookFromBehavior(bookId?: string | null) {
     await delCache('admin:analytics');
   }
 
-  return pricing;
+  return {
+    ...pricing,
+    price: nextPrice,
+    discount: nextDiscount,
+    originalPrice: resolveDisplayOriginalPrice(nextPrice, nextDiscount),
+  };
 }
 
 export default {
+  MIN_SELLING_PRICE,
+  MAX_SELLING_PRICE,
+  MIN_LIST_PRICE,
+  MAX_LIST_PRICE,
+  MAX_DISCOUNT_PERCENT,
+  BESTSELLER_MIN_SALES,
+  roundToNearestFive,
+  resolveDisplayOriginalPrice,
+  computeHonestDiscountPercent,
   collectBehaviorSignals,
   computeBookPricing,
   previewBookPricing,

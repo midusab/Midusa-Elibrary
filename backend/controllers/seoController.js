@@ -5,6 +5,7 @@
  */
 const { prisma } = require('../config/database');
 const { getDiscountedPriceForBook } = require('./flashSaleController');
+const { resolveDisplayOriginalPrice } = require('../services/pricingEngine');
 const {
   SITE_ORIGIN,
   DEFAULT_OG_IMAGE,
@@ -107,9 +108,7 @@ const getSeoPageData = async (req, res) => {
 
       const basePrice = Number(book.price) || 0;
       const discountPercent = Number(book.discount) || 0;
-      const originalPrice = discountPercent > 0 && basePrice < 105
-        ? Math.min(105, Math.max(basePrice + 5, Math.round((basePrice / (1 - discountPercent / 100)) / 5) * 5))
-        : basePrice;
+      const originalPrice = resolveDisplayOriginalPrice(basePrice, discountPercent);
       const saleInfo = await getDiscountedPriceForBook(book.id);
       const effectivePrice = (saleInfo.inSale && saleInfo.discountPercent > 0)
         ? Math.max(1, basePrice - Math.round(basePrice * (saleInfo.discountPercent / 100)))
@@ -299,8 +298,8 @@ const getSeoPageData = async (req, res) => {
       return res.json({
         statusCode: 200,
         noindex: false,
-        title: 'eBooks for Sale in Kenya (KES 80–105) — M-PESA Instant PDF Download | MidusaElibrary',
-        description: 'Browse affordable Kenyan eBooks for sale from KES 80–105 — cheaper than a second hand book store. Instant PDF download via M-PESA on Psychology, Finance, Fiction & Self-Improvement.',
+        title: 'eBooks for Sale in Kenya (KES 70–105) — M-PESA Instant PDF Download | MidusaElibrary',
+        description: 'Browse affordable Kenyan eBooks for sale from KES 70–105 — cheaper than a second hand book store. Instant PDF download via M-PESA on Psychology, Finance, Fiction & Self-Improvement.',
         canonicalUrl: `${SITE_ORIGIN}/library`,
         ogType: 'website',
         ogImage: DEFAULT_OG_IMAGE,
@@ -399,8 +398,8 @@ const getSeoPageData = async (req, res) => {
       return res.json({
         statusCode: 200,
         noindex: false,
-        title: "M-PESA eBooks Kenya — Kenyan eBooks for Sale (KES 80–105) | MidusaElibrary",
-        description: "Buy Kenyan eBooks for sale from KES 80–105 — more affordable than any second hand book store. Instant PDF download via M-PESA: The Alchemist, Dopamine Discipline, The Let Them Theory & more.",
+        title: "M-PESA eBooks Kenya — Kenyan eBooks for Sale (KES 70–105) | MidusaElibrary",
+        description: "Buy Kenyan eBooks for sale from KES 70–105 — more affordable than any second hand book store. Instant PDF download via M-PESA: The Alchemist, Dopamine Discipline, The Let Them Theory & more.",
         canonicalUrl: `${SITE_ORIGIN}/`,
         ogType: 'website',
         ogImage: DEFAULT_OG_IMAGE,
@@ -415,7 +414,7 @@ const getSeoPageData = async (req, res) => {
               url: SITE_ORIGIN,
               currenciesAccepted: 'KES',
               paymentAccepted: 'M-PESA',
-              priceRange: 'KES 80 - KES 105',
+              priceRange: 'KES 70 - KES 105',
               areaServed: { '@type': 'Country', name: 'Kenya' },
             },
           ],
