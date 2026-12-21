@@ -832,6 +832,7 @@ export default function AdminDashboard() {
           bookForm={bookForm}
           setBookForm={setBookForm}
           categories={categories}
+          books={books}
           pdfFile={pdfFile}
           setPdfFile={setPdfFile}
           isUploadingPdf={isUploadingPdf}

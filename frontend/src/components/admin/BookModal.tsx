@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -10,9 +10,10 @@ import {
   Sparkles,
   Globe,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  UserCheck
 } from 'lucide-react';
-import { previewBookPricing } from '../../services/api';
+import { previewBookPricing, getAdminAuthors } from '../../services/api';
 import { formatPrice } from '../../utils/currency';
 import { slugify } from '../../utils/seo';
 
@@ -23,6 +24,7 @@ export default function BookModal({
   bookForm,
   setBookForm,
   categories,
+  books = [],
   pdfFile,
   setPdfFile,
   isUploadingPdf,
@@ -42,8 +44,69 @@ export default function BookModal({
   const [autoPreview, setAutoPreview] = useState(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [showSeoPanel, setShowSeoPanel] = useState(false);
+  const [adminAuthors, setAdminAuthors] = useState<any[]>([]);
+  const [isEditingExistingBio, setIsEditingExistingBio] = useState(false);
 
   const isAutoPrice = bookForm.autoPrice !== false;
+
+  // Fetch existing authors when modal opens so we can detect saved biographies
+  useEffect(() => {
+    if (!isOpen || !token) return;
+    let active = true;
+    setIsEditingExistingBio(false);
+    getAdminAuthors(token)
+      .then((list) => {
+        if (active && Array.isArray(list)) {
+          setAdminAuthors(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen, token]);
+
+  // Build case-insensitive lookup of existing authors & biographies from both authors table and catalog books
+  const { authorBioMap, knownAuthorNames } = useMemo(() => {
+    const bioMap = new Map<string, { name: string; bio: string }>();
+    const namesMap = new Map<string, string>();
+
+    for (const a of adminAuthors) {
+      const cleanName = String(a?.name || '').trim();
+      const key = cleanName.toLowerCase();
+      if (!key) continue;
+      if (!namesMap.has(key)) namesMap.set(key, cleanName);
+      const bio = String(a?.bio || '').trim();
+      if (bio && !bioMap.has(key)) {
+        bioMap.set(key, { name: cleanName, bio });
+      }
+    }
+
+    for (const b of books) {
+      const cleanName = String(b?.author || '').trim();
+      const key = cleanName.toLowerCase();
+      if (!key) continue;
+      if (!namesMap.has(key)) namesMap.set(key, cleanName);
+      const bio = String(b?.authorBio || b?.author_bio || '').trim();
+      if (bio && !bioMap.has(key)) {
+        bioMap.set(key, { name: cleanName, bio });
+      }
+    }
+
+    return {
+      authorBioMap: bioMap,
+      knownAuthorNames: Array.from(namesMap.values()).sort((a, b) => a.localeCompare(b))
+    };
+  }, [adminAuthors, books]);
+
+  const normalizedAuthorKey = String(bookForm.author || '').trim().toLowerCase();
+  const matchedAuthorRecord = normalizedAuthorKey ? authorBioMap.get(normalizedAuthorKey) || null : null;
+  const hasExistingAuthorBio = Boolean(matchedAuthorRecord?.bio);
+
+  // Reset manual bio edit toggle whenever the typed author changes
+  useEffect(() => {
+    setIsEditingExistingBio(false);
+  }, [normalizedAuthorKey]);
 
   useEffect(() => {
     if (!isOpen || !isAutoPrice || !token) return;
@@ -313,6 +376,7 @@ export default function BookModal({
                     </label>
                     <input
                       type="text"
+                      list="existing-authors-list"
                       required
                       disabled={isBusy}
                       placeholder="e.g. Dr. Robert Greene"
@@ -327,6 +391,13 @@ export default function BookModal({
                           : 'border-slate-200 focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF]'
                       }`}
                     />
+                    {knownAuthorNames.length > 0 && (
+                      <datalist id="existing-authors-list">
+                        {knownAuthorNames.map((name) => (
+                          <option key={name} value={name} />
+                        ))}
+                      </datalist>
+                    )}
                   </div>
 
                   <div>
@@ -354,20 +425,67 @@ export default function BookModal({
                   </div>
                 </div>
 
-                {/* 3. Author Biography */}
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Author Biography
-                  </label>
-                  <textarea
-                    rows={2}
-                    disabled={isBusy}
-                    placeholder="Author background, credentials, and published authority..."
-                    value={bookForm.authorBio || ''}
-                    onChange={(e) => setBookForm({ ...bookForm, authorBio: e.target.value })}
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] resize-none text-xs sm:text-sm disabled:bg-slate-100"
-                  />
-                </div>
+                {/* 3. Author Biography (auto-reused when author already has a saved biography) */}
+                {hasExistingAuthorBio && (!editingBook || !isEditingExistingBio) ? (
+                  <div className="p-3.5 rounded-xl border border-emerald-200/80 bg-emerald-50/50 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <UserCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                        <span className="font-bold text-slate-900 text-xs sm:text-sm">
+                          Author Biography Already Saved
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-700 border border-emerald-200">
+                          Auto-linked
+                        </span>
+                      </div>
+                      {editingBook && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            if (!bookForm.authorBio && matchedAuthorRecord?.bio) {
+                              setBookForm({ ...bookForm, authorBio: matchedAuthorRecord.bio });
+                            }
+                            setIsEditingExistingBio(true);
+                          }}
+                          className="text-[11px] font-semibold text-[#1E90FF] hover:underline cursor-pointer disabled:opacity-50"
+                        >
+                          Edit bio
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed bg-white/80 p-2.5 rounded-lg border border-emerald-100">
+                      {matchedAuthorRecord?.bio}
+                    </p>
+                    <p className="text-[11px] text-emerald-800/80">
+                      No need to add this author&apos;s biography again — it will be linked automatically to avoid duplication. Manage author bios anytime in the Authors tab.
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
+                      <span>Author Biography</span>
+                      {editingBook && hasExistingAuthorBio && isEditingExistingBio && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setIsEditingExistingBio(false)}
+                          className="text-[11px] font-semibold text-slate-500 hover:text-slate-700 cursor-pointer"
+                        >
+                          Cancel edit
+                        </button>
+                      )}
+                    </label>
+                    <textarea
+                      rows={2}
+                      disabled={isBusy}
+                      placeholder="Author background, credentials, and published authority..."
+                      value={bookForm.authorBio || ''}
+                      onChange={(e) => setBookForm({ ...bookForm, authorBio: e.target.value })}
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] resize-none text-xs sm:text-sm disabled:bg-slate-100"
+                    />
+                  </div>
+                )}
 
                 {/* 4. Automated Behavior Pricing, Discount & Rating */}
                 <div className="p-3.5 rounded-xl border border-blue-200/80 bg-blue-50/40 space-y-3">

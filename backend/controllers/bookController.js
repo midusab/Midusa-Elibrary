@@ -397,6 +397,82 @@ const getPricingPreview = async (req, res) => {
   }
 };
 
+// ─── Helper: Resolve existing biography for an author (case-insensitive) ──────
+const findExistingAuthorBio = async (authorName, excludeBookId = null) => {
+  const cleanName = (authorName || '').trim();
+  if (!cleanName) return '';
+
+  try {
+    const authorRows = await prisma.$queryRawUnsafe(`
+      SELECT COALESCE(bio, '') as bio
+      FROM public.authors
+      WHERE LOWER(TRIM(name)) = LOWER(TRIM($1))
+        AND TRIM(COALESCE(bio, '')) <> ''
+      LIMIT 1
+    `, cleanName);
+    if (authorRows && authorRows.length > 0 && authorRows[0].bio.trim()) {
+      return authorRows[0].bio.trim();
+    }
+  } catch (_err) {
+    // Fallback to books table if authors table unavailable
+  }
+
+  try {
+    const existingBookWithBio = await prisma.books.findFirst({
+      where: {
+        author: { equals: cleanName, mode: 'insensitive' },
+        ...(excludeBookId ? { id: { not: excludeBookId } } : {}),
+        NOT: [{ author_bio: null }, { author_bio: '' }],
+      },
+      select: { author_bio: true },
+      orderBy: { created_at: 'desc' },
+    });
+    if (existingBookWithBio?.author_bio && existingBookWithBio.author_bio.trim()) {
+      return existingBookWithBio.author_bio.trim();
+    }
+  } catch (_err) {
+    // Ignore lookup error
+  }
+
+  return '';
+};
+
+// ─── Helper: Case-insensitive upsert into public.authors ──────────────────────
+const upsertAuthorRecord = async (authorName, bio = '') => {
+  const cleanName = (authorName || '').trim();
+  const cleanBio = (bio || '').trim();
+  if (!cleanName) return;
+
+  try {
+    const existingRows = await prisma.$queryRawUnsafe(`
+      SELECT id, COALESCE(bio, '') as bio
+      FROM public.authors
+      WHERE LOWER(TRIM(name)) = LOWER(TRIM($1))
+      LIMIT 1
+    `, cleanName);
+
+    if (existingRows && existingRows.length > 0) {
+      const existing = existingRows[0];
+      if (cleanBio && cleanBio !== existing.bio.trim()) {
+        await prisma.$executeRawUnsafe(`
+          UPDATE public.authors
+          SET bio = $1, updated_at = NOW()
+          WHERE id = $2
+        `, cleanBio, existing.id);
+      }
+    } else {
+      await prisma.$executeRawUnsafe(`
+        INSERT INTO public.authors (name, bio)
+        VALUES ($1, $2)
+        ON CONFLICT (name)
+        DO UPDATE SET bio = CASE WHEN $2 <> '' THEN $2 ELSE public.authors.bio END, updated_at = NOW()
+      `, cleanName, cleanBio);
+    }
+  } catch (authorErr) {
+    console.warn('Author sync notice:', authorErr.message);
+  }
+};
+
 // ─── Create new book (Admin only) ─────────────────────────────────────────────
 const createBook = async (req, res) => {
   try {
@@ -483,14 +559,18 @@ const createBook = async (req, res) => {
     const finalCover = (coverImage && coverImage.trim()) ? coverImage.trim() : defaultCover;
     const finalPdf = (pdfUrl && pdfUrl.trim()) ? pdfUrl.trim() : '';
     const cleanAuthor = author.trim();
-    const cleanAuthorBio = (authorBio || '').trim();
+    const submittedAuthorBio = (authorBio || '').trim();
+
+    // Reuse existing author biography automatically to prevent duplication
+    const existingAuthorBio = await findExistingAuthorBio(cleanAuthor);
+    const resolvedAuthorBio = existingAuthorBio || submittedAuthorBio;
 
     const book = await prisma.books.create({
       data: {
         title:           cleanTitle,
         slug:            finalSlug,
         author:          cleanAuthor,
-        author_bio:      cleanAuthorBio,
+        author_bio:      resolvedAuthorBio,
         description:     (description || '').trim(),
         isbn:            String(isbn || '').trim(),
         seo_title:       sanitizeSeoTitle(seoTitle, { title: cleanTitle, author: cleanAuthor }),
@@ -508,17 +588,20 @@ const createBook = async (req, res) => {
       include: bookInclude,
     });
 
-    // Also upsert author biography into authors table if provided
+    // Sync author record case-insensitively and backfill any books by this author missing a bio
     if (cleanAuthor) {
-      try {
-        await prisma.$executeRawUnsafe(`
-          INSERT INTO public.authors (name, bio)
-          VALUES ($1, $2)
-          ON CONFLICT (name) 
-          DO UPDATE SET bio = CASE WHEN $2 <> '' THEN $2 ELSE public.authors.bio END, updated_at = NOW()
-        `, cleanAuthor, cleanAuthorBio);
-      } catch (authorErr) {
-        console.warn('Author sync notice:', authorErr.message);
+      await upsertAuthorRecord(cleanAuthor, resolvedAuthorBio);
+      if (!existingAuthorBio && resolvedAuthorBio) {
+        try {
+          await prisma.$executeRawUnsafe(`
+            UPDATE public.books
+            SET author_bio = $1
+            WHERE LOWER(TRIM(author)) = LOWER(TRIM($2))
+              AND TRIM(COALESCE(author_bio, '')) = ''
+          `, resolvedAuthorBio, cleanAuthor);
+        } catch (_syncErr) {
+          // Non-critical backfill
+        }
       }
     }
 
@@ -638,26 +721,28 @@ const updateBook = async (req, res) => {
       }
     }
 
+    // If authorBio is blank on update, inherit existing biography for the target author
+    if (data.author_bio === '' || (author !== undefined && authorBio === undefined)) {
+      const lookupAuthor = data.author || author;
+      if (lookupAuthor) {
+        const inheritedBio = await findExistingAuthorBio(lookupAuthor, id);
+        if (inheritedBio) {
+          data.author_bio = inheritedBio;
+        }
+      }
+    }
+
     const book = await prisma.books.update({
       where:   { id },
       data,
       include: bookInclude,
     });
 
-    // Also update authors table if author or authorBio changed
+    // Also update authors table case-insensitively if author or authorBio changed
     const targetAuthor = (author !== undefined ? author : book.author || '').trim();
-    const targetBio = (authorBio !== undefined ? authorBio : book.author_bio || '').trim();
+    const targetBio = (data.author_bio !== undefined ? data.author_bio : book.author_bio || '').trim();
     if (targetAuthor) {
-      try {
-        await prisma.$executeRawUnsafe(`
-          INSERT INTO public.authors (name, bio)
-          VALUES ($1, $2)
-          ON CONFLICT (name) 
-          DO UPDATE SET bio = CASE WHEN $2 <> '' THEN $2 ELSE public.authors.bio END, updated_at = NOW()
-        `, targetAuthor, targetBio);
-      } catch (authorErr) {
-        console.warn('Author sync notice:', authorErr.message);
-      }
+      await upsertAuthorRecord(targetAuthor, targetBio);
     }
 
     // Invalidate book caches

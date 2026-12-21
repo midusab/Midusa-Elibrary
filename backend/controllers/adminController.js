@@ -819,13 +819,28 @@ const updateAuthor = async (req, res) => {
     const cleanBio = String(bio || '').trim();
     const cleanAvatar = String(avatar || '').trim();
 
-    const result = await prisma.$queryRawUnsafe(`
-      INSERT INTO public.authors (name, bio, avatar, updated_at)
-      VALUES ($1, $2, $3, NOW())
-      ON CONFLICT (name) 
-      DO UPDATE SET bio = EXCLUDED.bio, avatar = EXCLUDED.avatar, updated_at = NOW()
-      RETURNING id, name, bio, avatar, created_at, updated_at
-    `, cleanName, cleanBio, cleanAvatar);
+    // Case-insensitive lookup to prevent duplicate author records
+    const existingAuthor = await prisma.$queryRawUnsafe(`
+      SELECT id FROM public.authors WHERE LOWER(TRIM(name)) = LOWER(TRIM($1)) LIMIT 1
+    `, cleanName);
+
+    let result;
+    if (existingAuthor && existingAuthor.length > 0) {
+      result = await prisma.$queryRawUnsafe(`
+        UPDATE public.authors
+        SET bio = $1, avatar = $2, updated_at = NOW()
+        WHERE id = $3
+        RETURNING id, name, bio, avatar, created_at, updated_at
+      `, cleanBio, cleanAvatar, existingAuthor[0].id);
+    } else {
+      result = await prisma.$queryRawUnsafe(`
+        INSERT INTO public.authors (name, bio, avatar, updated_at)
+        VALUES ($1, $2, $3, NOW())
+        ON CONFLICT (name) 
+        DO UPDATE SET bio = EXCLUDED.bio, avatar = EXCLUDED.avatar, updated_at = NOW()
+        RETURNING id, name, bio, avatar, created_at, updated_at
+      `, cleanName, cleanBio, cleanAvatar);
+    }
 
     // Also sync author_bio column across existing books by this author
     await prisma.$executeRawUnsafe(`
