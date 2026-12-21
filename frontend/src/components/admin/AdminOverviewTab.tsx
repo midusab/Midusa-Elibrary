@@ -12,6 +12,7 @@ import {
 } from 'react-icons/fi';
 import Card from '../ui/Card';
 import DynamicTrendChart from './charts/DynamicTrendChart';
+import DuoMascot, { type MascotMood } from './DuoMascot';
 import { formatPrice } from '../../utils/currency';
 import { resolveCoverUrl } from '../../utils/imageUrl';
 
@@ -28,14 +29,13 @@ interface KpiTheme {
   to: string;
   border: string;
   accent: string;
-  tagline: string;
 }
 
 const KPI_THEMES: Record<'revenue' | 'sales' | 'visits' | 'readers', KpiTheme> = {
-  revenue: { from: '#ecfdf5', to: '#ffffff', border: '#a7f3d0', accent: '#10b981', tagline: 'Keep the growth flowing' },
-  sales:   { from: '#fff7ed', to: '#ffffff', border: '#fed7aa', accent: '#f59e0b', tagline: 'Every order is a win' },
-  visits:  { from: '#f5f3ff', to: '#ffffff', border: '#ddd6fe', accent: '#8b5cf6', tagline: 'Your reach is expanding' },
-  readers: { from: '#fff1f2', to: '#ffffff', border: '#fecdd3', accent: '#f43f5e', tagline: 'A community that grows with you' },
+  revenue: { from: '#ecfdf5', to: '#ffffff', border: '#a7f3d0', accent: '#10b981' },
+  sales:   { from: '#fff7ed', to: '#ffffff', border: '#fed7aa', accent: '#f59e0b' },
+  visits:  { from: '#f5f3ff', to: '#ffffff', border: '#ddd6fe', accent: '#8b5cf6' },
+  readers: { from: '#fff1f2', to: '#ffffff', border: '#fecdd3', accent: '#f43f5e' },
 };
 
 function KpiCard({
@@ -44,6 +44,7 @@ function KpiCard({
   icon,
   value,
   footer,
+  mood = 'happy',
   index = 0,
 }: {
   theme: KpiTheme;
@@ -51,6 +52,7 @@ function KpiCard({
   icon: ReactNode;
   value: ReactNode;
   footer?: ReactNode;
+  mood?: MascotMood;
   index?: number;
 }) {
   const [hovered, setHovered] = useState(false);
@@ -124,18 +126,22 @@ function KpiCard({
           {icon}
         </motion.div>
       </div>
-      <motion.h3
-        initial={{ opacity: 0, scale: 0.85, y: 6 }}
-        animate={{ opacity: 1, scale: hovered ? 1.03 : 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 20, delay: index * 0.07 + 0.08 }}
-        className="relative text-2xl font-bold text-black tracking-tight origin-left"
-      >
-        {value}
-      </motion.h3>
-      {footer && <div className="relative flex items-center gap-1.5 mt-1.5 text-xs">{footer}</div>}
-      <p className="relative mt-2 text-[11px] font-semibold" style={{ color: theme.accent }}>
-        {theme.tagline}
-      </p>
+      <div className="relative flex items-end justify-between gap-2">
+        <div className="min-w-0">
+          <motion.h3
+            initial={{ opacity: 0, scale: 0.85, y: 6 }}
+            animate={{ opacity: 1, scale: hovered ? 1.03 : 1, y: 0 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 20, delay: index * 0.07 + 0.08 }}
+            className="relative text-2xl font-bold text-black tracking-tight origin-left"
+          >
+            {value}
+          </motion.h3>
+          {footer && <div className="relative flex items-center gap-1.5 mt-1.5 text-xs">{footer}</div>}
+        </div>
+        <div className="flex-shrink-0 -mb-1 -mr-1">
+          <DuoMascot mood={mood} hovered={hovered} size={46} />
+        </div>
+      </div>
     </motion.div>
   );
 }
@@ -190,6 +196,45 @@ export default function AdminOverviewTab({
 
   const salesGrowth = stats.trends?.salesGrowthRate;
   const weeklyGrowth = weeklyTraffic?.growthRate;
+  const currentWeekVisits = weeklyTraffic?.currentWeekVisits ?? stats.totalVisits ?? 0;
+  const newUsersThisWeek = stats.trends?.comparison?.currentPeriod?.newUsers ?? 0;
+
+  // Derive Duolingo-style mascot mood from each KPI's live streak / growth trend
+  const revenueMood: MascotMood =
+    salesGrowth !== undefined && salesGrowth < 0
+      ? 'sad'
+      : salesGrowth !== undefined && salesGrowth >= 10
+      ? 'fire'
+      : (stats.revenue || 0) > 0
+      ? 'happy'
+      : 'idle';
+
+  const salesMood: MascotMood =
+    salesGrowth !== undefined && salesGrowth < 0
+      ? 'sad'
+      : (salesGrowth !== undefined && salesGrowth >= 10) || (stats.sales || 0) >= 20
+      ? 'fire'
+      : (stats.sales || 0) > 0
+      ? 'happy'
+      : 'idle';
+
+  const visitsMood: MascotMood =
+    weeklyGrowth !== undefined && weeklyGrowth < 0
+      ? 'sad'
+      : weeklyGrowth !== undefined && weeklyGrowth >= 10
+      ? 'fire'
+      : currentWeekVisits > 0
+      ? 'happy'
+      : 'idle';
+
+  const readersMood: MascotMood =
+    newUsersThisWeek >= 5
+      ? 'fire'
+      : newUsersThisWeek > 0
+      ? 'happy'
+      : (stats.totalUsers || 0) > 0
+      ? 'sad'
+      : 'idle';
 
   return (
     <div className="space-y-6 animate-fadeIn">
@@ -197,6 +242,7 @@ export default function AdminOverviewTab({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
           index={0}
+          mood={revenueMood}
           theme={KPI_THEMES.revenue}
           label="Total Revenue"
           icon={<FiDollarSign className="w-4 h-4" />}
@@ -216,6 +262,7 @@ export default function AdminOverviewTab({
 
         <KpiCard
           index={1}
+          mood={salesMood}
           theme={KPI_THEMES.sales}
           label="Total Sales"
           icon={<FiShoppingBag className="w-4 h-4" />}
@@ -225,10 +272,11 @@ export default function AdminOverviewTab({
 
         <KpiCard
           index={2}
+          mood={visitsMood}
           theme={KPI_THEMES.visits}
           label="Weekly Visits"
           icon={<FiActivity className="w-4 h-4" />}
-          value={(weeklyTraffic?.currentWeekVisits ?? stats.totalVisits ?? 0).toLocaleString()}
+          value={currentWeekVisits.toLocaleString()}
           footer={
             <>
               <span className={`font-semibold flex items-center ${weeklyGrowth !== undefined && weeklyGrowth < 0 ? 'text-[#dc2626]' : 'text-[#16a34a]'}`}>
@@ -244,6 +292,7 @@ export default function AdminOverviewTab({
 
         <KpiCard
           index={3}
+          mood={readersMood}
           theme={KPI_THEMES.readers}
           label="Registered Readers"
           icon={<FiUsers className="w-4 h-4" />}
@@ -251,7 +300,7 @@ export default function AdminOverviewTab({
           footer={
             <>
               <span className="text-[#16a34a] font-semibold">
-                +{stats.trends?.comparison?.currentPeriod?.newUsers ?? 0} new
+                +{newUsersThisWeek} new
               </span>
               <span className="text-[#64748b]">this week</span>
             </>
