@@ -202,9 +202,9 @@ export default function FlashSaleBanner({ books = [] }: { books?: Book[] }) {
         </div>
 
         {/* High-Contrast Segmented Digital Countdown + Primary CTA */}
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
           <div
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-2xl backdrop-blur-md border ${
+            className={`inline-flex items-center justify-center gap-1.5 h-[44px] px-3.5 rounded-full backdrop-blur-md border ${
               isRedZone
                 ? 'bg-[#F40009]/15 border-[#F40009]/45'
                 : 'bg-white/5 border-white/10'
@@ -212,29 +212,29 @@ export default function FlashSaleBanner({ books = [] }: { books?: Book[] }) {
             aria-label={`Ends in ${countdown.hours} hours, ${countdown.minutes} minutes, ${countdown.seconds} seconds`}
           >
             {[
-              { value: countdown.hours, label: 'HRS' },
-              { value: countdown.minutes, label: 'MIN' },
-              { value: countdown.seconds, label: 'SEC', accent: true },
+              { value: countdown.hours, label: 'h' },
+              { value: countdown.minutes, label: 'm' },
+              { value: countdown.seconds, label: 's', accent: true },
             ].map((unit, idx) => (
               <div key={unit.label} className="flex items-center gap-1.5">
                 {idx > 0 && (
-                  <span className="text-white/40 font-mono font-bold text-sm animate-pulse">:</span>
+                  <span className="text-white/40 font-mono font-bold text-xs animate-pulse">:</span>
                 )}
                 <div
-                  className={`min-w-[44px] px-2 py-1.5 rounded-xl text-center border ${
+                  className={`inline-flex items-baseline gap-0.5 px-2 py-1 rounded-full border ${
                     unit.accent || isRedZone
                       ? 'bg-[#F40009]/20 border-[#F40009]/40'
                       : 'bg-black/50 border-white/10'
                   }`}
                 >
                   <span
-                    className={`block font-mono text-base sm:text-lg font-extrabold leading-none tabular-nums ${
+                    className={`font-mono text-xs sm:text-sm font-extrabold leading-none tabular-nums ${
                       unit.accent || isRedZone ? 'text-[#ff5c63]' : 'text-white'
                     }`}
                   >
                     {unit.value}
                   </span>
-                  <span className="block text-[9px] font-bold tracking-widest text-slate-400 mt-1">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 leading-none">
                     {unit.label}
                   </span>
                 </div>
@@ -244,7 +244,7 @@ export default function FlashSaleBanner({ books = [] }: { books?: Book[] }) {
 
           <Link
             to="/library"
-            className="inline-flex items-center justify-center gap-2 px-5 min-h-[46px] rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs sm:text-sm font-bold transition-all shadow-[0_8px_24px_rgba(30,144,255,0.4)] active:scale-[0.98]"
+            className="inline-flex items-center justify-center gap-2 px-5 h-[44px] rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs sm:text-sm font-bold transition-all shadow-[0_8px_24px_rgba(30,144,255,0.4)] active:scale-[0.98]"
           >
             <span>Claim Deals</span>
             <ArrowRight className="w-4 h-4" />
