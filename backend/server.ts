@@ -175,6 +175,7 @@ app.get('/sitemap.xml', async (_req: Request, res: Response) => {
           id: true,
           slug: true,
           title: true,
+          author: true,
           cover_url: true,
           updated_at: true,
           created_at: true,
@@ -241,7 +242,7 @@ app.get('/sitemap.xml', async (_req: Request, res: Response) => {
       if (coverAbs) {
         xml += `    <image:image>\n`;
         xml += `      <image:loc>${coverAbs}</image:loc>\n`;
-        xml += `      <image:title>${escapeHtml(book.title)}</image:title>\n`;
+        xml += `      <image:title>${escapeHtml(book.author && book.author.trim().toLowerCase() !== book.title.trim().toLowerCase() ? `${book.title} by ${book.author.trim()}` : book.title)}</image:title>\n`;
         xml += `    </image:image>\n`;
       }
       xml += `  </url>\n`;

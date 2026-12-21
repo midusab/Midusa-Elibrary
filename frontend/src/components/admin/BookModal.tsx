@@ -777,15 +777,19 @@ export default function BookModal({
                         <input
                           type="text"
                           disabled={isBusy}
+                          maxLength={70}
                           placeholder={
                             bookForm.title
-                              ? `${bookForm.title}${bookForm.author ? ` by ${bookForm.author}` : ''} | MidusaElibrary`
-                              : 'Auto-generated from title & author'
+                              ? `${bookForm.title}${bookForm.author ? ` by ${bookForm.author}` : ''} — eBook & PDF | M-PESA Kenya`
+                              : 'Auto-generated as: Book name by Author'
                           }
                           value={bookForm.seoTitle || ''}
                           onChange={(e) => setBookForm({ ...bookForm, seoTitle: e.target.value })}
                           className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#1E90FF]/20 focus:border-[#1E90FF] disabled:bg-slate-100"
                         />
+                        <p className="mt-1 text-[10px] text-slate-500">
+                          Must start with the book name, then the author (max 70 characters). Otherwise it is ignored and auto-generated.
+                        </p>
                       </div>
 
                       <div>

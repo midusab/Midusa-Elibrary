@@ -106,6 +106,57 @@ function truncateAtWord(text, maxLength = 160) {
   return `${base.replace(/[,;:\-.\s]+$/, '')}...`;
 }
 
+const SEO_TITLE_MAX_LENGTH = 70;
+
+function normalizeText(value) {
+  return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+/** Author name for SEO, or '' when missing or accidentally identical to the book title. */
+function getSeoAuthor(book) {
+  const title = normalizeText(book?.title);
+  const author = normalizeText(book?.author);
+  if (!author || author.toLowerCase() === title.toLowerCase()) return '';
+  return author;
+}
+
+/** Short display name for long titles: "Brain Rules: 12 Principles..." -> "Brain Rules". */
+function getSeoBookName(book) {
+  const title = normalizeText(book?.title);
+  if (title.length > 45 && title.includes(':')) {
+    const main = title.split(':')[0].trim();
+    if (main.length >= 3) return main;
+  }
+  return title;
+}
+
+/**
+ * A custom SEO title is only accepted when it is Book-name-first and fits in a SERP title.
+ * Rejects author-first titles, titles missing the book name, and pasted paragraphs.
+ */
+function isValidCustomSeoTitle(seoTitle, book) {
+  const custom = normalizeText(seoTitle).toLowerCase();
+  if (!custom || custom.length > SEO_TITLE_MAX_LENGTH) return false;
+  const bookName = getSeoBookName(book).toLowerCase();
+  return Boolean(bookName) && custom.startsWith(bookName);
+}
+
+/** Returns the custom SEO title if valid, otherwise '' (so the Book name → Author title is auto-generated). */
+function sanitizeSeoTitle(seoTitle, book) {
+  return isValidCustomSeoTitle(seoTitle, book) ? normalizeText(seoTitle) : '';
+}
+
+/** SEO title, always indexed as: Book name, then Author. */
+function buildBookSeoTitle(book, price = 0) {
+  if (isValidCustomSeoTitle(book?.seoTitle, book)) return normalizeText(book.seoTitle);
+  const name = getSeoBookName(book);
+  const author = getSeoAuthor(book);
+  const priceTag = price > 0 ? ` (KES ${price})` : '';
+  return author
+    ? `${name} by ${author} — eBook & PDF${priceTag} | M-PESA Kenya`
+    : `${name} — eBook & PDF${priceTag} | M-PESA Kenya`;
+}
+
 function buildSiteIdentityNodes() {
   return [
     {
@@ -144,15 +195,18 @@ function buildSiteIdentityNodes() {
 function buildBookSeoPayload(book, effectivePriceOverride = null) {
   const slug = book.slug || book.id;
   const canonicalUrl = `${SITE_ORIGIN}/books/${slug}`;
-  const author = (book.author || '').trim();
+  const author = getSeoAuthor(book);
   const price = Math.max(0, Number(effectivePriceOverride ?? book.price) || 0);
 
-  const priceTag = price > 0 ? ` (KES ${price})` : '';
-  const title = book.seoTitle?.trim() || (author
-    ? `${book.title} by ${author} — eBook & PDF${priceTag} | M-PESA Kenya`
-    : `${book.title} — eBook & PDF${priceTag} | M-PESA Kenya`);
+  // Indexed as Book name, then Author
+  const title = buildBookSeoTitle(book, price);
 
-  const rawDesc = (book.seoDescription || '').trim();
+  // Custom descriptions must still lead with Book name → Author when they don't mention the book
+  const customDesc = normalizeText(book.seoDescription);
+  const seoBookName = getSeoBookName(book);
+  const rawDesc = customDesc && !customDesc.toLowerCase().includes(seoBookName.toLowerCase())
+    ? `${seoBookName}${author ? ` by ${author}` : ''}: ${customDesc}`
+    : customDesc;
   const pricePhrase = price > 0 ? ` for KES ${price}` : '';
   const lead = author
     ? `Download ${book.title} by ${author} eBook & PDF${pricePhrase} on MidusaElibrary Kenya. Instant M-PESA checkout & immediate access.`
@@ -382,4 +436,9 @@ module.exports = {
   toAbsoluteUrl,
   buildBookSeoPayload,
   buildCategorySeoPayload,
+  buildBookSeoTitle,
+  sanitizeSeoTitle,
+  isValidCustomSeoTitle,
+  getSeoAuthor,
+  getSeoBookName,
 };

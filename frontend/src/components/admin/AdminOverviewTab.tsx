@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, type ReactNode } from 'react';
 import {
   FiDollarSign,
   FiShoppingBag,
@@ -13,6 +13,73 @@ import Card from '../ui/Card';
 import DynamicTrendChart from './charts/DynamicTrendChart';
 import { formatPrice } from '../../utils/currency';
 import { resolveCoverUrl } from '../../utils/imageUrl';
+
+/**
+ * Colour psychology for KPI cards. Icons keep the brand blue; each card's surface
+ * colour carries a motivating emotional cue:
+ *  - Revenue  → Emerald: prosperity, growth, "money is flowing"
+ *  - Sales    → Amber/Orange: energy, achievement, momentum to close more
+ *  - Visits   → Violet: ambition, vision, creative reach
+ *  - Readers  → Rose: warmth, belonging, community
+ */
+interface KpiTheme {
+  from: string;
+  to: string;
+  border: string;
+  accent: string;
+  tagline: string;
+}
+
+const KPI_THEMES: Record<'revenue' | 'sales' | 'visits' | 'readers', KpiTheme> = {
+  revenue: { from: '#ecfdf5', to: '#ffffff', border: '#a7f3d0', accent: '#10b981', tagline: 'Keep the growth flowing' },
+  sales:   { from: '#fff7ed', to: '#ffffff', border: '#fed7aa', accent: '#f59e0b', tagline: 'Every order is a win' },
+  visits:  { from: '#f5f3ff', to: '#ffffff', border: '#ddd6fe', accent: '#8b5cf6', tagline: 'Your reach is expanding' },
+  readers: { from: '#fff1f2', to: '#ffffff', border: '#fecdd3', accent: '#f43f5e', tagline: 'A community that grows with you' },
+};
+
+function KpiCard({
+  theme,
+  label,
+  icon,
+  value,
+  footer,
+}: {
+  theme: KpiTheme;
+  label: string;
+  icon: ReactNode;
+  value: ReactNode;
+  footer?: ReactNode;
+}) {
+  return (
+    <div
+      className="relative overflow-hidden p-5 rounded-lg border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_18px_rgba(15,23,42,0.08)]"
+      style={{
+        background: `linear-gradient(135deg, ${theme.from} 0%, ${theme.to} 85%)`,
+        borderColor: theme.border,
+      }}
+    >
+      {/* Accent bar */}
+      <span className="absolute left-0 top-0 h-full w-1" style={{ backgroundColor: theme.accent }} />
+      {/* Soft decorative glow */}
+      <span
+        className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full opacity-20 blur-2xl"
+        style={{ backgroundColor: theme.accent }}
+      />
+
+      <div className="relative flex items-center justify-between mb-2">
+        <span className="text-[11px] font-semibold text-[#475569] uppercase tracking-wider">{label}</span>
+        <div className="w-8 h-8 rounded-md bg-white text-[#1E90FF] ring-1 ring-[#1E90FF]/15 shadow-sm flex items-center justify-center">
+          {icon}
+        </div>
+      </div>
+      <h3 className="relative text-2xl font-bold text-black tracking-tight">{value}</h3>
+      {footer && <div className="relative flex items-center gap-1.5 mt-1.5 text-xs">{footer}</div>}
+      <p className="relative mt-2 text-[11px] font-semibold" style={{ color: theme.accent }}>
+        {theme.tagline}
+      </p>
+    </div>
+  );
+}
 
 export interface AdminOverviewTabProps {
   derivedStats?: Record<string, any>;
@@ -67,88 +134,66 @@ export default function AdminOverviewTab({
 
   return (
     <div className="space-y-6 animate-fadeIn">
-      {/* 1. Core Marketing KPIs */}
+      {/* 1. Core Marketing KPIs — colour-psychology themed cards (icons stay brand blue) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-5 bg-white border border-slate-200 rounded-lg shadow-none">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider">
-              Total Revenue
-            </span>
-            <div className="w-8 h-8 rounded-md bg-[#1E90FF]/10 text-[#1E90FF] flex items-center justify-center">
-              <FiDollarSign className="w-4 h-4" />
-            </div>
-          </div>
-          <h3 className="text-2xl font-bold text-black tracking-tight">
-            {formatPrice(stats.revenue)}
-          </h3>
-          <div className="flex items-center gap-1.5 mt-1.5 text-xs">
-            <span className={`font-semibold flex items-center ${salesGrowth !== undefined && salesGrowth < 0 ? 'text-[#dc2626]' : 'text-[#16a34a]'}`}>
-              <FiArrowUpRight className="w-3.5 h-3.5 mr-0.5" />
-              {salesGrowth !== undefined
-                ? `${salesGrowth >= 0 ? '+' : ''}${salesGrowth}%`
-                : 'Live'}
-            </span>
-            <span className="text-[#64748b]">settled sales</span>
-          </div>
-        </Card>
+        <KpiCard
+          theme={KPI_THEMES.revenue}
+          label="Total Revenue"
+          icon={<FiDollarSign className="w-4 h-4" />}
+          value={formatPrice(stats.revenue)}
+          footer={
+            <>
+              <span className={`font-semibold flex items-center ${salesGrowth !== undefined && salesGrowth < 0 ? 'text-[#dc2626]' : 'text-[#16a34a]'}`}>
+                <FiArrowUpRight className="w-3.5 h-3.5 mr-0.5" />
+                {salesGrowth !== undefined
+                  ? `${salesGrowth >= 0 ? '+' : ''}${salesGrowth}%`
+                  : 'Live'}
+              </span>
+              <span className="text-[#64748b]">settled sales</span>
+            </>
+          }
+        />
 
-        <Card className="p-5 bg-white border border-slate-200 rounded-lg shadow-none">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider">
-              Total Sales
-            </span>
-            <div className="w-8 h-8 rounded-md bg-[#1E90FF]/10 text-[#1E90FF] flex items-center justify-center">
-              <FiShoppingBag className="w-4 h-4" />
-            </div>
-          </div>
-          <h3 className="text-2xl font-bold text-black tracking-tight">
-            {stats.sales || 0}
-          </h3>
-          <p className="text-xs text-[#64748b] mt-1.5">Completed orders</p>
-        </Card>
+        <KpiCard
+          theme={KPI_THEMES.sales}
+          label="Total Sales"
+          icon={<FiShoppingBag className="w-4 h-4" />}
+          value={stats.sales || 0}
+          footer={<span className="text-[#64748b]">Completed orders</span>}
+        />
 
-        <Card className="p-5 bg-white border border-slate-200 rounded-lg shadow-none">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider">
-              Weekly Visits
-            </span>
-            <div className="w-8 h-8 rounded-md bg-[#1E90FF]/10 text-[#1E90FF] flex items-center justify-center">
-              <FiActivity className="w-4 h-4" />
-            </div>
-          </div>
-          <h3 className="text-2xl font-bold text-black tracking-tight">
-            {(weeklyTraffic?.currentWeekVisits ?? stats.totalVisits ?? 0).toLocaleString()}
-          </h3>
-          <div className="flex items-center gap-1.5 mt-1.5 text-xs">
-            <span className={`font-semibold flex items-center ${weeklyGrowth !== undefined && weeklyGrowth < 0 ? 'text-[#dc2626]' : 'text-[#16a34a]'}`}>
-              <FiTrendingUp className="w-3.5 h-3.5 mr-0.5" />
-              {weeklyGrowth !== undefined
-                ? `${weeklyGrowth >= 0 ? '+' : ''}${weeklyGrowth}%`
-                : 'Weekly'}
-            </span>
-            <span className="text-[#64748b]">audience reach</span>
-          </div>
-        </Card>
+        <KpiCard
+          theme={KPI_THEMES.visits}
+          label="Weekly Visits"
+          icon={<FiActivity className="w-4 h-4" />}
+          value={(weeklyTraffic?.currentWeekVisits ?? stats.totalVisits ?? 0).toLocaleString()}
+          footer={
+            <>
+              <span className={`font-semibold flex items-center ${weeklyGrowth !== undefined && weeklyGrowth < 0 ? 'text-[#dc2626]' : 'text-[#16a34a]'}`}>
+                <FiTrendingUp className="w-3.5 h-3.5 mr-0.5" />
+                {weeklyGrowth !== undefined
+                  ? `${weeklyGrowth >= 0 ? '+' : ''}${weeklyGrowth}%`
+                  : 'Weekly'}
+              </span>
+              <span className="text-[#64748b]">audience reach</span>
+            </>
+          }
+        />
 
-        <Card className="p-5 bg-white border border-slate-200 rounded-lg shadow-none">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider">
-              Registered Readers
-            </span>
-            <div className="w-8 h-8 rounded-md bg-[#1E90FF]/10 text-[#1E90FF] flex items-center justify-center">
-              <FiUsers className="w-4 h-4" />
-            </div>
-          </div>
-          <h3 className="text-2xl font-bold text-black tracking-tight">
-            {stats.totalUsers || 0}
-          </h3>
-          <div className="flex items-center gap-1.5 mt-1.5 text-xs">
-            <span className="text-[#16a34a] font-semibold">
-              +{stats.trends?.comparison?.currentPeriod?.newUsers ?? 0} new
-            </span>
-            <span className="text-[#64748b]">this week</span>
-          </div>
-        </Card>
+        <KpiCard
+          theme={KPI_THEMES.readers}
+          label="Registered Readers"
+          icon={<FiUsers className="w-4 h-4" />}
+          value={stats.totalUsers || 0}
+          footer={
+            <>
+              <span className="text-[#16a34a] font-semibold">
+                +{stats.trends?.comparison?.currentPeriod?.newUsers ?? 0} new
+              </span>
+              <span className="text-[#64748b]">this week</span>
+            </>
+          }
+        />
       </div>
 
       {/* 2. Trend Chart */}

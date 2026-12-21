@@ -8,7 +8,7 @@ const {
   MAX_SELLING_PRICE,
   MAX_DISCOUNT_PERCENT,
 } = require('../services/pricingEngine');
-const { slugify, generateUniqueBookSlug } = require('../utils/seo');
+const { slugify, generateUniqueBookSlug, sanitizeSeoTitle } = require('../utils/seo');
 
 /**
  * Map a raw DB book row to the shape the frontend expects.
@@ -493,7 +493,7 @@ const createBook = async (req, res) => {
         author_bio:      cleanAuthorBio,
         description:     (description || '').trim(),
         isbn:            String(isbn || '').trim(),
-        seo_title:       String(seoTitle || '').trim(),
+        seo_title:       sanitizeSeoTitle(seoTitle, { title: cleanTitle, author: cleanAuthor }),
         seo_description: String(seoDescription || '').trim(),
         is_published:    isPublished !== false,
         category_id:     categoryId,
@@ -585,7 +585,15 @@ const updateBook = async (req, res) => {
     if (authorBio      !== undefined) data.author_bio      = String(authorBio).trim();
     if (description    !== undefined) data.description     = description.trim();
     if (isbn           !== undefined) data.isbn            = String(isbn || '').trim();
-    if (seoTitle       !== undefined) data.seo_title       = String(seoTitle || '').trim();
+    if (seoTitle       !== undefined) {
+      // Enforce Book name → Author: reject author-first / paragraph-length custom SEO titles
+      let titleForSeo = data.title;
+      if (!titleForSeo) {
+        const current = await prisma.books.findUnique({ where: { id }, select: { title: true } });
+        titleForSeo = current?.title || '';
+      }
+      data.seo_title = sanitizeSeoTitle(seoTitle, { title: titleForSeo, author: data.author });
+    }
     if (seoDescription !== undefined) data.seo_description = String(seoDescription || '').trim();
     if (isPublished    !== undefined) data.is_published    = Boolean(isPublished);
     if (coverImage     !== undefined) {

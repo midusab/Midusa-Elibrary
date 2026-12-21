@@ -83,6 +83,47 @@ export function buildSiteIdentityNodes() {
   ];
 }
 
+const SEO_TITLE_MAX_LENGTH = 70;
+
+const normalizeText = (value) => String(value || '').replace(/\s+/g, ' ').trim();
+
+/** Author name for SEO, or '' when missing or accidentally identical to the book title. */
+export function getSeoAuthor(book) {
+  const title = normalizeText(book?.title);
+  const author = normalizeText(book?.author);
+  if (!author || author.toLowerCase() === title.toLowerCase()) return '';
+  return author;
+}
+
+/** Short display name for long titles: "Brain Rules: 12 Principles..." -> "Brain Rules". */
+export function getSeoBookName(book) {
+  const title = normalizeText(book?.title);
+  if (title.length > 45 && title.includes(':')) {
+    const main = title.split(':')[0].trim();
+    if (main.length >= 3) return main;
+  }
+  return title;
+}
+
+/** Custom SEO titles must start with the book name and fit in a search result title. */
+export function isValidCustomSeoTitle(seoTitle, book) {
+  const custom = normalizeText(seoTitle).toLowerCase();
+  if (!custom || custom.length > SEO_TITLE_MAX_LENGTH) return false;
+  const bookName = getSeoBookName(book).toLowerCase();
+  return Boolean(bookName) && custom.startsWith(bookName);
+}
+
+/** SEO title, always indexed as: Book name, then Author. */
+export function buildBookSeoTitle(book, price = 0) {
+  if (isValidCustomSeoTitle(book?.seoTitle, book)) return normalizeText(book.seoTitle);
+  const name = getSeoBookName(book);
+  const author = getSeoAuthor(book);
+  const priceTag = price > 0 ? ` (KES ${price})` : '';
+  return author
+    ? `${name} by ${author} — eBook & PDF${priceTag} | M-PESA Kenya`
+    : `${name} — eBook & PDF${priceTag} | M-PESA Kenya`;
+}
+
 /**
  * Build Google Product/Book, BreadcrumbList, and WebSite JSON-LD & dynamic SEO metadata for a book page.
  * Strictly uses real database attributes — never invents ISBNs, ratings, or reviews.
@@ -92,22 +133,23 @@ export function buildBookSeo(book, effectivePrice, reviewsList = []) {
 
   const slug = book.slug || book.id;
   const canonical = `${SITE_ORIGIN}/books/${slug}`;
-  const author = (book.author || '').trim();
+  const author = getSeoAuthor(book);
   const price = Math.max(0, Number(effectivePrice ?? book.price) || 0);
 
-  const priceTag = price > 0 ? ` (KES ${price})` : '';
-  const title = book.seoTitle?.trim() || (
-    author
-      ? `${book.title} by ${author} — eBook & PDF${priceTag} | M-PESA Kenya`
-      : `${book.title} — eBook & PDF${priceTag} | M-PESA Kenya`
-  );
+  // Indexed as Book name, then Author
+  const title = buildBookSeoTitle(book, price);
 
   const pricePhrase = price > 0 ? ` for KES ${price}` : '';
   const lead = author
     ? `Download ${book.title} by ${author} eBook & PDF${pricePhrase} on MidusaElibrary Kenya. Instant M-PESA checkout & immediate access.`
     : `Download ${book.title} eBook & PDF${pricePhrase} on MidusaElibrary Kenya. Instant M-PESA checkout & immediate access.`;
 
-  const rawDesc = (book.seoDescription || '').trim();
+  // Custom descriptions must still lead with Book name → Author when they don't mention the book
+  const customDesc = normalizeText(book.seoDescription);
+  const seoBookName = getSeoBookName(book);
+  const rawDesc = customDesc && !customDesc.toLowerCase().includes(seoBookName.toLowerCase())
+    ? `${seoBookName}${author ? ` by ${author}` : ''}: ${customDesc}`
+    : customDesc;
   const cleanBookDesc = (book.description || '').replace(/\s+/g, ' ').trim();
   const combinedDesc = cleanBookDesc ? `${lead} ${cleanBookDesc}` : lead;
   const description = truncateAtWord(rawDesc || combinedDesc, 160);
