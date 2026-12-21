@@ -188,12 +188,6 @@ export default function FlashSaleBanner({ books = [] }: { books?: Book[] }) {
             <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-white text-xs font-bold backdrop-blur-sm">
               Save {flashSale.discountPercent}%
             </span>
-
-            {saleBooks.length > 0 && (
-              <span className="text-xs text-slate-400 font-medium">
-                {saleBooks.length} {saleBooks.length === 1 ? 'title' : 'titles'} discounted
-              </span>
-            )}
           </div>
 
           <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white font-display leading-tight">
