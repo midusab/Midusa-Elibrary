@@ -1,4 +1,5 @@
 import { useState, useMemo, type ReactNode } from 'react';
+import { motion } from 'framer-motion';
 import {
   FiDollarSign,
   FiShoppingBag,
@@ -43,41 +44,99 @@ function KpiCard({
   icon,
   value,
   footer,
+  index = 0,
 }: {
   theme: KpiTheme;
   label: string;
   icon: ReactNode;
   value: ReactNode;
   footer?: ReactNode;
+  index?: number;
 }) {
+  const [hovered, setHovered] = useState(false);
+
   return (
-    <div
-      className="relative overflow-hidden p-5 rounded-lg border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_18px_rgba(15,23,42,0.08)]"
+    <motion.div
+      initial={{ opacity: 0, y: 20, scale: 0.92 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{
+        type: 'spring',
+        stiffness: 420,
+        damping: 20,
+        mass: 0.85,
+        delay: index * 0.07,
+      }}
+      whileHover={{
+        y: -4,
+        scale: 1.02,
+        transition: { type: 'spring', stiffness: 500, damping: 18 },
+      }}
+      whileTap={{
+        y: 2,
+        scale: 0.98,
+        transition: { type: 'spring', stiffness: 700, damping: 25 },
+      }}
+      onHoverStart={() => setHovered(true)}
+      onHoverEnd={() => setHovered(false)}
+      className="relative overflow-hidden p-5 rounded-xl border-2 border-b-4 select-none cursor-pointer"
       style={{
         background: `linear-gradient(135deg, ${theme.from} 0%, ${theme.to} 85%)`,
         borderColor: theme.border,
+        boxShadow: hovered
+          ? `0 10px 22px -6px ${theme.accent}33`
+          : '0 2px 6px rgba(15, 23, 42, 0.04)',
       }}
     >
       {/* Accent bar */}
       <span className="absolute left-0 top-0 h-full w-1" style={{ backgroundColor: theme.accent }} />
       {/* Soft decorative glow */}
-      <span
-        className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full opacity-20 blur-2xl"
+      <motion.span
+        animate={hovered ? { scale: 1.35, opacity: 0.32 } : { scale: 1, opacity: 0.2 }}
+        transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+        className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full blur-2xl"
         style={{ backgroundColor: theme.accent }}
+      />
+      {/* Duolingo-style subtle sheen sweep on hover */}
+      <motion.span
+        aria-hidden="true"
+        initial={false}
+        animate={hovered ? { x: '220%', opacity: [0, 0.55, 0] } : { x: '-120%', opacity: 0 }}
+        transition={{ duration: 0.65, ease: 'easeInOut' }}
+        className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/70 to-transparent"
       />
 
       <div className="relative flex items-center justify-between mb-2">
         <span className="text-[11px] font-semibold text-[#475569] uppercase tracking-wider">{label}</span>
-        <div className="w-8 h-8 rounded-md bg-white text-[#1E90FF] ring-1 ring-[#1E90FF]/15 shadow-sm flex items-center justify-center">
+        <motion.div
+          initial={{ scale: 0.6, rotate: -12 }}
+          animate={
+            hovered
+              ? { scale: [1, 1.18, 1.06], rotate: [0, -10, 10, -4, 0] }
+              : { scale: 1, rotate: 0 }
+          }
+          transition={
+            hovered
+              ? { duration: 0.45, ease: 'easeInOut' }
+              : { type: 'spring', stiffness: 450, damping: 16, delay: index * 0.07 + 0.1 }
+          }
+          className="w-8 h-8 rounded-lg bg-white text-[#1E90FF] ring-1 ring-[#1E90FF]/15 shadow-sm flex items-center justify-center"
+        >
           {icon}
-        </div>
+        </motion.div>
       </div>
-      <h3 className="relative text-2xl font-bold text-black tracking-tight">{value}</h3>
+      <motion.h3
+        initial={{ opacity: 0, scale: 0.85, y: 6 }}
+        animate={{ opacity: 1, scale: hovered ? 1.03 : 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 420, damping: 20, delay: index * 0.07 + 0.08 }}
+        className="relative text-2xl font-bold text-black tracking-tight origin-left"
+      >
+        {value}
+      </motion.h3>
       {footer && <div className="relative flex items-center gap-1.5 mt-1.5 text-xs">{footer}</div>}
       <p className="relative mt-2 text-[11px] font-semibold" style={{ color: theme.accent }}>
         {theme.tagline}
       </p>
-    </div>
+    </motion.div>
   );
 }
 
@@ -137,6 +196,7 @@ export default function AdminOverviewTab({
       {/* 1. Core Marketing KPIs — colour-psychology themed cards (icons stay brand blue) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
+          index={0}
           theme={KPI_THEMES.revenue}
           label="Total Revenue"
           icon={<FiDollarSign className="w-4 h-4" />}
@@ -155,6 +215,7 @@ export default function AdminOverviewTab({
         />
 
         <KpiCard
+          index={1}
           theme={KPI_THEMES.sales}
           label="Total Sales"
           icon={<FiShoppingBag className="w-4 h-4" />}
@@ -163,6 +224,7 @@ export default function AdminOverviewTab({
         />
 
         <KpiCard
+          index={2}
           theme={KPI_THEMES.visits}
           label="Weekly Visits"
           icon={<FiActivity className="w-4 h-4" />}
@@ -181,6 +243,7 @@ export default function AdminOverviewTab({
         />
 
         <KpiCard
+          index={3}
           theme={KPI_THEMES.readers}
           label="Registered Readers"
           icon={<FiUsers className="w-4 h-4" />}
