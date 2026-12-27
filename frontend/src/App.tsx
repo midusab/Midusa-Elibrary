@@ -141,13 +141,57 @@ function AppLifecycleHandlers() {
       localStorage.setItem('elibrary_visitor_week_start', String(now));
     }
 
-    recordSiteVisit({
-      visitorId,
-      userId: user?.id || null,
-      pagePath: location.pathname,
-      referrer: document.referrer || ''
-    });
-  }, [location.pathname, user?.id]);
+    let cancelled = false;
+
+    const sendVisit = async () => {
+      let cachedGeo: Record<string, any> | null = null;
+      try {
+        const stored = sessionStorage.getItem('elibrary_edge_geo');
+        if (stored) {
+          cachedGeo = JSON.parse(stored);
+        } else if (
+          typeof window !== 'undefined' &&
+          !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname)
+        ) {
+          const geoRes = await fetch('/api/geo').catch(() => null);
+          if (geoRes && geoRes.ok) {
+            const geoJson = await geoRes.json().catch(() => null);
+            if (geoJson && geoJson.detected) {
+              cachedGeo = {
+                city: geoJson.city || '',
+                countryCode: geoJson.countryCode || '',
+                countryName: geoJson.countryName || '',
+              };
+              sessionStorage.setItem('elibrary_edge_geo', JSON.stringify(cachedGeo));
+            }
+          }
+        }
+      } catch {
+        // Non-blocking geo fallback
+      }
+
+      if (cancelled) return;
+
+      recordSiteVisit(
+        {
+          visitorId,
+          userId: user?.id || null,
+          accountName: user?.fullname || user?.name || '',
+          accountEmail: user?.email || '',
+          pagePath: location.pathname,
+          referrer: document.referrer || '',
+          geo: cachedGeo,
+        },
+        user?.token || null
+      );
+    };
+
+    void sendVisit();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [location.pathname, user?.id, user?.email, user?.fullname, user?.name, user?.token]);
 
   // Handle post-redirect OAuth welcome toast and navigation.
   // This only runs after a full-page Google OAuth redirect (not popup).

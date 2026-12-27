@@ -1,6 +1,7 @@
 const { prisma, supabase } = require('../config/database');
 const { pushAsyncTask, getCache, setCache, delCachePattern } = require('../config/redis');
 const { calculateAndApplyCatalogPricing, BESTSELLER_MIN_SALES } = require('../services/pricingEngine');
+const { extractClientIp, parseUserAgent } = require('../utils/visitTracking');
 
 const isUuid = (str) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str || ''));
@@ -117,17 +118,58 @@ function buildDailyWebsiteMetrics({ daysCount = 30, allVisits = [], allClicks = 
  */
 const recordSiteVisit = async (req, res) => {
   try {
-    const { visitorId, userId, pagePath, referrer } = req.body || {};
+    const {
+      visitorId,
+      userId,
+      pagePath,
+      referrer,
+      accountName,
+      accountEmail,
+      geo: clientGeo,
+    } = req.body || {};
     const cleanPath = String(pagePath || '/').slice(0, 200);
     if (cleanPath.startsWith('/admin')) {
       return res.json({ success: true, message: 'Admin route excluded from public analytics' });
     }
-    
+
+    const ipAddress = extractClientIp(req);
+    const userAgent = String(req.headers['user-agent'] || '').slice(0, 500);
+    const proxyGeo = {
+      countryCode:
+        req.headers['x-vercel-ip-country'] ||
+        req.headers['cf-ipcountry'] ||
+        req.headers['x-country-code'] ||
+        '',
+      city: req.headers['x-vercel-ip-city'] || '',
+      region: req.headers['x-vercel-ip-country-region'] || '',
+    };
+
+    const authUser = req.user || null;
+    const effectiveUserId = isUuid(authUser?.id)
+      ? authUser.id
+      : isUuid(userId)
+        ? userId
+        : null;
+    const effectiveEmail =
+      (authUser?.email && String(authUser.email).trim().toLowerCase()) ||
+      (accountEmail && String(accountEmail).trim().toLowerCase()) ||
+      null;
+    const effectiveName =
+      (authUser?.fullname && String(authUser.fullname).trim()) ||
+      (accountName && String(accountName).trim()) ||
+      null;
+
     await pushAsyncTask('record_site_visit', {
       visitorId: visitorId || null,
-      userId: isUuid(userId) ? userId : null,
+      userId: effectiveUserId,
       pagePath: cleanPath,
       referrer: referrer || null,
+      ipAddress,
+      userAgent,
+      proxyGeo,
+      clientGeo: clientGeo && typeof clientGeo === 'object' ? clientGeo : null,
+      accountName: effectiveName,
+      accountEmail: effectiveEmail,
       timestamp: new Date().toISOString()
     });
 
@@ -981,8 +1023,206 @@ const autoPriceBooks = async (req, res) => {
   }
 };
 
+/**
+ * Get detailed website visit logs for admin:
+ * Time, IP Address, Location, Device, Page, Account
+ * GET /api/admin/visits?page=1&limit=50&search=&device=all&account=all&days=30
+ */
+const getSiteVisits = async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(200, Math.max(10, parseInt(req.query.limit, 10) || 50));
+    const search = String(req.query.search || '').trim();
+    const deviceFilter = String(req.query.device || 'all').trim();
+    const accountFilter = String(req.query.account || 'all').trim().toLowerCase();
+    const daysParam = String(req.query.days || '30').trim().toLowerCase();
+
+    const where = {};
+
+    if (daysParam !== 'all') {
+      const days = Math.min(365, Math.max(1, parseInt(daysParam, 10) || 30));
+      const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+      where.created_at = { gte: since };
+    }
+
+    if (deviceFilter && deviceFilter.toLowerCase() !== 'all') {
+      where.device_type = { equals: deviceFilter, mode: 'insensitive' };
+    }
+
+    if (accountFilter === 'signed_in') {
+      where.OR = [
+        { user_id: { not: null } },
+        { account_email: { not: null } },
+      ];
+    } else if (accountFilter === 'guest') {
+      where.user_id = null;
+      where.account_email = null;
+    }
+
+    if (search) {
+      const searchCondition = [
+        { ip_address: { contains: search, mode: 'insensitive' } },
+        { location: { contains: search, mode: 'insensitive' } },
+        { city: { contains: search, mode: 'insensitive' } },
+        { country: { contains: search, mode: 'insensitive' } },
+        { page_path: { contains: search, mode: 'insensitive' } },
+        { browser: { contains: search, mode: 'insensitive' } },
+        { os: { contains: search, mode: 'insensitive' } },
+        { device_type: { contains: search, mode: 'insensitive' } },
+        { account_name: { contains: search, mode: 'insensitive' } },
+        { account_email: { contains: search, mode: 'insensitive' } },
+        { visitor_id: { contains: search, mode: 'insensitive' } },
+        { users: { is: { fullname: { contains: search, mode: 'insensitive' } } } },
+        { users: { is: { email: { contains: search, mode: 'insensitive' } } } },
+      ];
+
+      if (where.OR) {
+        where.AND = [{ OR: where.OR }, { OR: searchCondition }];
+        delete where.OR;
+      } else {
+        where.OR = searchCondition;
+      }
+    }
+
+    const [total, rows, summaryRows] = await Promise.all([
+      prisma.site_visits.count({ where }),
+      prisma.site_visits.findMany({
+        where,
+        include: {
+          users: {
+            select: {
+              id: true,
+              fullname: true,
+              email: true,
+              role: true,
+            },
+          },
+        },
+        orderBy: { created_at: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.site_visits.findMany({
+        where: where.created_at ? { created_at: where.created_at } : {},
+        select: {
+          ip_address: true,
+          location: true,
+          country: true,
+          device_type: true,
+          page_path: true,
+          user_id: true,
+          account_email: true,
+        },
+      }),
+    ]);
+
+    // Compute summary metrics across the selected timeframe
+    const uniqueIpsSet = new Set();
+    const locationCounts = new Map();
+    const pageCounts = new Map();
+    let signedInVisits = 0;
+    let guestVisits = 0;
+    let mobileVisits = 0;
+    let desktopVisits = 0;
+
+    for (const r of summaryRows) {
+      if (r.ip_address && r.ip_address !== 'Unknown') uniqueIpsSet.add(r.ip_address);
+      const loc = r.location || r.country || 'Unknown';
+      if (loc && loc !== 'Unknown') {
+        locationCounts.set(loc, (locationCounts.get(loc) || 0) + 1);
+      }
+      const p = r.page_path || '/';
+      pageCounts.set(p, (pageCounts.get(p) || 0) + 1);
+
+      if (r.user_id || r.account_email) signedInVisits += 1;
+      else guestVisits += 1;
+
+      const dt = String(r.device_type || '').toLowerCase();
+      if (dt === 'mobile' || dt === 'tablet') mobileVisits += 1;
+      else if (dt === 'desktop') desktopVisits += 1;
+    }
+
+    const topLocations = Array.from(locationCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([location, count]) => ({ location, count }));
+
+    const topPages = Array.from(pageCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([pagePath, count]) => ({ pagePath, count }));
+
+    const visits = rows.map((v) => {
+      const parsedFallback = !v.device_type && v.user_agent ? parseUserAgent(v.user_agent) : null;
+      const deviceType = v.device_type || parsedFallback?.deviceType || 'Unknown';
+      const browser = v.browser || parsedFallback?.browser || '';
+      const os = v.os || parsedFallback?.os || '';
+      const deviceSummary =
+        deviceType === 'Bot'
+          ? `Bot${browser ? ` · ${browser}` : ''}`
+          : browser && os
+            ? `${deviceType} · ${browser} on ${os}`
+            : browser || os || deviceType;
+
+      const userName = v.users?.fullname || v.account_name || '';
+      const userEmail = v.users?.email || v.account_email || '';
+      const isGuest = !v.user_id && !userEmail;
+
+      return {
+        id: v.id,
+        time: v.created_at,
+        ipAddress: v.ip_address || '—',
+        location: v.location || 'Unknown',
+        city: v.city || '',
+        region: v.region || '',
+        country: v.country || '',
+        countryCode: v.country_code || '',
+        device: deviceSummary,
+        deviceType,
+        browser,
+        os,
+        userAgent: v.user_agent || '',
+        page: v.page_path || '/',
+        referrer: v.referrer || '',
+        visitorId: v.visitor_id || '',
+        account: {
+          isGuest,
+          userId: v.user_id || v.users?.id || null,
+          name: isGuest ? 'Guest' : userName || userEmail.split('@')[0] || 'Member',
+          email: userEmail || '',
+          role: v.users?.role || (isGuest ? 'guest' : 'user'),
+        },
+      };
+    });
+
+    res.json({
+      visits,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+      summary: {
+        totalVisits: summaryRows.length,
+        uniqueIps: uniqueIpsSet.size,
+        signedInVisits,
+        guestVisits,
+        mobileVisits,
+        desktopVisits,
+        topLocations,
+        topPages,
+      },
+    });
+  } catch (error) {
+    console.error('Error fetching site visits:', error);
+    res.status(500).json({ error: 'Failed to fetch website visit logs' });
+  }
+};
+
 module.exports = {
   recordSiteVisit,
+  getSiteVisits,
   getUsers,
   getAnalytics,
   getDailyClicks,

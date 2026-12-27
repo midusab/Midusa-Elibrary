@@ -156,6 +156,7 @@ model users {
   purchases      purchases[]
   reviews        reviews[]
   author_follows author_follows[]
+  site_visits    site_visits[]
 
   @@index([email], map: "idx_users_email")
   @@index([created_at], map: "idx_users_created_at")
@@ -194,14 +195,30 @@ model order_items {
 }
 
 model site_visits {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  visitor_id String?
-  user_id    String?   @db.Uuid
-  page_path  String?
-  referrer   String?
-  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  visitor_id    String?
+  user_id       String?   @db.Uuid
+  page_path     String?
+  referrer      String?
+  ip_address    String?
+  location      String?
+  country       String?
+  country_code  String?
+  region        String?
+  city          String?
+  device_type   String?
+  browser       String?
+  os            String?
+  user_agent    String?
+  account_name  String?
+  account_email String?
+  created_at    DateTime? @default(now()) @db.Timestamptz(6)
+  users         users?    @relation(fields: [user_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([created_at], map: "idx_site_visits_created")
+  @@index([ip_address], map: "idx_site_visits_ip")
+  @@index([user_id], map: "idx_site_visits_user_id")
+  @@index([country_code], map: "idx_site_visits_country_code")
 }
 
 model book_clicks {

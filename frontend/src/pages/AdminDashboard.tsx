@@ -8,7 +8,8 @@ import {
   FiTrendingUp,
   FiRefreshCw,
   FiFeather,
-  FiPackage
+  FiPackage,
+  FiGlobe
 } from 'react-icons/fi';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -37,6 +38,7 @@ import AdminOrdersTab from '../components/admin/AdminOrdersTab';
 import AdminUsersTab from '../components/admin/AdminUsersTab';
 import AdminFlashSaleTab from '../components/admin/AdminFlashSaleTab';
 import AdminBundlesTab from '../components/admin/AdminBundlesTab';
+import AdminVisitsTab from '../components/admin/AdminVisitsTab';
 import SEO from '../components/seo/SEO';
 import BookModal from '../components/admin/BookModal';
 import CategoryModal from '../components/admin/CategoryModal';
@@ -699,6 +701,7 @@ export default function AdminDashboard() {
         <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200 scrollbar-none">
           {[
             { id: 'overview', label: 'Overview & Trends', icon: FiTrendingUp },
+            { id: 'visits', label: 'Site Visits', icon: FiGlobe },
             { id: 'flashsale', label: 'Flash Sale', icon: Flame },
             { id: 'bundles', label: 'Bundle Packs', icon: FiPackage },
             { id: 'users', label: `Registered Customers (${usersList.length})`, icon: FiUsers },
@@ -737,6 +740,10 @@ export default function AdminDashboard() {
             trendViewMetric={trendViewMetric}
             setTrendViewMetric={setTrendViewMetric}
           />
+        )}
+
+        {activeTab === 'visits' && (
+          <AdminVisitsTab token={token} />
         )}
 
         {activeTab === 'books' && (

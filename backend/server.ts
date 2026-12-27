@@ -20,6 +20,8 @@ const { registerWorker, delCache } = require('./config/redis');
 const { slugify, toAbsoluteUrl, escapeHtml } = require('./utils/seo');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { warmAccessToken, resolveMpesaCallbackUrl } = require('./payment/mpesa');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { resolveIpLocation, parseUserAgent } = require('./utils/visitTracking');
 
 dotenv.config();
 
@@ -418,18 +420,85 @@ registerWorker(
 
 registerWorker(
   'record_site_visit',
-  async (payload?: { visitorId?: string; userId?: string; pagePath?: string; referrer?: string }) => {
+  async (payload?: {
+    visitorId?: string;
+    userId?: string;
+    pagePath?: string;
+    referrer?: string;
+    ipAddress?: string;
+    userAgent?: string;
+    proxyGeo?: { city?: string; region?: string; country?: string; countryCode?: string };
+    clientGeo?: { city?: string; region?: string; countryName?: string; countryCode?: string };
+    accountName?: string;
+    accountEmail?: string;
+  }) => {
     try {
-      const { visitorId, userId, pagePath, referrer } = payload || {};
+      const {
+        visitorId,
+        userId,
+        pagePath,
+        referrer,
+        ipAddress,
+        userAgent,
+        proxyGeo,
+        clientGeo,
+        accountName,
+        accountEmail,
+      } = payload || {};
       const cleanPath = String(pagePath || '/').slice(0, 200);
       if (cleanPath.startsWith('/admin')) return;
+
+      const parsedDevice = parseUserAgent(userAgent || '');
+      const geo = await resolveIpLocation(ipAddress || '', proxyGeo || {}, clientGeo || {});
+
+      let resolvedUserId: string | null = isUuid(userId) ? (userId as string) : null;
+      let resolvedAccountName = accountName ? String(accountName).trim().slice(0, 120) : null;
+      let resolvedAccountEmail = accountEmail ? String(accountEmail).trim().toLowerCase().slice(0, 180) : null;
+
+      // Resolve authoritative user record from DB when possible
+      if (resolvedUserId && (!resolvedAccountEmail || !resolvedAccountName)) {
+        const found = await db.users
+          .findUnique({
+            where: { id: resolvedUserId },
+            select: { id: true, fullname: true, email: true },
+          })
+          .catch(() => null);
+        if (found) {
+          resolvedAccountName = resolvedAccountName || found.fullname || null;
+          resolvedAccountEmail = resolvedAccountEmail || found.email || null;
+        }
+      } else if (!resolvedUserId && resolvedAccountEmail) {
+        const foundByEmail = await db.users
+          .findUnique({
+            where: { email: resolvedAccountEmail },
+            select: { id: true, fullname: true, email: true },
+          })
+          .catch(() => null);
+        if (foundByEmail) {
+          resolvedUserId = foundByEmail.id;
+          resolvedAccountName = resolvedAccountName || foundByEmail.fullname || null;
+          resolvedAccountEmail = foundByEmail.email;
+        }
+      }
 
       await db.site_visits.create({
         data: {
           visitor_id: visitorId || null,
-          user_id: isUuid(userId) ? (userId as string) : null,
+          user_id: resolvedUserId,
           page_path: cleanPath,
-          referrer: referrer || null,
+          referrer: referrer ? String(referrer).slice(0, 300) : null,
+          ip_address: ipAddress ? String(ipAddress).slice(0, 64) : null,
+          location: geo.location || null,
+          country: geo.country || null,
+          country_code: geo.countryCode || null,
+          region: geo.region || null,
+          city: geo.city || null,
+          device_type: parsedDevice.deviceType || null,
+          browser: parsedDevice.browser || null,
+          os: parsedDevice.os || null,
+          user_agent: userAgent ? String(userAgent).slice(0, 500) : null,
+          account_name: resolvedAccountName,
+          account_email: resolvedAccountEmail,
         },
       });
 

@@ -100,12 +100,13 @@ export async function autoPriceBooks(token) {
 /**
  * Record a page visit (Analytics)
  */
-export async function recordSiteVisit(visitData = {}) {
+export async function recordSiteVisit(visitData: Record<string, any> = {}, token?: string | null) {
   try {
     const res = await fetch(`${API_BASE_URL}/admin/visit`, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        ...(token ? authHeader(token) : {})
       },
       body: JSON.stringify(visitData)
     });
@@ -117,6 +118,42 @@ export async function recordSiteVisit(visitData = {}) {
     // Non-blocking for UI
     return null;
   }
+}
+
+/**
+ * Get detailed website visit logs for admin:
+ * Time, IP Address, Location, Device, Page, Account
+ */
+export async function getAdminSiteVisits(
+  token: string | undefined,
+  params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    device?: string;
+    account?: string;
+    days?: string | number;
+  } = {}
+) {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.search) qs.set('search', params.search);
+  if (params.device && params.device !== 'all') qs.set('device', params.device);
+  if (params.account && params.account !== 'all') qs.set('account', params.account);
+  if (params.days !== undefined && params.days !== '') qs.set('days', String(params.days));
+
+  const queryStr = qs.toString();
+  const res = await fetch(`${API_BASE_URL}/admin/visits${queryStr ? `?${queryStr}` : ''}`, {
+    headers: {
+      ...authHeader(token)
+    }
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to fetch site visits');
+  }
+  return res.json();
 }
 
 /**
