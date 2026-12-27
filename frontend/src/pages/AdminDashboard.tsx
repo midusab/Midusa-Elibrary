@@ -701,7 +701,7 @@ export default function AdminDashboard() {
         <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200 scrollbar-none">
           {[
             { id: 'overview', label: 'Overview & Trends', icon: FiTrendingUp },
-            { id: 'visits', label: 'Site Visits', icon: FiGlobe },
+            { id: 'visits', label: 'Top Locations', icon: FiGlobe },
             { id: 'flashsale', label: 'Flash Sale', icon: Flame },
             { id: 'bundles', label: 'Bundle Packs', icon: FiPackage },
             { id: 'users', label: `Registered Customers (${usersList.length})`, icon: FiUsers },

@@ -1024,199 +1024,150 @@ const autoPriceBooks = async (req, res) => {
 };
 
 /**
- * Get detailed website visit logs for admin:
- * Time, IP Address, Location, Device, Page, Account
- * GET /api/admin/visits?page=1&limit=50&search=&device=all&account=all&days=30
+ * Get ranked website performance by location (Admin only)
+ * Aggregated, simple location data — excludes bots, local/unknown entries, devices, IPs, and user accounts.
+ * GET /api/admin/visits?page=1&limit=25&search=&days=30
  */
 const getSiteVisits = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.min(200, Math.max(10, parseInt(req.query.limit, 10) || 50));
-    const search = String(req.query.search || '').trim();
-    const deviceFilter = String(req.query.device || 'all').trim();
-    const accountFilter = String(req.query.account || 'all').trim().toLowerCase();
+    const limit = Math.min(100, Math.max(10, parseInt(req.query.limit, 10) || 25));
+    const search = String(req.query.search || '').trim().toLowerCase();
     const daysParam = String(req.query.days || '30').trim().toLowerCase();
 
     const where = {};
-
     if (daysParam !== 'all') {
       const days = Math.min(365, Math.max(1, parseInt(daysParam, 10) || 30));
       const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
       where.created_at = { gte: since };
     }
 
-    if (deviceFilter && deviceFilter.toLowerCase() !== 'all') {
-      where.device_type = { equals: deviceFilter, mode: 'insensitive' };
-    }
-
-    if (accountFilter === 'signed_in') {
-      where.OR = [
-        { user_id: { not: null } },
-        { account_email: { not: null } },
-      ];
-    } else if (accountFilter === 'guest') {
-      where.user_id = null;
-      where.account_email = null;
-    }
-
-    if (search) {
-      const searchCondition = [
-        { ip_address: { contains: search, mode: 'insensitive' } },
-        { location: { contains: search, mode: 'insensitive' } },
-        { city: { contains: search, mode: 'insensitive' } },
-        { country: { contains: search, mode: 'insensitive' } },
-        { page_path: { contains: search, mode: 'insensitive' } },
-        { browser: { contains: search, mode: 'insensitive' } },
-        { os: { contains: search, mode: 'insensitive' } },
-        { device_type: { contains: search, mode: 'insensitive' } },
-        { account_name: { contains: search, mode: 'insensitive' } },
-        { account_email: { contains: search, mode: 'insensitive' } },
-        { visitor_id: { contains: search, mode: 'insensitive' } },
-        { users: { is: { fullname: { contains: search, mode: 'insensitive' } } } },
-        { users: { is: { email: { contains: search, mode: 'insensitive' } } } },
-      ];
-
-      if (where.OR) {
-        where.AND = [{ OR: where.OR }, { OR: searchCondition }];
-        delete where.OR;
-      } else {
-        where.OR = searchCondition;
-      }
-    }
-
-    const [total, rows, summaryRows] = await Promise.all([
-      prisma.site_visits.count({ where }),
-      prisma.site_visits.findMany({
-        where,
-        include: {
-          users: {
-            select: {
-              id: true,
-              fullname: true,
-              email: true,
-              role: true,
-            },
-          },
-        },
-        orderBy: { created_at: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      prisma.site_visits.findMany({
-        where: where.created_at ? { created_at: where.created_at } : {},
-        select: {
-          ip_address: true,
-          location: true,
-          country: true,
-          device_type: true,
-          page_path: true,
-          user_id: true,
-          account_email: true,
-        },
-      }),
-    ]);
-
-    // Compute summary metrics across the selected timeframe
-    const uniqueIpsSet = new Set();
-    const locationCounts = new Map();
-    const pageCounts = new Map();
-    let signedInVisits = 0;
-    let guestVisits = 0;
-    let mobileVisits = 0;
-    let desktopVisits = 0;
-
-    for (const r of summaryRows) {
-      if (r.ip_address && r.ip_address !== 'Unknown') uniqueIpsSet.add(r.ip_address);
-      const loc = r.location || r.country || 'Unknown';
-      if (loc && loc !== 'Unknown') {
-        locationCounts.set(loc, (locationCounts.get(loc) || 0) + 1);
-      }
-      const p = r.page_path || '/';
-      pageCounts.set(p, (pageCounts.get(p) || 0) + 1);
-
-      if (r.user_id || r.account_email) signedInVisits += 1;
-      else guestVisits += 1;
-
-      const dt = String(r.device_type || '').toLowerCase();
-      if (dt === 'mobile' || dt === 'tablet') mobileVisits += 1;
-      else if (dt === 'desktop') desktopVisits += 1;
-    }
-
-    const topLocations = Array.from(locationCounts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([location, count]) => ({ location, count }));
-
-    const topPages = Array.from(pageCounts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([pagePath, count]) => ({ pagePath, count }));
-
-    const visits = rows.map((v) => {
-      const parsedFallback = !v.device_type && v.user_agent ? parseUserAgent(v.user_agent) : null;
-      const deviceType = v.device_type || parsedFallback?.deviceType || 'Unknown';
-      const browser = v.browser || parsedFallback?.browser || '';
-      const os = v.os || parsedFallback?.os || '';
-      const deviceSummary =
-        deviceType === 'Bot'
-          ? `Bot${browser ? ` · ${browser}` : ''}`
-          : browser && os
-            ? `${deviceType} · ${browser} on ${os}`
-            : browser || os || deviceType;
-
-      const userName = v.users?.fullname || v.account_name || '';
-      const userEmail = v.users?.email || v.account_email || '';
-      const isGuest = !v.user_id && !userEmail;
-
-      return {
-        id: v.id,
-        time: v.created_at,
-        ipAddress: v.ip_address || '—',
-        location: v.location || 'Unknown',
-        city: v.city || '',
-        region: v.region || '',
-        country: v.country || '',
-        countryCode: v.country_code || '',
-        device: deviceSummary,
-        deviceType,
-        browser,
-        os,
-        userAgent: v.user_agent || '',
-        page: v.page_path || '/',
-        referrer: v.referrer || '',
-        visitorId: v.visitor_id || '',
-        account: {
-          isGuest,
-          userId: v.user_id || v.users?.id || null,
-          name: isGuest ? 'Guest' : userName || userEmail.split('@')[0] || 'Member',
-          email: userEmail || '',
-          role: v.users?.role || (isGuest ? 'guest' : 'user'),
-        },
-      };
+    const rows = await prisma.site_visits.findMany({
+      where,
+      select: {
+        location: true,
+        city: true,
+        region: true,
+        country: true,
+        country_code: true,
+        device_type: true,
+        created_at: true,
+      },
+      orderBy: { created_at: 'desc' },
     });
 
+    const INVALID_LOCATIONS = new Set([
+      '',
+      'unknown',
+      'local / private network',
+      'localhost',
+      'local network',
+    ]);
+
+    const locationMap = new Map();
+    const countrySet = new Set();
+    let totalValidVisits = 0;
+
+    for (const r of rows) {
+      // Skip automated bot traffic so only real visitor locations are counted
+      if (String(r.device_type || '').toLowerCase() === 'bot') continue;
+
+      const rawCity = String(r.city || '').trim();
+      const rawCountry = String(r.country || '').trim();
+      const rawCountryCode = String(r.country_code || '').trim().toUpperCase();
+      const rawLocation = String(r.location || '').trim();
+
+      const city = INVALID_LOCATIONS.has(rawCity.toLowerCase()) ? '' : rawCity;
+      const country = INVALID_LOCATIONS.has(rawCountry.toLowerCase()) ? '' : rawCountry;
+
+      let displayLocation = '';
+      if (city && country && city.toLowerCase() !== country.toLowerCase()) {
+        displayLocation = `${city}, ${country}`;
+      } else if (rawLocation && !INVALID_LOCATIONS.has(rawLocation.toLowerCase())) {
+        displayLocation = rawLocation;
+      } else if (country) {
+        displayLocation = country;
+      } else if (city) {
+        displayLocation = city;
+      }
+
+      if (!displayLocation || INVALID_LOCATIONS.has(displayLocation.toLowerCase())) {
+        continue;
+      }
+
+      totalValidVisits += 1;
+      if (country) countrySet.add(country.toLowerCase());
+      else if (rawCountryCode) countrySet.add(rawCountryCode.toLowerCase());
+
+      const key = displayLocation.toLowerCase();
+      const visitTime = r.created_at ? new Date(r.created_at) : null;
+
+      if (!locationMap.has(key)) {
+        locationMap.set(key, {
+          location: displayLocation,
+          city,
+          country,
+          countryCode: rawCountryCode,
+          visits: 0,
+          lastVisit: visitTime ? visitTime.toISOString() : null,
+        });
+      }
+
+      const entry = locationMap.get(key);
+      entry.visits += 1;
+      if (!entry.countryCode && rawCountryCode) entry.countryCode = rawCountryCode;
+      if (!entry.country && country) entry.country = country;
+      if (visitTime && (!entry.lastVisit || visitTime > new Date(entry.lastVisit))) {
+        entry.lastVisit = visitTime.toISOString();
+      }
+    }
+
+    const rankedAll = Array.from(locationMap.values())
+      .sort((a, b) => {
+        if (b.visits !== a.visits) return b.visits - a.visits;
+        return new Date(b.lastVisit || 0).getTime() - new Date(a.lastVisit || 0).getTime();
+      })
+      .map((item, idx) => ({
+        rank: idx + 1,
+        ...item,
+        share: totalValidVisits > 0
+          ? Number(((item.visits / totalValidVisits) * 100).toFixed(1))
+          : 0,
+      }));
+
+    const filtered = search
+      ? rankedAll.filter(
+          (item) =>
+            item.location.toLowerCase().includes(search) ||
+            item.city.toLowerCase().includes(search) ||
+            item.country.toLowerCase().includes(search) ||
+            item.countryCode.toLowerCase().includes(search)
+        )
+      : rankedAll;
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const paginatedLocations = filtered.slice((safePage - 1) * limit, safePage * limit);
+
     res.json({
-      visits,
+      locations: paginatedLocations,
       pagination: {
-        page,
+        page: safePage,
         limit,
         total,
-        totalPages: Math.max(1, Math.ceil(total / limit)),
+        totalPages,
       },
       summary: {
-        totalVisits: summaryRows.length,
-        uniqueIps: uniqueIpsSet.size,
-        signedInVisits,
-        guestVisits,
-        mobileVisits,
-        desktopVisits,
-        topLocations,
-        topPages,
+        totalVisits: totalValidVisits,
+        activeLocations: rankedAll.length,
+        activeCountries: countrySet.size,
+        topLocation: rankedAll[0] || null,
       },
     });
   } catch (error) {
-    console.error('Error fetching site visits:', error);
-    res.status(500).json({ error: 'Failed to fetch website visit logs' });
+    console.error('Error fetching site visit locations:', error);
+    res.status(500).json({ error: 'Failed to fetch location performance data' });
   }
 };
 

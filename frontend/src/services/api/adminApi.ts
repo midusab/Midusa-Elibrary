@@ -121,8 +121,8 @@ export async function recordSiteVisit(visitData: Record<string, any> = {}, token
 }
 
 /**
- * Get detailed website visit logs for admin:
- * Time, IP Address, Location, Device, Page, Account
+ * Get ranked website performance by location for admin.
+ * Returns aggregated location stats only (no user accounts, devices, or IPs).
  */
 export async function getAdminSiteVisits(
   token: string | undefined,
@@ -130,8 +130,6 @@ export async function getAdminSiteVisits(
     page?: number;
     limit?: number;
     search?: string;
-    device?: string;
-    account?: string;
     days?: string | number;
   } = {}
 ) {
@@ -139,8 +137,6 @@ export async function getAdminSiteVisits(
   if (params.page) qs.set('page', String(params.page));
   if (params.limit) qs.set('limit', String(params.limit));
   if (params.search) qs.set('search', params.search);
-  if (params.device && params.device !== 'all') qs.set('device', params.device);
-  if (params.account && params.account !== 'all') qs.set('account', params.account);
   if (params.days !== undefined && params.days !== '') qs.set('days', String(params.days));
 
   const queryStr = qs.toString();
@@ -151,7 +147,7 @@ export async function getAdminSiteVisits(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Failed to fetch site visits');
+    throw new Error(err.error || 'Failed to fetch location performance');
   }
   return res.json();
 }
