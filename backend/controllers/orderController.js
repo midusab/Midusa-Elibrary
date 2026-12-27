@@ -244,13 +244,8 @@ const createOrder = async (req, res) => {
       return res.status(400).json({ error: 'A valid email address is required for card & international checkout' });
     }
 
-    // Resolve user ID in PostgreSQL database — mandatory sign-in ensures every purchase is saved to My Library
-    const dbUserId = await resolveDbUserId(req.user);
-    if (!dbUserId) {
-      return res.status(401).json({
-        error: 'Please sign in before checking out so your purchased eBooks are saved permanently in My Library.',
-      });
-    }
+    // Resolve user ID in PostgreSQL database when signed in (optional for guest purchases)
+    const dbUserId = req.user ? await resolveDbUserId(req.user) : null;
 
     // Calculate authoritative total amount & prepare items using shared resolver
     let totalAmount = 0;
@@ -472,14 +467,16 @@ const getOrderById = async (req, res) => {
       return res.status(404).json({ error: 'Order not found' });
     }
 
-    const dbUserId = await resolveDbUserId(req.user);
+    const dbUserId = req.user ? await resolveDbUserId(req.user) : null;
     const isAdmin = req.user?.role === 'admin' || (req.user?.email && req.user.email.trim().toLowerCase() === ADMIN_EMAIL);
+    const guestToken = req.header('x-guest-order-token') || req.query?.guestToken || '';
+    const hasValidGuestToken = Boolean(guestToken && verifyGuestOrderToken(id, guestToken));
 
-    if (!isAdmin && !dbUserId) {
+    if (!isAdmin && !dbUserId && !hasValidGuestToken) {
       return res.status(403).json({ error: 'Access denied. You do not have permission to view this order.' });
     }
 
-    const where = isAdmin ? { id } : { id, user_id: dbUserId };
+    const where = isAdmin || hasValidGuestToken ? { id } : { id, user_id: dbUserId };
 
     const order = await prisma.orders.findFirst({
       where,

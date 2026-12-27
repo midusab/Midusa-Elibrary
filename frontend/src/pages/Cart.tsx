@@ -397,7 +397,7 @@ export default function Cart() {
                   </Button>
                 </Link>
                 <p className="text-[11px] text-center text-[#64748b] leading-relaxed">
-                  Sign in with Google at checkout to save books in <span className="font-semibold text-[#202124]">My Library</span>.
+                  No account required — pay with M-PESA for instant PDF download.
                 </p>
               </div>
 

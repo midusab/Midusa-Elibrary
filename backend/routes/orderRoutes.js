@@ -3,13 +3,13 @@ const router = express.Router();
 const orderController = require('../controllers/orderController');
 const { auth, adminAuth, optionalAuth } = require('../middleware/auth');
 
-// Protected user routes — sign-in mandatory for checkout, orders, and Library access
+// Optional auth routes — guests can quote, checkout, and inspect their own guest order via signed token
 router.post('/quote', optionalAuth, orderController.quoteOrder);
-router.post('/', auth, orderController.createOrder);
+router.post('/', optionalAuth, orderController.createOrder);
 router.get('/my-orders', auth, orderController.getUserOrders);
 router.get('/my-purchases', auth, orderController.getUserPurchases);
 router.post('/:id/claim', auth, orderController.claimGuestOrder);
-router.get('/:id', auth, orderController.getOrderById);
+router.get('/:id', optionalAuth, orderController.getOrderById);
 router.delete('/:id', auth, orderController.deleteUserOrder);
 
 // Admin only routes

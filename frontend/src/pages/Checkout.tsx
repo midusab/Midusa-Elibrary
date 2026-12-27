@@ -28,6 +28,7 @@ import {
   verifyPaystackPayment,
   getPaymentStatus,
   validateMpesaReceipt,
+  claimGuestOrder,
 } from '../services/api';
 import { resolveCoverUrl, DEFAULT_BOOK_COVER } from '../utils/imageUrl';
 import SEO from '../components/seo/SEO';
@@ -37,7 +38,7 @@ import type { CartItem, FlashPricing } from '../types';
 type PaymentMethodTab = 'mpesa' | 'paystack';
 
 const INTERNATIONAL_PAYMENTS_ENABLED = false;
-const PENDING_CHECKOUT_KEY = 'midusa_pending_checkout';
+const GUEST_ORDER_STORAGE_KEY = 'midusa_guest_order';
 
 interface PurchasedBookItem {
   id: string;
@@ -161,6 +162,13 @@ export default function Checkout() {
   const [confirmedReceipt, setConfirmedReceipt] = useState<string | null>(null);
   const [confirmedMethod, setConfirmedMethod] = useState<PaymentMethodTab>('mpesa');
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
+  const [guestClaimInfo, setGuestClaimInfo] = useState<{
+    orderId: string;
+    token: string;
+    paymentId?: string;
+  } | null>(null);
+  const [guestClaimSaved, setGuestClaimSaved] = useState(false);
+  const [isClaimingGuest, setIsClaimingGuest] = useState(false);
   const [receiptInput, setReceiptInput] = useState('');
   const [isVerifyingReceipt, setIsVerifyingReceipt] = useState(false);
 
@@ -171,25 +179,45 @@ export default function Checkout() {
   const pollInFlightRef = useRef(false);
   const pollStartMsRef = useRef<number>(0);
   const verifiedRefOnce = useRef<string | null>(null);
-  const pendingAuthResumeRef = useRef(false);
 
-  // Restore phone entered before OAuth redirect if returning to complete payment
+  // Restore recent completed guest order (e.g. after page refresh or Google OAuth redirect to claim)
   useEffect(() => {
+    let active = true;
     try {
-      const raw = sessionStorage.getItem(PENDING_CHECKOUT_KEY);
+      const raw = sessionStorage.getItem(GUEST_ORDER_STORAGE_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw);
-      if (saved?.ts && Date.now() - Number(saved.ts) > 15 * 60 * 1000) {
-        sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
+      if (saved?.ts && Date.now() - Number(saved.ts) > 24 * 60 * 60 * 1000) {
+        sessionStorage.removeItem(GUEST_ORDER_STORAGE_KEY);
         return;
       }
-      if (typeof saved?.phoneNumber === 'string' && saved.phoneNumber && !phoneNumber) {
-        setPhoneNumber(saved.phoneNumber);
+      if (saved?.orderId && saved?.token) {
+        setGuestClaimInfo({
+          orderId: saved.orderId,
+          token: saved.token,
+          paymentId: saved.paymentId,
+        });
+        setActiveOrderId(saved.orderId);
+        if (saved.paymentId) {
+          getPaymentStatus(saved.paymentId, user?.token, saved.token)
+            .then((payment) => {
+              if (!active || !payment) return;
+              if (payment.status === 'completed') {
+                setConfirmedReceipt(payment.mpesa_receipt_number || payment.mpesaReceipt || null);
+                setConfirmedMethod(payment.payment_method === 'paystack' ? 'paystack' : 'mpesa');
+                setPurchasedBooks(extractConfirmedBooks(payment));
+                setOrderComplete(true);
+              }
+            })
+            .catch(() => {});
+        }
       }
-      pendingAuthResumeRef.current = true;
     } catch {
       // ignore storage errors
     }
+    return () => {
+      active = false;
+    };
     // Run once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -334,7 +362,37 @@ export default function Checkout() {
     };
   }, []);
 
-  const startPolling = (paymentId: string) => {
+  // Automatically save guest purchase to permanent library if user signs in right after paying
+  useEffect(() => {
+    if (!orderComplete || !user?.token || !guestClaimInfo || guestClaimSaved || isClaimingGuest) {
+      return;
+    }
+    let active = true;
+    setIsClaimingGuest(true);
+    claimGuestOrder(guestClaimInfo.orderId, guestClaimInfo.token, user.token)
+      .then(() => {
+        if (!active) return;
+        setGuestClaimSaved(true);
+        setGuestClaimInfo(null);
+        try {
+          sessionStorage.removeItem(GUEST_ORDER_STORAGE_KEY);
+        } catch {
+          // ignore storage errors
+        }
+        success('Saved to your permanent library!');
+      })
+      .catch((claimErr: unknown) => {
+        console.warn('Guest order claim notice:', claimErr);
+      })
+      .finally(() => {
+        if (active) setIsClaimingGuest(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [orderComplete, user?.token, guestClaimInfo, guestClaimSaved, isClaimingGuest, success]);
+
+  const startPolling = (paymentId: string, guestToken?: string | null) => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     setIsPolling(true);
     setElapsedSeconds(0);
@@ -356,7 +414,7 @@ export default function Checkout() {
       if (pollInFlightRef.current) return;
       pollInFlightRef.current = true;
       try {
-        const payment = await getPaymentStatus(paymentId, user?.token);
+        const payment = await getPaymentStatus(paymentId, user?.token, guestToken);
         if (!payment) return;
         if (payment.status === 'completed') {
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
@@ -366,7 +424,11 @@ export default function Checkout() {
           setPurchasedBooks(extractConfirmedBooks(payment));
           setOrderComplete(true);
           clearCart();
-          success('Payment confirmed — your PDF is saved in My Library!');
+          success(
+            user?.token
+              ? 'Payment confirmed — your PDF is saved in My Library!'
+              : 'Payment confirmed — your PDF is ready to download!'
+          );
         } else if (payment.status === 'failed') {
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
           setIsPolling(false);
@@ -385,7 +447,7 @@ export default function Checkout() {
 
   const handleManualReceiptVerify = async () => {
     const code = receiptInput.trim().toUpperCase();
-    if (!code || !activeOrderId || !user?.token) {
+    if (!code || !activeOrderId) {
       error('Enter your M-Pesa confirmation code (e.g., QA12BC34DE)');
       return;
     }
@@ -397,7 +459,7 @@ export default function Checkout() {
           receiptCode: code,
           phoneNumber: phoneValidation.clean || phoneNumber,
         },
-        user.token
+        user?.token
       );
       if (res?.validated || res?.status === 'completed') {
         if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
@@ -406,7 +468,11 @@ export default function Checkout() {
         setConfirmedReceipt(res.receiptNumber || code);
         setConfirmedMethod('mpesa');
         if (pendingPaymentId) {
-          const freshPayment = await getPaymentStatus(pendingPaymentId, user.token).catch(() => null);
+          const freshPayment = await getPaymentStatus(
+            pendingPaymentId,
+            user?.token,
+            guestClaimInfo?.token
+          ).catch(() => null);
           if (freshPayment) {
             setPurchasedBooks(extractConfirmedBooks(freshPayment));
           }
@@ -437,20 +503,6 @@ export default function Checkout() {
   const isPhoneValid = phoneNumber.trim().length >= 9 && phoneValidation.valid;
 
   const submitCheckout = async (overridePhone?: string) => {
-    if (!user?.token) {
-      pendingAuthResumeRef.current = true;
-      try {
-        sessionStorage.setItem(
-          PENDING_CHECKOUT_KEY,
-          JSON.stringify({ phoneNumber, paymentMethod, ts: Date.now() })
-        );
-      } catch {
-        // ignore storage errors
-      }
-      openAuthModal({ redirectPath: '/checkout', reason: 'checkout' });
-      return;
-    }
-
     const orderItemsPayload = cartItems.map((item) =>
       item.isBundle
         ? { bundleId: item.bundleId || item.id, isBundle: true, quantity: item.quantity || 1 }
@@ -482,11 +534,25 @@ export default function Checkout() {
             callbackUrl,
             displayCurrency: 'KES',
           },
-          user.token
+          user?.token
         );
 
         if (orderResult?.amount !== undefined) {
           setSyncedQuoteTotal(Number(orderResult.amount));
+        }
+
+        const guestToken = orderResult?.guestOrderToken || null;
+        const paymentId = orderResult?.payment?.paymentId;
+        if (guestToken && orderResult?.id) {
+          setGuestClaimInfo({ orderId: orderResult.id, token: guestToken, paymentId });
+          try {
+            sessionStorage.setItem(
+              GUEST_ORDER_STORAGE_KEY,
+              JSON.stringify({ orderId: orderResult.id, token: guestToken, paymentId, ts: Date.now() })
+            );
+          } catch {
+            // ignore storage errors
+          }
         }
 
         const authorizationUrl = orderResult?.payment?.authorizationUrl;
@@ -521,7 +587,7 @@ export default function Checkout() {
           paymentMethod: 'mpesa',
           expectedTotal: syncedQuoteTotal,
         },
-        user.token
+        user?.token
       );
       if (orderResult?.amount !== undefined) {
         setSyncedQuoteTotal(Number(orderResult.amount));
@@ -530,9 +596,28 @@ export default function Checkout() {
         setActiveOrderId(orderResult.id);
       }
       const paymentId = orderResult.payment?.paymentId;
+      const guestToken = orderResult?.guestOrderToken || null;
+      if (guestToken && orderResult?.id) {
+        setGuestClaimInfo({ orderId: orderResult.id, token: guestToken, paymentId });
+        try {
+          sessionStorage.setItem(
+            GUEST_ORDER_STORAGE_KEY,
+            JSON.stringify({ orderId: orderResult.id, token: guestToken, paymentId, ts: Date.now() })
+          );
+        } catch {
+          // ignore storage errors
+        }
+      } else {
+        setGuestClaimInfo(null);
+        try {
+          sessionStorage.removeItem(GUEST_ORDER_STORAGE_KEY);
+        } catch {
+          // ignore storage errors
+        }
+      }
       if (paymentId) {
         setPendingPaymentId(paymentId);
-        startPolling(paymentId);
+        startPolling(paymentId, guestToken);
       } else {
         throw new Error(
           orderResult.payment?.customerMessage ||
@@ -551,49 +636,6 @@ export default function Checkout() {
     e.preventDefault();
     submitCheckout();
   };
-
-  // Automatically continue purchase once user finishes Google Sign-In after clicking Pay
-  useEffect(() => {
-    if (
-      !user?.token ||
-      isQuoteLoading ||
-      syncedQuoteTotal === null ||
-      cartItems.length === 0 ||
-      isProcessing ||
-      isPolling ||
-      orderComplete ||
-      paymentFailed
-    ) {
-      return;
-    }
-
-    let savedPhone = '';
-    let hasPending = pendingAuthResumeRef.current;
-    try {
-      const raw = sessionStorage.getItem(PENDING_CHECKOUT_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (!parsed?.ts || Date.now() - Number(parsed.ts) <= 15 * 60 * 1000) {
-          hasPending = true;
-          savedPhone = typeof parsed?.phoneNumber === 'string' ? parsed.phoneNumber : '';
-        }
-        sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
-      }
-    } catch {
-      // ignore storage errors
-    }
-    pendingAuthResumeRef.current = false;
-
-    if (!hasPending) return;
-    const phoneToUse = savedPhone || phoneNumber;
-    if (savedPhone && savedPhone !== phoneNumber) {
-      setPhoneNumber(savedPhone);
-    }
-    if (validateKenyanPhone(phoneToUse).valid) {
-      submitCheckout(phoneToUse);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.token, isQuoteLoading, syncedQuoteTotal, cartItems.length]);
 
   const handleRetry = () => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
@@ -672,7 +714,9 @@ export default function Checkout() {
             Payment successful
           </h1>
           <p className="text-xs sm:text-sm text-[#64748b] mb-6">
-            Your eBooks are unlocked and saved permanently in My Library.
+            {user || guestClaimSaved
+              ? 'Your eBooks are unlocked and saved permanently in My Library.'
+              : 'Your eBooks are unlocked — tap below to download your PDF right now.'}
           </p>
 
           {confirmedReceipt && (
@@ -732,10 +776,38 @@ export default function Checkout() {
             )}
           </div>
 
+          {/* Optional Post-Purchase Account Save for Guest Buyers */}
+          {!user && guestClaimInfo && (
+            <div className="mb-5 p-4 rounded-xl bg-[#E8F3FF]/65 border border-[#1E90FF]/25 text-left">
+              <p className="text-xs font-semibold text-[#202124]">
+                Want to keep these books saved forever?
+              </p>
+              <p className="text-[11px] text-[#5f6368] mt-0.5 mb-3">
+                Sign in with Google to save your purchase permanently in My Library so you can re-download anytime.
+              </p>
+              <button
+                type="button"
+                onClick={() => openAuthModal({ redirectPath: '/checkout', reason: 'checkout' })}
+                className="w-full py-2.5 px-4 rounded-full bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Save to My Library (Sign in with Google)
+              </button>
+            </div>
+          )}
+
+          {guestClaimSaved && (
+            <div className="mb-5 px-4 py-2.5 rounded-xl bg-[#16a34a]/10 border border-[#16a34a]/25 text-[#16a34a] text-xs font-semibold flex items-center justify-center gap-1.5">
+              <Check className="w-4 h-4 stroke-[2.5]" />
+              <span>Saved to your permanent library!</span>
+            </div>
+          )}
+
           <div className="pt-4 border-t border-[#e8eaed] flex items-center justify-center gap-5 text-xs">
-            <Link to="/dashboard?tab=library" className="font-medium text-[#1E90FF] hover:underline">
-              My Library
-            </Link>
+            {(user || guestClaimSaved) && (
+              <Link to="/dashboard?tab=library" className="font-medium text-[#1E90FF] hover:underline">
+                My Library
+              </Link>
+            )}
             <Link to="/library" className="text-[#64748b] hover:text-[#202124]">
               Keep browsing
             </Link>
@@ -985,19 +1057,19 @@ export default function Checkout() {
           {/* LEFT: App-Style Expandable Payment Methods Radio Stack */}
           <form onSubmit={handleSubmit} noValidate className="lg:col-span-7 space-y-4">
             {!user?.token && (
-              <div className="p-3.5 rounded-xl bg-[#E8F3FF] border border-[#1E90FF]/25 flex items-center justify-between gap-3">
+              <div className="p-3.5 rounded-xl bg-[#f8f9fa] border border-[#e8eaed] flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#1e3a8a]">
-                    Sign in required to make payment
+                  <p className="text-xs font-semibold text-[#202124]">
+                    Express guest checkout
                   </p>
-                  <p className="text-[11px] text-[#1e40af] mt-0.5 leading-snug">
-                    Sign in with Google so your purchased books stay saved in My Library.
+                  <p className="text-[11px] text-[#64748b] mt-0.5 leading-snug">
+                    No account needed to pay &amp; download. Sign in anytime to save books in My Library.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => openAuthModal({ redirectPath: '/checkout', reason: 'checkout' })}
-                  className="flex-shrink-0 px-3 py-1.5 rounded-lg bg-[#1E90FF] hover:bg-[#167CD9] text-white text-xs font-semibold transition-colors cursor-pointer"
+                  className="flex-shrink-0 px-3 py-1.5 rounded-lg border border-[#dadce0] bg-white hover:bg-[#f1f3f4] text-[#202124] text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Sign in
                 </button>
@@ -1092,7 +1164,9 @@ export default function Checkout() {
                     )}
 
                     <p className="mt-2 text-[11px] text-[#64748b]">
-                      Purchased books are unlocked instantly and saved forever in your My Library account.
+                      {user
+                        ? 'Purchased books are unlocked instantly and saved forever in your My Library account.'
+                        : 'No account needed — enter your number, approve the M-Pesa PIN prompt, and download immediately.'}
                     </p>
                   </div>
                 )}

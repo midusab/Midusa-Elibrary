@@ -1016,23 +1016,27 @@ async function validateReceiptCode({ userId, orderId, receiptCode, phoneNumber }
 /**
  * Sanitize payment payload so pdf_url is NEVER leaked unless payment.status === 'completed'
  */
-function sanitizePaymentForClient(payment) {
+async function sanitizePaymentForClient(payment) {
   if (!payment) return payment;
   if (payment?.orders?.items && Array.isArray(payment.orders.items)) {
     const isCompleted = payment.status === 'completed';
-    payment.orders.items = payment.orders.items.map((item) => ({
-      ...item,
-      books: item.books
-        ? {
-            id: item.books.id,
-            title: item.books.title,
-            author: item.books.author,
-            cover_url: item.books.cover_url,
-            price: item.books.price,
-            pdf_url: isCompleted ? item.books.pdf_url : null,
-          }
-        : null,
-    }));
+    payment.orders.items = await Promise.all(
+      payment.orders.items.map(async (item) => ({
+        ...item,
+        books: item.books
+          ? {
+              id: item.books.id,
+              title: item.books.title,
+              author: item.books.author,
+              cover_url: item.books.cover_url,
+              price: item.books.price,
+              pdf_url: isCompleted && item.books.pdf_url
+                ? await resolveSignedPdfUrl(item.books.pdf_url)
+                : null,
+            }
+          : null,
+      }))
+    );
   }
   return payment;
 }
@@ -1312,7 +1316,7 @@ async function verifyPaystackPayment(reference, user = null) {
 
   // Fast path: already verified & fulfilled (e.g. webhook won the race)
   if (payment.status === 'completed') {
-    return sanitizePaymentForClient(payment);
+    return await sanitizePaymentForClient(payment);
   }
 
   // Query Paystack API directly for authoritative transaction state
@@ -1369,7 +1373,7 @@ async function verifyPaystackPayment(reference, user = null) {
     },
   });
 
-  return sanitizePaymentForClient(payment);
+  return await sanitizePaymentForClient(payment);
 }
 
 /**

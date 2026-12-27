@@ -12,7 +12,7 @@ router.post('/stkpush', optionalAuth, paymentController.initiatePayment);
 router.post('/mpesa/stk', optionalAuth, paymentController.initiatePayment);
 
 // 1b. International Paystack Payments (Visa, Mastercard, Apple Pay, Mobile Money)
-router.post('/paystack/initialize', auth, paymentController.initiatePaystack);
+router.post('/paystack/initialize', optionalAuth, paymentController.initiatePaystack);
 router.get('/paystack/verify/:reference', optionalAuth, paymentController.verifyPaystack);
 router.post('/paystack/webhook', paymentController.paystackWebhook);
 
