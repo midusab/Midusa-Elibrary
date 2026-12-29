@@ -185,20 +185,60 @@ async function resolveOrderItemsPricing(items) {
   };
 }
 
-// Live cart quote endpoint — synchronizes cart totals with current DB, Bundles & Flash Sale prices
+const ZERO_DECIMAL_CURRENCIES = new Set(['KES', 'NGN', 'UGX', 'TZS', 'RWF', 'INR']);
+
+function normalizeDisplayCurrency(code) {
+  const upper = String(code || '').trim().toUpperCase();
+  const supported = Array.isArray(paystack.SUPPORTED_DISPLAY_CURRENCIES)
+    ? paystack.SUPPORTED_DISPLAY_CURRENCIES
+    : ['KES', 'USD', 'EUR', 'GBP', 'NGN', 'ZAR', 'UGX', 'TZS', 'RWF', 'GHS', 'CAD', 'AUD', 'INR', 'AED'];
+  return supported.includes(upper) ? upper : null;
+}
+
+function roundForCurrency(amount, currencyCode) {
+  if (ZERO_DECIMAL_CURRENCIES.has(currencyCode)) {
+    return Math.round(amount);
+  }
+  return Number(amount.toFixed(2));
+}
+
+// Live cart quote endpoint — synchronizes cart totals with current DB, Bundles, Flash Sale & validated FX rates
 const quoteOrder = async (req, res) => {
   try {
-    const { items } = req.body || {};
+    const { items, displayCurrency } = req.body || {};
     if (!items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Cart must contain at least one item' });
     }
 
-    const { totalAmount, quoteItems } = await resolveOrderItemsPricing(items);
+    const [{ totalAmount, quoteItems }, exchangeRates, requestedOrDetectedCurrency] = await Promise.all([
+      resolveOrderItemsPricing(items),
+      paystack.getIndicativeExchangeRates(),
+      (async () => {
+        const requested = normalizeDisplayCurrency(displayCurrency);
+        if (requested) return requested;
+        const geo = await paystack.detectVisitorGeo(req).catch(() => null);
+        return normalizeDisplayCurrency(geo?.currency) || 'KES';
+      })(),
+    ]);
+
+    const validatedCurrency = requestedOrDetectedCurrency || 'KES';
+    const rate = validatedCurrency === 'KES' ? 1 : Number(exchangeRates[validatedCurrency]) || 1;
+    const displayTotal = roundForCurrency(totalAmount * rate, validatedCurrency);
+    const enrichedItems = quoteItems.map((it) => ({
+      ...it,
+      displayCurrency: validatedCurrency,
+      displayPrice: roundForCurrency((it.effectivePrice || it.price || 0) * rate, validatedCurrency),
+      displayLineTotal: roundForCurrency((it.lineTotal || 0) * rate, validatedCurrency),
+    }));
+
     res.json({
       success: true,
       totalAmount,
       currency: 'KES',
-      items: quoteItems,
+      displayCurrency: validatedCurrency,
+      exchangeRate: rate,
+      displayTotal,
+      items: enrichedItems,
     });
   } catch (error) {
     const status = error.status || 500;
@@ -296,13 +336,14 @@ const createOrder = async (req, res) => {
     let paymentInfo = null;
     if (normalizedMethod === 'paystack') {
       try {
+        const validatedDisplayCurrency = normalizeDisplayCurrency(displayCurrency) || 'USD';
         paymentInfo = await paymentService.initiatePaystackPayment({
           userId: dbUserId,
           orderId: order.id,
           email: buyerEmail,
           amount: totalAmount,
           callbackUrl,
-          displayCurrency: displayCurrency || 'USD',
+          displayCurrency: validatedDisplayCurrency,
         });
       } catch (psErr) {
         await prisma.orders.update({

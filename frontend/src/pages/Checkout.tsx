@@ -146,9 +146,12 @@ export default function Checkout() {
   const { user, openAuthModal } = useAuth();
   const { success, error } = useToast();
   const {
+    currency,
+    isKenya,
     paymentConfig,
     formatPrice,
     formatKes,
+    formatEstimate,
   } = useCurrency();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -243,8 +246,12 @@ export default function Checkout() {
 
   useEffect(() => {
     if (userToggledMethodRef.current) return;
-    setPaymentMethod('mpesa');
-  }, []);
+    if (!isKenya && paymentConfig?.paystack?.enabled) {
+      setPaymentMethod('paystack');
+    } else if (isKenya) {
+      setPaymentMethod('mpesa');
+    }
+  }, [isKenya, paymentConfig?.paystack?.enabled]);
 
   // Verify Paystack redirect return (?reference=... or ?trxref=...)
   const paystackReturnRef = searchParams.get('reference') || searchParams.get('trxref') || '';
@@ -348,7 +355,7 @@ export default function Checkout() {
           : { bookId: id, quantity: Number(qty) || 1 };
       });
 
-    quoteOrder(items, user?.token)
+    quoteOrder(items, user?.token, currency)
       .then((q) => {
         if (!active) return;
         if (q?.items) syncCartPrices(q.items);
@@ -368,7 +375,7 @@ export default function Checkout() {
     return () => {
       active = false;
     };
-  }, [checkoutCartKey, user?.token, syncCartPrices]);
+  }, [checkoutCartKey, user?.token, currency, syncCartPrices]);
 
   useEffect(() => {
     return () => {
@@ -546,7 +553,7 @@ export default function Checkout() {
             paymentMethod: 'paystack',
             expectedTotal: syncedQuoteTotal,
             callbackUrl,
-            displayCurrency: 'KES',
+            displayCurrency: currency,
           },
           user?.token
         );
@@ -985,6 +992,8 @@ export default function Checkout() {
       : 'Sending M-Pesa prompt…'
     : isQuoteLoading
     ? 'Updating total…'
+    : paymentMethod === 'paystack' && currency !== 'KES'
+    ? `Pay ${formatPrice(liveTotal)}`
     : `Pay ${formatKes(liveTotal)}`;
 
   return (
@@ -1284,7 +1293,9 @@ export default function Checkout() {
                     </div>
 
                     <p className="text-[11px] text-[#64748b] leading-relaxed">
-                      You&apos;ll be redirected to Paystack&apos;s encrypted checkout to enter your card details. Settled in KES.
+                      {currency !== 'KES'
+                        ? `You'll be redirected to Paystack's encrypted checkout to enter your card details. Charged as ${formatKes(liveTotal)} (approx. ${formatEstimate(liveTotal)}).`
+                        : "You'll be redirected to Paystack's encrypted checkout to enter your card details. Settled in KES."}
                     </p>
 
                     {paymentConfig && !paystackEnabled && (
@@ -1399,6 +1410,11 @@ export default function Checkout() {
                     <span className="text-lg font-bold text-[#202124] font-display">
                       {formatPrice(liveTotal)}
                     </span>
+                    {currency !== 'KES' && (
+                      <p className="text-[11px] text-[#64748b] mt-0.5">
+                        Settled as {formatKes(liveTotal)}
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>

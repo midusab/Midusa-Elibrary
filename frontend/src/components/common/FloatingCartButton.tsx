@@ -2,11 +2,12 @@ import { Link, useLocation } from 'react-router-dom';
 import { ShoppingCart, ArrowRight } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useFlashSale } from '../../context/FlashSaleContext';
-import { formatPrice } from '../../utils/currency';
+import { useCurrency } from '../../context/CurrencyContext';
 
 export default function FloatingCartButton() {
   const { cart, cartCount } = useCart();
   const { getDiscountedPrice } = useFlashSale();
+  const { formatPrice } = useCurrency();
   const location = useLocation();
 
   // Hide on cart and checkout pages, or when cart is empty

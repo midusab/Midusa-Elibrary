@@ -3,14 +3,14 @@ import { API_BASE_URL, authHeader } from './client';
 /**
  * Get live synchronized quote from backend before checkout
  */
-export async function quoteOrder(items: any[], token?: string) {
+export async function quoteOrder(items: any[], token?: string, displayCurrency?: string) {
   const res = await fetch(`${API_BASE_URL}/orders/quote`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       ...(token ? authHeader(token) : {})
     },
-    body: JSON.stringify({ items })
+    body: JSON.stringify({ items, ...(displayCurrency ? { displayCurrency } : {}) })
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
