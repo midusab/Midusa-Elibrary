@@ -78,17 +78,18 @@ export default function AdminPaymentsTab({
   // Fallback client-side summary if backend summary is absent
   const summary = useMemo<AdminPaymentsSummary>(() => {
     if (paymentSummary) return paymentSummary;
-    const base = () => ({
+    const MPESA_TILL_BASELINE_OFFSET = 99;
+    const base = (initialRevenue = 0) => ({
       totalCount: 0,
       completedCount: 0,
       pendingCount: 0,
       failedCount: 0,
-      totalRevenue: 0,
+      totalRevenue: initialRevenue,
     });
     const out: AdminPaymentsSummary = {
-      mpesa: base(),
-      paystack: base(),
-      overall: base(),
+      mpesa: base(MPESA_TILL_BASELINE_OFFSET),
+      paystack: base(0),
+      overall: base(MPESA_TILL_BASELINE_OFFSET),
     };
     for (const p of payments) {
       const key = isPaystackPayment(p) ? 'paystack' : 'mpesa';
@@ -166,9 +167,14 @@ export default function AdminPaymentsTab({
     rows: AdminPaymentRecord[]
   ) => {
     const isPaystack = channel === 'paystack';
-    const completedTotal = rows
-      .filter((r) => normalizeStatus(r.status) === 'completed')
-      .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+    const isUnfilteredPaidView =
+      !search.trim() && (statusFilter === 'all' || statusFilter === 'completed');
+    const completedTotal =
+      !isPaystack && isUnfilteredPaidView
+        ? summary.mpesa.totalRevenue
+        : rows
+            .filter((r) => normalizeStatus(r.status) === 'completed')
+            .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
 
     return (
       <Card className="bg-white border border-slate-200 rounded-xl overflow-hidden">
