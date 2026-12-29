@@ -282,7 +282,10 @@ export function isPaystackConfigured(): boolean {
 }
 
 export function isInternationalPaymentsEnabled(): boolean {
-  return process.env.ENABLE_INTERNATIONAL_PAYMENTS === 'true' && isPaystackConfigured();
+  if (String(process.env.ENABLE_INTERNATIONAL_PAYMENTS || '').trim().toLowerCase() === 'false') {
+    return false;
+  }
+  return isPaystackConfigured();
 }
 
 export function getPaystackPublicConfig(): PaystackConfigStatus {
