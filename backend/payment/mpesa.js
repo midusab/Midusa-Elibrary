@@ -64,7 +64,9 @@ function buildAuthenticatedCallbackUrl(baseCallbackUrl) {
 }
 
 /**
- * Format phone number to Safaricom standard: 254XXXXXXXXX
+ * Format any Kenyan mobile phone number to Safaricom standard: 254XXXXXXXXX
+ * Accepts: 07XXXXXXXX, 01XXXXXXXX, 7XXXXXXXX, 1XXXXXXXX, 2547XXXXXXXX, 2541XXXXXXXX,
+ * +254..., +25407..., +25401..., 00254...
  */
 function formatPhoneNumber(phone) {
   if (!phone) {
@@ -74,16 +76,28 @@ function formatPhoneNumber(phone) {
   // Remove all non-numeric characters (spaces, +, -, etc.)
   let cleaned = String(phone).replace(/\D/g, '');
 
-  if (cleaned.startsWith('0') && cleaned.length === 10) {
-    // e.g. 0712345678 -> 254712345678
-    cleaned = '254' + cleaned.substring(1);
-  } else if ((cleaned.startsWith('7') || cleaned.startsWith('1')) && cleaned.length === 9) {
-    // e.g. 712345678 -> 254712345678
+  // Handle international prefix 00254...
+  if (cleaned.startsWith('00254')) {
+    cleaned = cleaned.slice(2);
+  }
+
+  // Handle 25407XXXXXXXX / 25401XXXXXXXX (leading 0 kept after country code)
+  if (/^2540[17]\d{8}$/.test(cleaned)) {
+    cleaned = '254' + cleaned.slice(4);
+  }
+
+  if (/^0[17]\d{8}$/.test(cleaned)) {
+    // e.g. 0712345678 / 0112345678 -> 254712345678 / 254112345678
+    cleaned = '254' + cleaned.slice(1);
+  } else if (/^[17]\d{8}$/.test(cleaned)) {
+    // e.g. 712345678 / 112345678 -> 254712345678 / 254112345678
     cleaned = '254' + cleaned;
-  } else if (cleaned.startsWith('254') && cleaned.length === 12) {
-    // Already in correct format
+  } else if (/^254[17]\d{8}$/.test(cleaned)) {
+    // Already in Safaricom 254XXXXXXXXX format
   } else {
-    throw new Error('Invalid Kenyan phone number format. Use format 07XXXXXXXX or 254XXXXXXXXX');
+    throw new Error(
+      'Invalid Kenyan phone number format. Use 07XXXXXXXX, 01XXXXXXXX, 7XXXXXXXX, 1XXXXXXXX, or +254XXXXXXXXX'
+    );
   }
 
   return cleaned;
@@ -292,7 +306,7 @@ async function stkPush({
     const errorCode = error.response?.data?.errorCode || '';
     let userMessage = 'Unable to send M-Pesa prompt. Please verify your phone number and try again.';
     if (errorCode === '404.001.03') {
-      userMessage = 'Please enter a valid M-Pesa phone number (07XXXXXXXX or 01XXXXXXXX).';
+      userMessage = 'Please enter a valid Kenyan M-Pesa number (07XX, 01XX, 7XX, 1XX, or +254...).';
     } else if (errorCode === '400.002.02') {
       userMessage = 'Payment service configuration error. Please contact support.';
     } else if (/timeout|connect|network/i.test(safaricomError)) {

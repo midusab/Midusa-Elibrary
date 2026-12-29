@@ -193,7 +193,6 @@ export async function detectVisitorGeo(req?: any): Promise<VisitorGeoResult> {
 
 export const DEFAULT_PAYSTACK_CHANNELS = [
   'card',
-  'apple_pay',
   'mobile_money',
   'bank',
 ] as const;

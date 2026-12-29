@@ -493,7 +493,7 @@ const getOrderById = async (req, res) => {
       return res.status(404).json({ error: 'Order not found' });
     }
 
-    const isPaid = order.status === 'completed' || order.status === 'success' || isAdmin;
+    const isPaid = order.status === 'completed' || order.status === 'success';
     const formattedItems = await Promise.all(
       (order.items || []).map(async (it) => {
         const { books, ...rest } = it;

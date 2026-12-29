@@ -1161,7 +1161,7 @@ async function failOrderPayment({ paymentId, orderId, resultCode = 1, resultDesc
 }
 
 /**
- * Initiate an International Payment via Paystack (Visa, Mastercard, Apple Pay, Mobile Money)
+ * Initiate an International Payment via Paystack (Visa, Mastercard, Mobile Money)
  */
 async function initiatePaystackPayment({
   userId,

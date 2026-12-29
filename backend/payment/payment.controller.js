@@ -223,7 +223,7 @@ const registerC2bUrl = async (req, res) => {
   }
 };
 
-// Initialize Paystack International Payment (Cards, Apple Pay, Mobile Money)
+// Initialize Paystack International Payment (Visa, Mastercard, Mobile Money)
 const initiatePaystack = async (req, res) => {
   try {
     const paystack = require('./paystack');

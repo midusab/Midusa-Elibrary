@@ -37,7 +37,6 @@ import type { CartItem, FlashPricing } from '../types';
 
 type PaymentMethodTab = 'mpesa' | 'paystack';
 
-const INTERNATIONAL_PAYMENTS_ENABLED = false;
 const GUEST_ORDER_STORAGE_KEY = 'midusa_guest_order';
 
 interface PurchasedBookItem {
@@ -48,14 +47,32 @@ interface PurchasedBookItem {
 }
 
 function validateKenyanPhone(input: string): { valid: boolean; clean?: string; error?: string } {
-  const digits = input.trim().replace(/\D/g, '');
+  let digits = input.trim().replace(/\D/g, '');
   if (!digits) return { valid: false, error: 'Phone number is required' };
-  if (digits.startsWith('254') && digits.length === 12) return { valid: true, clean: digits };
-  if ((digits.startsWith('07') || digits.startsWith('01')) && digits.length === 10)
-    return { valid: true, clean: '254' + digits.substring(1) };
-  if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9)
+
+  // Handle international prefix 00254...
+  if (digits.startsWith('00254')) {
+    digits = digits.slice(2);
+  }
+  // Handle +25407... or +25401... (common when users keep the leading 0 after +254)
+  if (/^2540[17]\d{8}$/.test(digits)) {
+    digits = '254' + digits.slice(4);
+  }
+
+  if (/^254[17]\d{8}$/.test(digits)) {
+    return { valid: true, clean: digits };
+  }
+  if (/^0[17]\d{8}$/.test(digits)) {
+    return { valid: true, clean: '254' + digits.slice(1) };
+  }
+  if (/^[17]\d{8}$/.test(digits)) {
     return { valid: true, clean: '254' + digits };
-  return { valid: false, error: 'Enter a valid Kenyan number (e.g. 0712 345 678)' };
+  }
+
+  return {
+    valid: false,
+    error: 'Enter a valid Kenyan number (e.g. 07XX, 01XX, 7XX, 1XX, or +254...)',
+  };
 }
 
 function isValidEmail(input: string): boolean {
@@ -96,10 +113,6 @@ function CardBrandBadges() {
       >
         <span className="w-2.5 h-2.5 rounded-full bg-[#EB001B]" />
         <span className="w-2.5 h-2.5 rounded-full bg-[#F79E1B] -ml-1 opacity-90" />
-      </span>
-      {/* Apple Pay */}
-      <span className="hidden xs:inline-flex sm:inline-flex items-center justify-center h-5 px-1.5 rounded bg-[#202124] text-white text-[9px] font-semibold tracking-tight">
-        Pay
       </span>
     </div>
   );
@@ -309,6 +322,7 @@ export default function Checkout() {
   const liveTotal = syncedQuoteTotal !== null ? syncedQuoteTotal : computedLiveTotal;
   const paystackEnabled = Boolean(paymentConfig?.paystack?.enabled);
   const paystackMode = paymentConfig?.paystack?.mode || 'unconfigured';
+  const isPaystackAvailable = paymentConfig ? paystackEnabled : true;
 
   const checkoutCartKey = cartItems
     .map((i) => `${i.isBundle ? 'B' : 'K'}:${i.bundleId || i.id}:${i.quantity || 1}`)
@@ -510,8 +524,8 @@ export default function Checkout() {
     );
 
     if (paymentMethod === 'paystack') {
-      if (!INTERNATIONAL_PAYMENTS_ENABLED) {
-        error('International card & Paystack payments are coming soon. Please use M-Pesa for now.');
+      if (paymentConfig && !paystackEnabled) {
+        error('Card & Paystack payments are temporarily unavailable. Please use M-Pesa for now.');
         return;
       }
       const cleanEmail = buyerEmail.trim().toLowerCase();
@@ -1147,10 +1161,10 @@ export default function Checkout() {
                         id="mpesa-phone"
                         type="tel"
                         inputMode="tel"
-                        autoComplete="tel-national"
+                        autoComplete="tel"
                         value={phoneNumber}
                         onChange={handlePhoneChange}
-                        placeholder="0712 345 678"
+                        placeholder="07XX, 01XX, 7XX, or +254..."
                         disabled={isProcessing}
                         className="flex-1 px-3.5 py-3 text-base sm:text-sm bg-white text-[#202124] placeholder-[#94a3b8] focus:outline-none"
                       />
@@ -1172,10 +1186,10 @@ export default function Checkout() {
                 )}
               </div>
 
-              {/* ── Option 2: Debit / Credit Card & Apple Pay (Coming Soon) ── */}
+              {/* ── Option 2: Debit / Credit Card (Paystack) ── */}
               <div
                 className={`transition-colors ${
-                  !INTERNATIONAL_PAYMENTS_ENABLED
+                  !isPaystackAvailable
                     ? 'bg-[#f8f9fa] opacity-80'
                     : paymentMethod === 'paystack'
                     ? 'bg-white'
@@ -1184,38 +1198,36 @@ export default function Checkout() {
               >
                 <button
                   type="button"
-                  disabled={!INTERNATIONAL_PAYMENTS_ENABLED}
+                  disabled={!isPaystackAvailable}
                   onClick={() => {
-                    if (!INTERNATIONAL_PAYMENTS_ENABLED) return;
+                    if (!isPaystackAvailable) return;
                     userToggledMethodRef.current = true;
                     setPaymentMethod('paystack');
                     setPhoneError('');
                   }}
-                  aria-expanded={INTERNATIONAL_PAYMENTS_ENABLED && paymentMethod === 'paystack'}
+                  aria-expanded={isPaystackAvailable && paymentMethod === 'paystack'}
                   className={`w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left ${
-                    INTERNATIONAL_PAYMENTS_ENABLED ? 'cursor-pointer' : 'cursor-not-allowed'
+                    isPaystackAvailable ? 'cursor-pointer' : 'cursor-not-allowed'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <RadioDot
-                      selected={INTERNATIONAL_PAYMENTS_ENABLED && paymentMethod === 'paystack'}
+                      selected={isPaystackAvailable && paymentMethod === 'paystack'}
                       accent="blue"
                     />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="text-sm font-semibold text-[#202124] font-display">
-                          Card, Apple Pay &amp; Global
+                          Debit / Credit Card
                         </p>
-                        {!INTERNATIONAL_PAYMENTS_ENABLED && (
+                        {!isPaystackAvailable && (
                           <span className="px-2 py-0.5 rounded-full bg-[#E8F3FF] text-[#1063B0] text-[10px] font-semibold">
-                            Coming soon
+                            Unavailable
                           </span>
                         )}
                       </div>
                       <p className="text-xs text-[#64748b] truncate">
-                        {INTERNATIONAL_PAYMENTS_ENABLED
-                          ? 'Visa, Mastercard, Apple Pay via Paystack'
-                          : 'Visa, Mastercard, Apple Pay · Coming soon'}
+                        Visa, Mastercard &amp; Global via Paystack
                       </p>
                     </div>
                   </div>
@@ -1223,7 +1235,7 @@ export default function Checkout() {
                 </button>
 
                 {/* Inline Expanded Paystack Input */}
-                {INTERNATIONAL_PAYMENTS_ENABLED && paymentMethod === 'paystack' && (
+                {isPaystackAvailable && paymentMethod === 'paystack' && (
                   <div className="px-4 sm:px-5 pb-5 pt-1 pl-12 sm:pl-[52px] space-y-3.5">
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
@@ -1272,7 +1284,7 @@ export default function Checkout() {
                     </div>
 
                     <p className="text-[11px] text-[#64748b] leading-relaxed">
-                      You&apos;ll be redirected to Paystack&apos;s encrypted checkout to enter your card or use Apple Pay. Settled in KES.
+                      You&apos;ll be redirected to Paystack&apos;s encrypted checkout to enter your card details. Settled in KES.
                     </p>
 
                     {paymentConfig && !paystackEnabled && (

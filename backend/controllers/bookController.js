@@ -892,9 +892,6 @@ const verifyBookAccess = async (req, res) => {
       return res.status(404).json({ error: 'Book not found' });
     }
 
-    const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'midusabrian@gmail.com').trim().toLowerCase();
-    const isAdmin = req.user?.role === 'admin' || (req.user?.email && req.user.email.trim().toLowerCase() === ADMIN_EMAIL);
-
     const book = await prisma.books.findUnique({
       where: { id },
       include: bookInclude
@@ -904,19 +901,7 @@ const verifyBookAccess = async (req, res) => {
       return res.status(404).json({ error: 'Book not found' });
     }
 
-    if (isAdmin) {
-      const formatted = formatBook(book, true);
-      if (formatted.pdfUrl) {
-        formatted.pdfUrl = await resolveSignedPdfUrl(formatted.pdfUrl);
-      }
-      return res.json({
-        hasAccess: true,
-        reason: 'admin',
-        book: formatted
-      });
-    }
-
-    // Resolve user's db id
+    // Resolve user's db id (all users, including admins, must have a verified purchase to access a book)
     let dbUserId = null;
     if (isUuid(req.user?.id)) {
       dbUserId = req.user.id;
