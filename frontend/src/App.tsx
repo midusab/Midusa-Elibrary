@@ -186,10 +186,23 @@ function AppLifecycleHandlers() {
       );
     };
 
-    void sendVisit();
+    // Defer visit tracking until browser is idle so it never competes with mobile LCP
+    const scheduleIdle =
+      typeof window !== 'undefined' && 'requestIdleCallback' in window
+        ? (cb: () => void) => (window as any).requestIdleCallback(cb, { timeout: 3000 })
+        : (cb: () => void) => window.setTimeout(cb, 2000);
+    const cancelIdle =
+      typeof window !== 'undefined' && 'cancelIdleCallback' in window
+        ? (id: number) => (window as any).cancelIdleCallback(id)
+        : (id: number) => window.clearTimeout(id);
+
+    const idleId = scheduleIdle(() => {
+      if (!cancelled) void sendVisit();
+    });
 
     return () => {
       cancelled = true;
+      cancelIdle(idleId);
     };
   }, [location.pathname, user?.id, user?.email, user?.fullname, user?.name, user?.token]);
 

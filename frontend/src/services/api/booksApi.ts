@@ -1,16 +1,47 @@
 import { API_BASE_URL, authHeader } from './client';
 import { DEFAULT_BOOKS } from '../../data/books';
 import { searchAndRankBooks } from '../../utils/search';
+import type { Book } from '../../types';
 
 // Memory cache
 const booksCache = new Map();
 // In-flight request deduplication
 const pendingRequests = new Map();
 
-const CACHE_TTL_MS = 10 * 1000; // 10s fresh
-const STALE_TTL_MS = 60 * 1000; // 1 min stale-while-revalidate
+const CACHE_TTL_MS = 60 * 1000; // 1 min fresh
+const STALE_TTL_MS = 24 * 60 * 60 * 1000; // 24h stale-while-revalidate in localStorage for instant mobile revisit
 
-const STORAGE_PREFIX = 'elib_bcache_v2_';
+const STORAGE_PREFIX = 'elib_bcache_v3_';
+
+function isCompactCatalogQuery(params: BookQueryParams = {}) {
+  return (
+    Boolean(params.compact) &&
+    !params.search &&
+    (!params.category || params.category === 'all') &&
+    !params.sortBy &&
+    !params.featured &&
+    !params.bestseller &&
+    !params.page
+  );
+}
+
+function getPersistentStorage(key: string) {
+  try {
+    const raw = localStorage.getItem(STORAGE_PREFIX + key);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
+function setPersistentStorage(key: string, entry: any) {
+  try {
+    localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(entry));
+  } catch {
+    // Quota exceeded or private browsing
+  }
+}
 
 function sanitizeBackendBook(book) {
   if (!book || typeof book !== 'object') return book;
@@ -54,9 +85,31 @@ export function clearBooksCache() {
     Object.keys(sessionStorage).forEach((k) => {
       if (k.startsWith(STORAGE_PREFIX)) sessionStorage.removeItem(k);
     });
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith(STORAGE_PREFIX)) localStorage.removeItem(k);
+    });
   } catch {
     // Ignore storage errors
   }
+}
+
+/**
+ * Synchronously read cached books (memory -> sessionStorage -> localStorage)
+ * so landing pages render instantly on frame 1 with zero skeleton flash.
+ */
+export function getCachedBooksSync(params: BookQueryParams = {}): Book[] | null {
+  const cacheKey = getCacheKey(params);
+  let cached = booksCache.get(cacheKey);
+  if (!cached) {
+    cached = getStorage(cacheKey) || (isCompactCatalogQuery(params) ? getPersistentStorage(cacheKey) : null);
+    if (cached) booksCache.set(cacheKey, cached);
+  }
+  if (cached && Array.isArray(cached?.data?.books) && cached.data.books.length > 0) {
+    if (Date.now() - cached.timestamp < STALE_TTL_MS) {
+      return cached.data.books;
+    }
+  }
+  return null;
 }
 
 function getCacheKey(params = {}) {
@@ -156,7 +209,31 @@ async function fetchBooksFromNetwork(params, cacheKey) {
   if (params.page) query.append('page', params.page);
   if (params.compact) query.append('compact', 'true');
 
-  const res = await fetch(`${API_BASE_URL}/books?${query.toString()}`, { cache: 'no-store' });
+  let res: Response | null = null;
+  const isProdBrowser =
+    typeof window !== 'undefined' &&
+    !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+
+  // Fast path: use same-origin Vercel Edge CDN cached catalog proxy on production
+  if (isProdBrowser && isCompactCatalogQuery(params)) {
+    try {
+      const limitParam = params.limit ? `?limit=${encodeURIComponent(String(params.limit))}` : '';
+      const edgeRes = await fetch(`/api/catalog${limitParam}`);
+      if (edgeRes.ok) {
+        const ct = edgeRes.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          res = edgeRes;
+        }
+      }
+    } catch {
+      // Fall back to direct backend API
+    }
+  }
+
+  if (!res) {
+    res = await fetch(`${API_BASE_URL}/books?${query.toString()}`);
+  }
+
   if (res.ok) {
     const data = await res.json();
     if (Array.isArray(data.books)) {
@@ -171,6 +248,9 @@ async function fetchBooksFromNetwork(params, cacheKey) {
       const entry = { data: result, timestamp: Date.now() };
       booksCache.set(cacheKey, entry);
       setStorage(cacheKey, entry);
+      if (isCompactCatalogQuery(params)) {
+        setPersistentStorage(cacheKey, entry);
+      }
       indexBooks(sanitizedBooks);
       return result;
     }
@@ -193,9 +273,9 @@ export async function getBooks(params: BookQueryParams = {}) {
   // 1. Check in-memory cache
   let cached = booksCache.get(cacheKey);
 
-  // 2. Check session storage cache if memory missed
+  // 2. Check session/local storage cache if memory missed
   if (!cached) {
-    cached = getStorage(cacheKey);
+    cached = getStorage(cacheKey) || (isCompactCatalogQuery(params) ? getPersistentStorage(cacheKey) : null);
     if (cached) booksCache.set(cacheKey, cached);
   }
 

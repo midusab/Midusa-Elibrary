@@ -7,7 +7,7 @@ export const DEFAULT_BOOK_COVER =
  */
 function optimizeCdnImageUrl(url: string, width?: number): string {
   try {
-    // Cloudinary: inject crisp high-clarity transforms after /upload/
+    // Cloudinary: inject fast, crisp AVIF/WebP auto format + balanced mobile quality
     if (
       url.includes('res.cloudinary.com') &&
       url.includes('/upload/') &&
@@ -15,18 +15,17 @@ function optimizeCdnImageUrl(url: string, width?: number): string {
     ) {
       const transforms =
         width && width > 0
-          ? `f_auto,q_auto:best,dpr_auto,e_sharpen:35,w_${width},c_limit`
-          : `f_auto,q_auto:best,dpr_auto,e_sharpen:35`;
+          ? `f_auto,q_auto:good,w_${width},c_limit`
+          : `f_auto,q_auto:good`;
       return url.replace('/upload/', `/upload/${transforms}/`);
     }
 
-    // Unsplash: high quality + HiDPI support
+    // Unsplash: fast auto format + responsive sizing
     if (url.includes('images.unsplash.com')) {
       const parsed = new URL(url);
       parsed.searchParams.set('auto', 'format');
       parsed.searchParams.set('fit', 'crop');
-      parsed.searchParams.set('q', '90');
-      parsed.searchParams.set('dpr', '2');
+      parsed.searchParams.set('q', '80');
       if (width && width > 0) {
         parsed.searchParams.set('w', String(width));
       }

@@ -332,6 +332,9 @@ const createOrder = async (req, res) => {
       }
     });
 
+    // Resolve customer location (city/region/country) from IP & optional client Edge geo
+    const customerGeo = await paymentService.resolvePaymentCustomerGeo(req, req.body?.geo || null);
+
     // Trigger selected payment gateway
     let paymentInfo = null;
     if (normalizedMethod === 'paystack') {
@@ -344,6 +347,7 @@ const createOrder = async (req, res) => {
           amount: totalAmount,
           callbackUrl,
           displayCurrency: validatedDisplayCurrency,
+          customerGeo,
         });
       } catch (psErr) {
         await prisma.orders.update({
@@ -362,6 +366,7 @@ const createOrder = async (req, res) => {
           order,
           phoneNumber: String(phoneNumber).trim(),
           amount: totalAmount,
+          customerGeo,
         });
       } catch (mpesaErr) {
         // If STK push fails, mark the order as failed (avoids foreign key deletion conflicts)

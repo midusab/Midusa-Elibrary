@@ -1,5 +1,3 @@
-import { motion } from 'framer-motion';
-
 /**
  * Base Shimmer Skeleton
  */
@@ -98,11 +96,8 @@ export const HeroCarouselSkeleton = () => {
  */
 export const PageSkeleton = () => {
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6"
+    <div
+      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 animate-fadeIn"
     >
       <div className="flex items-center justify-between">
         <LoadingSkeleton className="h-8 w-48 rounded-xl" />
@@ -114,7 +109,7 @@ export const PageSkeleton = () => {
           <BookCardSkeleton key={i} />
         ))}
       </div>
-    </motion.div>
+    </div>
   );
 };
 

@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { Package, ShoppingCart, Check, BookOpen, Flame } from 'lucide-react';
 import { getBundles } from '../../services/api';
 import { useCart } from '../../context/CartContext';
@@ -71,13 +70,7 @@ export default function BundlePacksSection({ className = '' }) {
   };
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 12 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-20px' }}
-      transition={{ duration: 0.3, ease: 'easeOut' }}
-      className={`py-3 ${className}`}
-    >
+    <section className={`py-3 shelf-cv ${className}`}>
       <div className="max-w-[1440px] mx-auto">
         {/* Balanced Urgency Section Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -282,6 +275,6 @@ export default function BundlePacksSection({ className = '' }) {
           })}
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 }

@@ -147,6 +147,9 @@ export default function Checkout() {
   const { success, error } = useToast();
   const {
     currency,
+    countryCode,
+    countryName,
+    city,
     isKenya,
     paymentConfig,
     formatPrice,
@@ -554,6 +557,7 @@ export default function Checkout() {
             expectedTotal: syncedQuoteTotal,
             callbackUrl,
             displayCurrency: currency,
+            geo: { city, countryCode, countryName },
           },
           user?.token
         );
@@ -607,6 +611,7 @@ export default function Checkout() {
           phoneNumber: val.clean,
           paymentMethod: 'mpesa',
           expectedTotal: syncedQuoteTotal,
+          geo: { city, countryCode, countryName },
         },
         user?.token
       );

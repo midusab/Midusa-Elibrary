@@ -148,6 +148,10 @@
       "destination": "/api/geo"
     },
     {
+      "source": "/api/catalog",
+      "destination": "/api/catalog"
+    },
+    {
       "source": "/(.*)",
       "destination": "/"
     }

@@ -740,6 +740,7 @@ export default function AdminDashboard() {
         {activeTab === 'overview' && (
           <AdminOverviewTab
             derivedStats={derivedStats}
+            paymentSummary={paymentSummary}
             categories={categories}
             books={books}
             trendViewMetric={trendViewMetric}

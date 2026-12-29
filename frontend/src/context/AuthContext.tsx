@@ -1,15 +1,26 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
-import {
-  signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
-  signOut as firebaseSignOut,
-  getIdToken,
-  onAuthStateChanged,
-  type UserCredential,
-} from 'firebase/auth';
-import { auth, googleProvider } from '../firebase';
+import type { UserCredential } from 'firebase/auth';
 import { ADMIN_EMAIL, checkIsAdmin } from '../constants/auth';
+
+type FirebaseAuthBundle = Awaited<ReturnType<typeof importFirebaseAuth>>;
+let firebaseBundlePromise: Promise<FirebaseAuthBundle> | null = null;
+let firebaseLoaded = false;
+
+async function importFirebaseAuth() {
+  const [{ auth, googleProvider }, fbAuth] = await Promise.all([
+    import('../firebase'),
+    import('firebase/auth'),
+  ]);
+  firebaseLoaded = true;
+  return { auth, googleProvider, ...fbAuth };
+}
+
+function loadFirebaseAuth() {
+  if (!firebaseBundlePromise) {
+    firebaseBundlePromise = importFirebaseAuth();
+  }
+  return firebaseBundlePromise;
+}
 import {
   refreshTokenApi,
   checkSessionApi,
@@ -133,6 +144,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   });
 
   const openAuthModal = useCallback((options: AuthModalOptions = {}) => {
+    // Pre-warm Firebase Auth chunk as soon as user opens sign-in modal
+    void loadFirebaseAuth().catch(() => {});
     setAuthModalState({
       isOpen: true,
       initialMode: options.initialMode || 'signin',
@@ -165,7 +178,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       inactivityTimerRef.current = null;
     }
 
-    try { await firebaseSignOut(auth); } catch { /* ignore */ }
+    if (firebaseLoaded) {
+      try {
+        const { auth, signOut } = await loadFirebaseAuth();
+        await signOut(auth);
+      } catch { /* ignore */ }
+    }
     setUser(null);
     localStorage.removeItem('user');
     localStorage.removeItem(LAST_ACTIVITY_KEY);
@@ -249,19 +267,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (!user?.token) return null;
     try {
       // 1. If Firebase Auth is active, get a fresh ID token directly
-      const fbUser = auth.currentUser;
-      if (fbUser) {
-        const freshIdToken = await getIdToken(fbUser, false);
-        const res = await fetch(`${API_BASE}/auth/google`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ idToken: freshIdToken }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const refreshed = processUser(data.user || user, data.token);
-          saveUserSession(refreshed);
-          return refreshed;
+      if (firebaseLoaded) {
+        const { auth, getIdToken } = await loadFirebaseAuth();
+        const fbUser = auth.currentUser;
+        if (fbUser) {
+          const freshIdToken = await getIdToken(fbUser, false);
+          const res = await fetch(`${API_BASE}/auth/google`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken: freshIdToken }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const refreshed = processUser(data.user || user, data.token);
+            saveUserSession(refreshed);
+            return refreshed;
+          }
         }
       }
 
@@ -361,6 +382,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       if (hasPendingRedirect) {
         try {
+          const { auth, getRedirectResult } = await loadFirebaseAuth();
           const result = await getRedirectResult(auth);
           sessionStorage.removeItem('midusa_pending_oauth_redirect');
           if (result && !cancelled) {
@@ -455,33 +477,44 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     // Only listen for silent token refreshes if a user is actively authenticated
     if (!user) return;
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
 
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      if (fbUser) {
-        try {
-          const freshToken = await getIdToken(fbUser, false);
-          if (freshToken && freshToken !== user.token) {
-            const updated = { ...user, token: freshToken };
-            setUser(updated);
+    loadFirebaseAuth()
+      .then(({ auth, onAuthStateChanged, getIdToken }) => {
+        if (!active) return;
+        unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+          if (fbUser) {
             try {
-              localStorage.setItem('user', JSON.stringify(updated));
+              const freshToken = await getIdToken(fbUser, false);
+              if (freshToken && freshToken !== user.token) {
+                const updated = { ...user, token: freshToken };
+                setUser(updated);
+                try {
+                  localStorage.setItem('user', JSON.stringify(updated));
+                } catch {
+                  // Ignore storage errors in restricted environments (e.g. private browsing)
+                }
+              }
             } catch {
-              // Ignore storage errors in restricted environments (e.g. private browsing)
+              // Silent ignore
             }
           }
-        } catch (e) {
-          // Silent ignore
-        }
-      }
-    });
+        });
+      })
+      .catch(() => {});
 
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      if (unsubscribe) unsubscribe();
+    };
   }, [user]);
 
   /**
    * Sign in with Google
    */
   const signInWithGoogle = async () => {
+    const { auth, googleProvider, signInWithPopup, signInWithRedirect } = await loadFirebaseAuth();
     try {
       const result = await signInWithPopup(auth, googleProvider);
       if (result?.user) {

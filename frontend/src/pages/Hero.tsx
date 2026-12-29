@@ -15,7 +15,7 @@ import BundlePacksSection from '../components/bundles/BundlePacksSection';
 import LoadingSkeleton from '../components/ui/LoadingSkeleton';
 import BookCard from '../components/books/BookCard';
 import SEO from '../components/seo/SEO';
-import { getBooks } from '../services/api';
+import { getBooks, getCachedBooksSync } from '../services/api';
 import { useCart } from '../context/CartContext';
 import { getCategoryPath } from '../utils/seo';
 import type { Book } from '../types';
@@ -134,17 +134,22 @@ function BookShelf({
 export default function Hero() {
   const { addToCart } = useCart();
 
-  const [allBooks, setAllBooks] = useState<Book[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [allBooks, setAllBooks] = useState<Book[]>(() => getCachedBooksSync({ limit: 500, compact: true }) || []);
+  const [loading, setLoading] = useState<boolean>(() => {
+    const cached = getCachedBooksSync({ limit: 500, compact: true });
+    return !(cached && cached.length > 0);
+  });
 
-  // Single compact catalog request replaces 4 heavy API calls AND pre-warms 0ms search index
+  // Single compact catalog request (Edge CDN cached + localStorage SWR)
   useEffect(() => {
     let mounted = true;
     async function load() {
       try {
         const res = await getBooks({ limit: 500, compact: true });
         if (!mounted) return;
-        setAllBooks(Array.isArray(res?.books) ? res.books : []);
+        if (Array.isArray(res?.books) && res.books.length > 0) {
+          setAllBooks(res.books);
+        }
       } catch {
         // silent
       } finally {

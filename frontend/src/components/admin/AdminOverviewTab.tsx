@@ -2,12 +2,13 @@ import { useState, useMemo, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import {
   FiDollarSign,
+  FiSmartphone,
+  FiCreditCard,
   FiShoppingBag,
   FiActivity,
   FiUsers,
   FiBook,
   FiTrendingUp,
-  FiArrowUpRight,
   FiMousePointer
 } from 'react-icons/fi';
 import Card from '../ui/Card';
@@ -15,6 +16,7 @@ import DynamicTrendChart from './charts/DynamicTrendChart';
 import DuoMascot, { type MascotMood } from './DuoMascot';
 import { formatPrice } from '../../utils/currency';
 import { resolveCoverUrl } from '../../utils/imageUrl';
+import type { AdminPaymentsSummary } from '../../services/api/paymentsApi';
 
 /**
  * Colour psychology for KPI cards. Icons keep the brand blue; each card's surface
@@ -31,11 +33,12 @@ interface KpiTheme {
   accent: string;
 }
 
-const KPI_THEMES: Record<'revenue' | 'sales' | 'visits' | 'readers', KpiTheme> = {
-  revenue: { from: '#ecfdf5', to: '#ffffff', border: '#a7f3d0', accent: '#10b981' },
-  sales:   { from: '#fff7ed', to: '#ffffff', border: '#fed7aa', accent: '#f59e0b' },
-  visits:  { from: '#f5f3ff', to: '#ffffff', border: '#ddd6fe', accent: '#8b5cf6' },
-  readers: { from: '#fff1f2', to: '#ffffff', border: '#fecdd3', accent: '#f43f5e' },
+const KPI_THEMES: Record<'mpesa' | 'paystack' | 'sales' | 'visits' | 'readers', KpiTheme> = {
+  mpesa:    { from: '#ecfdf5', to: '#ffffff', border: '#a7f3d0', accent: '#10b981' },
+  paystack: { from: '#eef2ff', to: '#ffffff', border: '#c7d2fe', accent: '#6366f1' },
+  sales:    { from: '#fff7ed', to: '#ffffff', border: '#fed7aa', accent: '#f59e0b' },
+  visits:   { from: '#f5f3ff', to: '#ffffff', border: '#ddd6fe', accent: '#8b5cf6' },
+  readers:  { from: '#fff1f2', to: '#ffffff', border: '#fecdd3', accent: '#f43f5e' },
 };
 
 function KpiCard({
@@ -148,6 +151,7 @@ function KpiCard({
 
 export interface AdminOverviewTabProps {
   derivedStats?: Record<string, any>;
+  paymentSummary?: AdminPaymentsSummary | null;
   categories?: any[];
   books?: any[];
   trendViewMetric?: string;
@@ -156,6 +160,7 @@ export interface AdminOverviewTabProps {
 
 export default function AdminOverviewTab({
   derivedStats = {},
+  paymentSummary = null,
   trendViewMetric = 'totalWebsiteClicks',
   setTrendViewMetric
 }: AdminOverviewTabProps) {
@@ -199,13 +204,28 @@ export default function AdminOverviewTab({
   const currentWeekVisits = weeklyTraffic?.currentWeekVisits ?? stats.totalVisits ?? 0;
   const newUsersThisWeek = stats.trends?.comparison?.currentPeriod?.newUsers ?? 0;
 
+  const mpesaRevenue = paymentSummary?.mpesa?.totalRevenue ?? 0;
+  const mpesaCount = paymentSummary?.mpesa?.completedCount ?? 0;
+  const paystackRevenue = paymentSummary?.paystack?.totalRevenue ?? 0;
+  const paystackCount = paymentSummary?.paystack?.completedCount ?? 0;
+  const combinedChannelRevenue = mpesaRevenue + paystackRevenue;
+  const mpesaShare = combinedChannelRevenue > 0 ? Math.round((mpesaRevenue / combinedChannelRevenue) * 100) : 0;
+  const paystackShare = combinedChannelRevenue > 0 ? Math.round((paystackRevenue / combinedChannelRevenue) * 100) : 0;
+
   // Derive Duolingo-style mascot mood from each KPI's live streak / growth trend
-  const revenueMood: MascotMood =
+  const mpesaMood: MascotMood =
     salesGrowth !== undefined && salesGrowth < 0
       ? 'sad'
-      : salesGrowth !== undefined && salesGrowth >= 10
+      : mpesaCount >= 10 || (salesGrowth !== undefined && salesGrowth >= 10)
       ? 'fire'
-      : (stats.revenue || 0) > 0
+      : mpesaRevenue > 0
+      ? 'happy'
+      : 'idle';
+
+  const paystackMood: MascotMood =
+    paystackCount >= 5
+      ? 'fire'
+      : paystackRevenue > 0
       ? 'happy'
       : 'idle';
 
@@ -238,30 +258,44 @@ export default function AdminOverviewTab({
 
   return (
     <div className="space-y-6 animate-fadeIn">
-      {/* 1. Core Marketing KPIs — colour-psychology themed cards (icons stay brand blue) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 1. Core Marketing KPIs — separated M-Pesa vs Paystack Revenue + Sales, Visits & Readers */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <KpiCard
           index={0}
-          mood={revenueMood}
-          theme={KPI_THEMES.revenue}
-          label="Total Revenue"
-          icon={<FiDollarSign className="w-4 h-4" />}
-          value={formatPrice(stats.revenue)}
+          mood={mpesaMood}
+          theme={KPI_THEMES.mpesa}
+          label="M-Pesa Revenue"
+          icon={<FiSmartphone className="w-4 h-4" />}
+          value={formatPrice(mpesaRevenue)}
           footer={
             <>
-              <span className={`font-semibold flex items-center ${salesGrowth !== undefined && salesGrowth < 0 ? 'text-[#dc2626]' : 'text-[#16a34a]'}`}>
-                <FiArrowUpRight className="w-3.5 h-3.5 mr-0.5" />
-                {salesGrowth !== undefined
-                  ? `${salesGrowth >= 0 ? '+' : ''}${salesGrowth}%`
-                  : 'Live'}
+              <span className="font-semibold text-[#16a34a]">
+                {mpesaCount} paid
               </span>
-              <span className="text-[#64748b]">settled sales</span>
+              <span className="text-[#64748b]">· {mpesaShare}% share</span>
             </>
           }
         />
 
         <KpiCard
           index={1}
+          mood={paystackMood}
+          theme={KPI_THEMES.paystack}
+          label="Paystack Revenue"
+          icon={<FiCreditCard className="w-4 h-4" />}
+          value={formatPrice(paystackRevenue)}
+          footer={
+            <>
+              <span className="font-semibold text-indigo-600">
+                {paystackCount} paid
+              </span>
+              <span className="text-[#64748b]">· {paystackShare}% share</span>
+            </>
+          }
+        />
+
+        <KpiCard
+          index={2}
           mood={salesMood}
           theme={KPI_THEMES.sales}
           label="Total Sales"
@@ -271,7 +305,7 @@ export default function AdminOverviewTab({
         />
 
         <KpiCard
-          index={2}
+          index={3}
           mood={visitsMood}
           theme={KPI_THEMES.visits}
           label="Weekly Visits"
@@ -291,7 +325,7 @@ export default function AdminOverviewTab({
         />
 
         <KpiCard
-          index={3}
+          index={4}
           mood={readersMood}
           theme={KPI_THEMES.readers}
           label="Registered Readers"

@@ -3,6 +3,7 @@ import {
   FiCheck,
   FiCopy,
   FiCreditCard,
+  FiMapPin,
   FiSearch,
   FiSmartphone,
 } from 'react-icons/fi';
@@ -133,6 +134,7 @@ export default function AdminPaymentsTab({
       const name = (p.user?.fullname || '').toLowerCase();
       const email = (p.user?.email || '').toLowerCase();
       const desc = (p.result_desc || '').toLowerCase();
+      const loc = (p.location?.location || p.location?.city || p.location?.country || '').toLowerCase();
       const titles = (p.order?.items || [])
         .map((it) => it.book?.title || '')
         .join(' ')
@@ -143,6 +145,7 @@ export default function AdminPaymentsTab({
         name.includes(q) ||
         email.includes(q) ||
         desc.includes(q) ||
+        loc.includes(q) ||
         titles.includes(q)
       );
     });
@@ -230,6 +233,7 @@ export default function AdminPaymentsTab({
                     {isPaystack ? 'Channel Details' : 'Phone / Type'}
                   </th>
                   <th className="py-3 px-4">Customer</th>
+                  <th className="py-3 px-4">Location</th>
                   <th className="py-3 px-4">eBooks</th>
                   <th className="py-3 px-4">Amount</th>
                   <th className="py-3 px-4">Date</th>
@@ -308,6 +312,37 @@ export default function AdminPaymentsTab({
                         <p className="text-[11px] text-slate-400">
                           {p.user?.email || 'No linked account'}
                         </p>
+                      </td>
+
+                      <td className="py-3 px-4">
+                        {p.location?.location || p.location?.city || p.location?.country ? (
+                          <div
+                            className="flex items-start gap-1.5 max-w-[175px]"
+                            title={
+                              p.location.ipAddress
+                                ? `${p.location.location || [p.location.city, p.location.country].filter(Boolean).join(', ')} (IP: ${p.location.ipAddress})`
+                                : (p.location.location || undefined)
+                            }
+                          >
+                            <FiMapPin className="w-3.5 h-3.5 text-[#1E90FF] flex-shrink-0 mt-0.5" />
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-slate-800 truncate">
+                                {p.location.city || p.location.country || p.location.location}
+                              </p>
+                              {(p.location.country && p.location.city) ? (
+                                <p className="text-[11px] text-slate-400 truncate">
+                                  {p.location.country}
+                                </p>
+                              ) : p.location.countryCode ? (
+                                <p className="text-[10px] text-slate-400 uppercase">
+                                  {p.location.countryCode}
+                                </p>
+                              ) : null}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
                       </td>
 
                       <td className="py-3 px-4">

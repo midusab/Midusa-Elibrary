@@ -24,11 +24,14 @@ const initiatePayment = async (req, res) => {
       });
     }
 
+    const customerGeo = await paymentService.resolvePaymentCustomerGeo(req, req.body?.geo || null);
+
     const result = await paymentService.initiateMpesaPayment({
       userId,
       orderId: orderId || null,
       phoneNumber: String(phoneNumber).trim(),
       amount: amount ? Number(amount) : undefined,
+      customerGeo,
     });
 
     res.status(200).json({
@@ -245,6 +248,8 @@ const initiatePaystack = async (req, res) => {
       });
     }
 
+    const customerGeo = await paymentService.resolvePaymentCustomerGeo(req, req.body?.geo || null);
+
     const result = await paymentService.initiatePaystackPayment({
       userId,
       orderId: orderId || null,
@@ -252,6 +257,7 @@ const initiatePaystack = async (req, res) => {
       amount: amount ? Number(amount) : undefined,
       callbackUrl,
       displayCurrency,
+      customerGeo,
     });
 
     res.status(200).json({

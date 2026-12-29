@@ -274,7 +274,9 @@ export default async function handler(req, res) {
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
+    // Keep human browsers snappy (2.5s max wait) while giving crawlers up to 12s for Render cold starts
+    const timeoutMs = isCrawler ? 12000 : 2500;
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     const seoRes = await fetch(
       `${API_ORIGIN}/api/seo/page?path=${encodeURIComponent(cleanTargetPath)}`,
       { signal: controller.signal }

@@ -43,7 +43,9 @@
     <meta data-rh="true" name="twitter:image" content="https://midusaelibrary.co.ke/og-image.jpg" />
     <meta data-rh="true" name="twitter:image:alt" content="MidusaElibrary — Kenya's Premier Digital eBook Store" />
 
-    <!-- Preconnect to primary API origin to eliminate TCP+TLS latency on first requests -->
+    <!-- Preconnect to primary API & cover CDN origins to eliminate TCP+TLS latency on first requests -->
+    <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
+    <link rel="dns-prefetch" href="//res.cloudinary.com" />
     <link rel="preconnect" href="https://midusa-elibrary-api.onrender.com" crossorigin />
     <link rel="dns-prefetch" href="//midusa-elibrary-api.onrender.com" />
     <!-- Google Sans-style Material 3 Typography: Non-blocking preload + swap -->
@@ -121,6 +123,10 @@
           gtm.async = true;
           gtm.src = 'https://www.googletagmanager.com/gtm.js?id=G-W95C923J6E';
           document.head.appendChild(gtm);
+          var gtmContainer = document.createElement('script');
+          gtmContainer.async = true;
+          gtmContainer.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-56CN5Q4C';
+          document.head.appendChild(gtmContainer);
         };
         if ('requestIdleCallback' in window) {
           window.requestIdleCallback(init, { timeout: 3500 });
@@ -129,12 +135,6 @@
         }
       })();
     </script>
-<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-56CN5Q4C"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-</script>
   </head>
   <body>
     <div id="root"></div>

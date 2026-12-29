@@ -19,23 +19,8 @@ export default defineConfig({
     cssCodeSplit: true,
     // No source maps in production (reduces bundle size)
     sourcemap: false,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            if (id.includes('firebase')) return 'vendor-firebase';
-            if (id.includes('three')) return 'vendor-three';
-            if (id.includes('framer-motion')) return 'vendor-framer';
-            if (id.includes('lucide-react') || id.includes('react-icons')) return 'vendor-icons';
-            if (id.includes('recharts')) return 'vendor-charts';
-            if (id.includes('react') || id.includes('react-dom') || id.includes('react-router-dom')) {
-              return 'vendor-react';
-            }
-            return 'vendor-libs';
-          }
-        }
-      }
-    },
+    // Let Vite 8 / Rolldown split async-only libraries (Firebase, Framer Motion, Three.js)
+    // automatically so lazy vendor chunks are never pulled into the initial entry preload list.
     chunkSizeWarningLimit: 600,
   },
   server: {

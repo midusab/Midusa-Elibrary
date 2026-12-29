@@ -3,10 +3,97 @@ const mpesa = require('./mpesa');
 const paystack = require('./paystack');
 const { repriceSingleBookFromBehavior, BESTSELLER_MIN_SALES } = require('../services/pricingEngine');
 const { resolveSignedPdfUrl, verifyGuestOrderToken } = require('../utils/pdfAccess');
+const { extractClientIp, resolveIpLocation } = require('../utils/visitTracking');
 
 /**
  * Payment Business Logic Service
  */
+
+/**
+ * Safely resolve customer location from request headers/IP + optional client Edge geo
+ * with a tight timeout so checkout is never delayed.
+ */
+async function resolvePaymentCustomerGeo(req, clientGeo = null) {
+  try {
+    const ipAddress = req ? extractClientIp(req) : '';
+    const headers = req?.headers || {};
+    const proxyGeo = {
+      city: headers['x-vercel-ip-city'] || headers['cf-ipcity'] || '',
+      region: headers['x-vercel-ip-country-region'] || headers['cf-region'] || '',
+      country: headers['x-vercel-ip-country'] || headers['cf-ipcountry'] || '',
+      countryCode: headers['x-vercel-ip-country'] || headers['cf-ipcountry'] || '',
+    };
+
+    const resolved = await Promise.race([
+      resolveIpLocation(ipAddress, proxyGeo, clientGeo || {}),
+      new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+    ]);
+
+    const city = resolved?.city || clientGeo?.city || '';
+    const region = resolved?.region || clientGeo?.region || '';
+    const country = resolved?.country || clientGeo?.countryName || '';
+    const countryCode = resolved?.countryCode || clientGeo?.countryCode || '';
+    const location =
+      resolved?.location ||
+      [city, region, country].filter(Boolean).join(', ') ||
+      country ||
+      '';
+
+    if (!location && !ipAddress) return null;
+    return {
+      ipAddress: ipAddress || null,
+      city: city || null,
+      region: region || null,
+      country: country || null,
+      countryCode: countryCode ? String(countryCode).toUpperCase() : null,
+      location: location || null,
+      capturedAt: new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Preserve customerGeo metadata when updating payments.raw_callback with gateway webhooks.
+ */
+function mergeCallbackWithGeo(existingRaw, newPayload) {
+  const existingGeo =
+    existingRaw && typeof existingRaw === 'object' && !Array.isArray(existingRaw)
+      ? existingRaw.customerGeo || null
+      : null;
+
+  if (!newPayload) {
+    return existingGeo ? { customerGeo: existingGeo } : undefined;
+  }
+  if (!existingGeo) return newPayload;
+
+  if (typeof newPayload === 'object' && !Array.isArray(newPayload)) {
+    return { ...newPayload, customerGeo: existingGeo };
+  }
+  return { payload: newPayload, customerGeo: existingGeo };
+}
+
+/**
+ * Extract structured customer location from a payment's raw_callback metadata.
+ */
+function extractPaymentLocation(payment) {
+  const raw = payment?.raw_callback;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw) && raw.customerGeo) {
+    const g = raw.customerGeo;
+    if (g.location || g.city || g.country) {
+      return {
+        location: g.location || [g.city, g.region, g.country].filter(Boolean).join(', ') || null,
+        city: g.city || null,
+        region: g.region || null,
+        country: g.country || null,
+        countryCode: g.countryCode || null,
+        ipAddress: g.ipAddress || null,
+      };
+    }
+  }
+  return null;
+}
 
 /**
  * Convert Safaricom numeric timestamp (YYYYMMDDHHmmss) to JavaScript Date
@@ -26,7 +113,7 @@ function parseMpesaDate(dateStr) {
 /**
  * Initiate an M-Pesa STK Push Payment
  */
-async function initiateMpesaPayment({ userId, orderId, order: preloadedOrder = null, phoneNumber, amount }) {
+async function initiateMpesaPayment({ userId, orderId, order: preloadedOrder = null, phoneNumber, amount, customerGeo = null }) {
   let payableAmount = amount;
   let order = preloadedOrder;
 
@@ -65,7 +152,7 @@ async function initiateMpesaPayment({ userId, orderId, order: preloadedOrder = n
   // 2. Format phone number
   const formattedPhone = mpesa.formatPhoneNumber(phoneNumber);
 
-  // 3. Create a pending payment record in DB
+  // 3. Create a pending payment record in DB (with customer geolocation metadata when available)
   const payment = await prisma.payments.create({
     data: {
       user_id: userId || order?.user_id || null,
@@ -75,6 +162,7 @@ async function initiateMpesaPayment({ userId, orderId, order: preloadedOrder = n
       payment_method: 'mpesa',
       status: 'pending',
       phone_number: formattedPhone,
+      ...(customerGeo ? { raw_callback: { customerGeo } } : {}),
     },
   });
 
@@ -189,7 +277,7 @@ async function handleMpesaCallback(callbackBody) {
       return { success: false, message: 'Paid amount is less than expected order total' };
     }
 
-    // 1. Update Payment record to completed
+    // 1. Update Payment record to completed (preserving customerGeo metadata)
     await prisma.payments.update({
       where: { id: payment.id },
       data: {
@@ -198,7 +286,7 @@ async function handleMpesaCallback(callbackBody) {
         result_code: ResultCode,
         result_desc: ResultDesc,
         transaction_date: transactionDate,
-        raw_callback: callbackBody,
+        raw_callback: mergeCallbackWithGeo(payment.raw_callback, callbackBody),
       },
     });
 
@@ -260,7 +348,7 @@ async function handleMpesaCallback(callbackBody) {
         status: 'failed',
         result_code: ResultCode,
         result_desc: ResultDesc,
-        raw_callback: callbackBody,
+        raw_callback: mergeCallbackWithGeo(payment.raw_callback, callbackBody),
       },
     });
 
@@ -650,14 +738,61 @@ async function getAllPayments({ page = 1, limit = 100, status, channel }) {
     }
   }
 
+  // Fallback location lookup from site_visits for historical payments without raw_callback.customerGeo
+  const missingGeoUserIds = Array.from(
+    new Set(
+      payments
+        .filter((p) => !extractPaymentLocation(p) && p.user_id)
+        .map((p) => p.user_id)
+    )
+  );
+  const visitGeoByUserId = new Map();
+  if (missingGeoUserIds.length > 0) {
+    try {
+      const visits = await prisma.site_visits.findMany({
+        where: {
+          user_id: { in: missingGeoUserIds },
+          location: { not: null },
+        },
+        select: {
+          user_id: true,
+          location: true,
+          city: true,
+          region: true,
+          country: true,
+          country_code: true,
+          ip_address: true,
+          created_at: true,
+        },
+        orderBy: { created_at: 'desc' },
+      });
+      for (const v of visits) {
+        if (v.user_id && !visitGeoByUserId.has(v.user_id)) {
+          visitGeoByUserId.set(v.user_id, {
+            location: v.location || [v.city, v.region, v.country].filter(Boolean).join(', ') || null,
+            city: v.city || null,
+            region: v.region || null,
+            country: v.country || null,
+            countryCode: v.country_code || null,
+            ipAddress: v.ip_address || null,
+          });
+        }
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+  }
+
   const formattedPayments = payments.map((p) => {
     const ch = classifyPaymentChannel(p.payment_method);
+    const location = extractPaymentLocation(p) || (p.user_id ? visitGeoByUserId.get(p.user_id) || null : null);
     return {
       ...p,
       amount: Number(p.amount) || 0,
       channel: ch,
       channelLabel: ch === 'paystack' ? 'Paystack' : 'M-Pesa Till',
       reference: p.mpesa_receipt_number || p.checkout_request_id || null,
+      location,
       user: p.users || null,
       order: p.orders
         ? {
@@ -1163,7 +1298,7 @@ async function fulfillOrderPayment({
       result_desc: resultDesc || 'Payment verified successfully',
       mpesa_receipt_number: receiptNumber || existing.mpesa_receipt_number || existing.checkout_request_id,
       transaction_date: transactionDate || new Date(),
-      ...(rawPayload ? { raw_callback: rawPayload } : {}),
+      ...(rawPayload ? { raw_callback: mergeCallbackWithGeo(existing.raw_callback, rawPayload) } : {}),
     },
   });
 
@@ -1234,7 +1369,7 @@ async function failOrderPayment({ paymentId, orderId, resultCode = 1, resultDesc
       status: 'failed',
       result_code: resultCode,
       result_desc: resultDesc || 'Payment failed or cancelled',
-      ...(rawPayload ? { raw_callback: rawPayload } : {}),
+      ...(rawPayload ? { raw_callback: mergeCallbackWithGeo(existing.raw_callback, rawPayload) } : {}),
     },
   });
 
@@ -1266,6 +1401,7 @@ async function initiatePaystackPayment({
   amount,
   callbackUrl,
   displayCurrency = 'USD',
+  customerGeo = null,
 }) {
   let payableAmount = amount;
   let order = null;
@@ -1315,6 +1451,7 @@ async function initiatePaystackPayment({
       status: 'pending',
       checkout_request_id: reference,
       result_desc: `Paystack international checkout initialized (${displayCurrency})`,
+      ...(customerGeo ? { raw_callback: { customerGeo } } : {}),
     },
   });
 
@@ -1558,7 +1695,7 @@ async function handlePaystackWebhook(rawBody, signatureHeader, payload) {
       data: {
         status: 'refunded',
         result_desc: 'Refund processed via Paystack',
-        raw_callback: payload,
+        raw_callback: mergeCallbackWithGeo(payment.raw_callback, payload),
       },
     }).catch(() => {});
     if (payment.order_id) {
@@ -1622,6 +1759,7 @@ async function getPublicConfig(req = null) {
 }
 
 module.exports = {
+  resolvePaymentCustomerGeo,
   initiateMpesaPayment,
   initiatePaystackPayment,
   verifyPaystackPayment,

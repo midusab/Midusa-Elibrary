@@ -7,7 +7,6 @@ import {
   useEffect,
   type ReactNode,
 } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
@@ -164,58 +163,52 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
         aria-live="polite"
         className="fixed bottom-5 left-1/2 -translate-x-1/2 sm:left-6 sm:translate-x-0 z-[9999] pointer-events-none px-4 sm:px-0 select-none w-full max-w-[380px] sm:w-auto flex justify-center sm:justify-start"
       >
-        <AnimatePresence mode="wait">
-          {activeToast && (
-            <motion.div
-              key={activeToast.id}
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 10, transition: { duration: 0.14 } }}
-              transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
-              role={activeToast.type === 'error' ? 'alert' : 'status'}
-              className="pointer-events-auto bg-[#303134] text-[#f8f9fa] rounded-lg px-4 py-3 shadow-[0_4px_14px_rgba(0,0,0,0.3)] flex items-center gap-3 min-w-[240px] max-w-[380px]"
-            >
-              {activeToast.type === 'success' && (
-                <CheckCircle2 className="w-4 h-4 text-[#4ade80] flex-shrink-0" />
-              )}
-              {activeToast.type === 'error' && (
-                <AlertCircle className="w-4 h-4 text-[#f87171] flex-shrink-0" />
-              )}
-              {activeToast.type === 'warning' && (
-                <AlertTriangle className="w-4 h-4 text-[#fbbf24] flex-shrink-0" />
-              )}
-              {activeToast.type === 'info' && (
-                <Info className="w-4 h-4 text-[#60a5fa] flex-shrink-0" />
-              )}
+        {activeToast && (
+          <div
+            key={activeToast.id}
+            role={activeToast.type === 'error' ? 'alert' : 'status'}
+            className="pointer-events-auto bg-[#303134] text-[#f8f9fa] rounded-lg px-4 py-3 shadow-[0_4px_14px_rgba(0,0,0,0.3)] flex items-center gap-3 min-w-[240px] max-w-[380px] animate-fadeIn"
+          >
+            {activeToast.type === 'success' && (
+              <CheckCircle2 className="w-4 h-4 text-[#4ade80] flex-shrink-0" />
+            )}
+            {activeToast.type === 'error' && (
+              <AlertCircle className="w-4 h-4 text-[#f87171] flex-shrink-0" />
+            )}
+            {activeToast.type === 'warning' && (
+              <AlertTriangle className="w-4 h-4 text-[#fbbf24] flex-shrink-0" />
+            )}
+            {activeToast.type === 'info' && (
+              <Info className="w-4 h-4 text-[#60a5fa] flex-shrink-0" />
+            )}
 
-              <p className="text-[13px] sm:text-sm font-normal text-[#f8f9fa] leading-snug flex-1 line-clamp-2">
-                {activeToast.message}
-              </p>
+            <p className="text-[13px] sm:text-sm font-normal text-[#f8f9fa] leading-snug flex-1 line-clamp-2">
+              {activeToast.message}
+            </p>
 
-              {activeToast.action && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    activeToast.action?.onClick();
-                    removeToast(activeToast.id);
-                  }}
-                  className="text-xs sm:text-[13px] font-semibold text-[#8ab4f8] hover:text-[#aecbfa] px-1.5 py-0.5 rounded transition-colors cursor-pointer flex-shrink-0"
-                >
-                  {activeToast.action.label}
-                </button>
-              )}
-
+            {activeToast.action && (
               <button
                 type="button"
-                onClick={() => removeToast(activeToast.id)}
-                aria-label="Dismiss"
-                className="text-[#9aa0a6] hover:text-white transition-colors p-1 -mr-1 rounded-full hover:bg-white/10 cursor-pointer flex-shrink-0"
+                onClick={() => {
+                  activeToast.action?.onClick();
+                  removeToast(activeToast.id);
+                }}
+                className="text-xs sm:text-[13px] font-semibold text-[#8ab4f8] hover:text-[#aecbfa] px-1.5 py-0.5 rounded transition-colors cursor-pointer flex-shrink-0"
               >
-                <X className="w-4 h-4" />
+                {activeToast.action.label}
               </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            )}
+
+            <button
+              type="button"
+              onClick={() => removeToast(activeToast.id)}
+              aria-label="Dismiss"
+              className="text-[#9aa0a6] hover:text-white transition-colors p-1 -mr-1 rounded-full hover:bg-white/10 cursor-pointer flex-shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
       </div>
     </ToastContext.Provider>
   );

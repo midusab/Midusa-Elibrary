@@ -298,6 +298,33 @@ a, button, input, select, textarea {
   }
 }
 
+@keyframes heroProgressFill {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+@keyframes heroBgZoom {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.04);
+  }
+}
+
+.hero-progress-fill {
+  animation: heroProgressFill 4.5s linear forwards;
+}
+
+.hero-bg-zoom {
+  animation: heroBgZoom 4.5s linear forwards;
+  will-change: transform;
+}
+
 .animate-fadeIn {
   animation: fadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }

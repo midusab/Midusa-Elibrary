@@ -149,6 +149,15 @@ export interface AdminPaymentsSummary {
   overall: AdminPaymentChannelStats;
 }
 
+export interface AdminPaymentLocation {
+  location?: string | null;
+  city?: string | null;
+  region?: string | null;
+  country?: string | null;
+  countryCode?: string | null;
+  ipAddress?: string | null;
+}
+
 export interface AdminPaymentRecord {
   id: string;
   order_id?: string | null;
@@ -166,6 +175,7 @@ export interface AdminPaymentRecord {
   result_desc?: string | null;
   transaction_date?: string | null;
   created_at: string;
+  location?: AdminPaymentLocation | null;
   user?: {
     id: string;
     fullname?: string;

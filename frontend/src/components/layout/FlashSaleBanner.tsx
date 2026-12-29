@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect, useCallback, type MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { Zap, ArrowRight, Plus, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useFlashSale } from '../../context/FlashSaleContext';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -149,11 +148,8 @@ export default function FlashSaleBanner({ books = [] }: { books?: Book[] }) {
   };
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      className={`relative overflow-hidden rounded-3xl bg-[#090b10] text-white border shadow-[0_20px_50px_-20px_rgba(9,11,16,0.55)] p-5 sm:p-7 ${
+    <section
+      className={`relative overflow-hidden rounded-3xl bg-[#090b10] text-white border shadow-[0_20px_50px_-20px_rgba(9,11,16,0.55)] p-5 sm:p-7 animate-fadeIn ${
         isRedZone ? 'border-[#F40009]/45' : 'border-white/10'
       }`}
     >
@@ -318,16 +314,9 @@ export default function FlashSaleBanner({ books = [] }: { books?: Book[] }) {
               const isDuplicate = isLooping && idx >= saleBooks.length;
 
               return (
-                <motion.div
+                <div
                   key={`${book.id}-${isDuplicate ? 'clone' : 'orig'}`}
                   aria-hidden={isDuplicate ? true : undefined}
-                  initial={{ opacity: 0, x: 24 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{
-                    duration: 0.35,
-                    delay: Math.min((idx % saleBooks.length) * 0.05, 0.3),
-                    ease: [0.22, 1, 0.36, 1],
-                  }}
                   className="flex-shrink-0 w-[156px] sm:w-[178px]"
                 >
                   <Link
@@ -395,7 +384,7 @@ export default function FlashSaleBanner({ books = [] }: { books?: Book[] }) {
                       </div>
                     </div>
                   </Link>
-                </motion.div>
+                </div>
               );
             })}
           </div>
@@ -417,6 +406,6 @@ export default function FlashSaleBanner({ books = [] }: { books?: Book[] }) {
           {flashSale.discountPercent}% instant discount applies automatically on qualifying titles at checkout.
         </p>
       )}
-    </motion.section>
+    </section>
   );
 }

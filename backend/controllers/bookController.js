@@ -68,12 +68,61 @@ function formatBook(book, includePdf = false) {
   };
 }
 
+function formatCompactBook(book) {
+  const currentPrice = book.price || 0;
+  const discountPercent = Number(book.discount) || 0;
+  const originalPrice = resolveDisplayOriginalPrice(currentPrice, discountPercent);
+  const slug = book.slug || book.id;
+  const rawDesc = String(book.description || '').replace(/\s+/g, ' ').trim();
+  const shortDesc = rawDesc.length > 220 ? `${rawDesc.slice(0, 217).trimEnd()}…` : rawDesc;
+
+  return {
+    id:              book.id,
+    slug,
+    title:           book.title,
+    author:          book.author,
+    description:     shortDesc,
+    category:        book.categories?.name || '',
+    categorySlug:    book.categories?.slug || (book.categories?.name ? slugify(book.categories.name, 60) : ''),
+    coverImage:      book.cover_url || '',
+    price:           currentPrice,
+    originalPrice,
+    discountPercent,
+    discount:        discountPercent,
+    rating:          book.rating ? parseFloat(book.rating) : 0,
+    featured:        book.featured || false,
+    bestseller:      book.bestseller || false,
+    createdAt:       book.created_at,
+  };
+}
+
 /** Include category and review relations in queries */
 const bookInclude = {
   categories: true,
   reviews: {
     orderBy: { created_at: 'desc' },
     take: 50,
+  },
+};
+
+const compactBookSelect = {
+  id: true,
+  slug: true,
+  title: true,
+  author: true,
+  description: true,
+  cover_url: true,
+  price: true,
+  discount: true,
+  rating: true,
+  featured: true,
+  bestseller: true,
+  created_at: true,
+  categories: {
+    select: {
+      name: true,
+      slug: true,
+    },
   },
 };
 
@@ -94,15 +143,15 @@ const getBooks = async (req, res) => {
       compact,
     } = req.query;
 
-    const cacheKey = `books:list:${JSON.stringify(req.query)}`;
+    const cacheKey = `books:list:v2:${JSON.stringify(req.query)}`;
     const cachedData = await getCache(cacheKey);
     if (cachedData) {
       res.set('X-Cache', 'HIT');
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      res.set('Cache-Control', 'public, max-age=30, s-maxage=120, stale-while-revalidate=600');
       return res.json(cachedData);
     }
     res.set('X-Cache', 'MISS');
-    res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+    res.set('Cache-Control', 'public, max-age=30, s-maxage=120, stale-while-revalidate=600');
 
     const ALLOWED_SORT_FIELDS = new Set([
       'created_at', 'updated_at', 'price', 'rating', 'title', 'clicks_count', 'featured', 'bestseller',
@@ -154,22 +203,29 @@ const getBooks = async (req, res) => {
     if (featured   === 'true') where.featured   = true;
     if (bestseller === 'true') where.bestseller = true;
 
-    const include = isCompact ? { categories: true } : bookInclude;
     // When searching in compact autocomplete mode, pull slightly more candidates so we can relevance-rank
     const queryTake = isCompact && searchTokens.length > 0 ? Math.min(50, safeLimit * 5) : safeLimit;
 
     const [total, books] = await Promise.all([
       isCompact ? Promise.resolve(0) : prisma.books.count({ where }),
-      prisma.books.findMany({
-        where,
-        include,
-        skip,
-        take:    queryTake,
-        orderBy: { [safeSortBy]: safeSortOrder },
-      }),
+      isCompact
+        ? prisma.books.findMany({
+            where,
+            select:  compactBookSelect,
+            skip,
+            take:    queryTake,
+            orderBy: { [safeSortBy]: safeSortOrder },
+          })
+        : prisma.books.findMany({
+            where,
+            include: bookInclude,
+            skip,
+            take:    queryTake,
+            orderBy: { [safeSortBy]: safeSortOrder },
+          }),
     ]);
 
-    let formattedBooks = books.map((b) => formatBook(b, false));
+    let formattedBooks = books.map((b) => (isCompact ? formatCompactBook(b) : formatBook(b, false)));
 
     // Relevance-rank search results so exact & prefix title matches always appear first
     if (searchTokens.length > 0 && (!req.query.sortBy || isCompact)) {
