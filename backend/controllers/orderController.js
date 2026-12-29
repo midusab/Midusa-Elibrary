@@ -598,16 +598,28 @@ const updateOrderStatus = async (req, res) => {
 // Get all orders (Admin only)
 const getAllOrders = async (req, res) => {
   try {
-    const { page = 1, limit = 20, status } = req.query;
-    const skip = (page - 1) * limit;
+    const { page = 1, limit = 100, status, channel } = req.query;
+    const safePage = Math.max(1, parseInt(page, 10) || 1);
+    const safeLimit = Math.min(500, Math.max(1, parseInt(limit, 10) || 100));
+    const skip = (safePage - 1) * safeLimit;
 
-    const where = status ? { status } : {};
+    const where = {};
+    if (status && status !== 'all') {
+      where.status = status;
+    }
+
+    const normalizedChannel = String(channel || 'all').trim().toLowerCase();
+    if (normalizedChannel === 'paystack') {
+      where.payments = { some: { payment_method: 'paystack' } };
+    } else if (normalizedChannel === 'mpesa') {
+      where.payments = { some: { payment_method: { not: 'paystack' } } };
+    }
 
     const [orders, total] = await Promise.all([
       prisma.orders.findMany({
         where,
-        skip: parseInt(skip, 10),
-        take: parseInt(limit, 10),
+        skip,
+        take: safeLimit,
         include: {
           users: {
             select: {
@@ -620,6 +632,9 @@ const getAllOrders = async (req, res) => {
             include: {
               books: true
             }
+          },
+          payments: {
+            orderBy: { created_at: 'desc' }
           }
         },
         orderBy: {
@@ -629,36 +644,66 @@ const getAllOrders = async (req, res) => {
       prisma.orders.count({ where })
     ]);
 
-    const formattedOrders = orders.map(order => ({
-      ...order,
-      user: order.users,
-      createdAt: order.created_at,
-      updatedAt: order.updated_at,
-      items: (order.items || []).map(it => {
-        const { books, ...rest } = it;
-        return {
-          ...rest,
-          bookId: it.book_id,
-          book: books ? {
-            id: books.id,
-            title: books.title,
-            author: books.author,
-            price: books.price,
-            coverImage: books.cover_url,
-            pdfUrl: books.pdf_url
-          } : null
-        };
-      })
-    }));
+    const formattedOrders = orders.map(order => {
+      const paymentList = order.payments || [];
+      const primaryPayment =
+        paymentList.find(p => p.status === 'completed') || paymentList[0] || null;
+      const rawMethod = String(primaryPayment?.payment_method || 'mpesa').trim().toLowerCase();
+      const paymentChannel = rawMethod === 'paystack' || rawMethod.startsWith('paystack')
+        ? 'paystack'
+        : 'mpesa';
+
+      return {
+        ...order,
+        user: order.users,
+        createdAt: order.created_at,
+        updatedAt: order.updated_at,
+        paymentMethod: primaryPayment?.payment_method || 'mpesa',
+        paymentChannel,
+        paymentChannelLabel: paymentChannel === 'paystack' ? 'Paystack' : 'M-Pesa Till',
+        paymentReference: primaryPayment?.mpesa_receipt_number || primaryPayment?.checkout_request_id || null,
+        phoneNumber: primaryPayment?.phone_number || null,
+        payment: primaryPayment ? {
+          id: primaryPayment.id,
+          paymentMethod: primaryPayment.payment_method,
+          channel: paymentChannel,
+          channelLabel: paymentChannel === 'paystack' ? 'Paystack' : 'M-Pesa Till',
+          status: primaryPayment.status,
+          amount: Number(primaryPayment.amount) || 0,
+          currency: primaryPayment.currency || 'KES',
+          phoneNumber: primaryPayment.phone_number || null,
+          reference: primaryPayment.mpesa_receipt_number || primaryPayment.checkout_request_id || null,
+          mpesaReceipt: primaryPayment.mpesa_receipt_number || null,
+          resultDesc: primaryPayment.result_desc || null,
+          transactionDate: primaryPayment.transaction_date || primaryPayment.created_at,
+          createdAt: primaryPayment.created_at,
+        } : null,
+        items: (order.items || []).map(it => {
+          const { books, ...rest } = it;
+          return {
+            ...rest,
+            bookId: it.book_id,
+            book: books ? {
+              id: books.id,
+              title: books.title,
+              author: books.author,
+              price: books.price,
+              coverImage: books.cover_url,
+              pdfUrl: books.pdf_url
+            } : null
+          };
+        })
+      };
+    });
 
     res.json({
       orders: formattedOrders,
       pagination: {
-        page: parseInt(page, 10),
-        limit: parseInt(limit, 10),
+        page: safePage,
+        limit: safeLimit,
         total,
-        totalPages: Math.ceil(total / limit),
-        pages: Math.ceil(total / limit)
+        totalPages: Math.ceil(total / safeLimit),
+        pages: Math.ceil(total / safeLimit)
       }
     });
   } catch (error) {

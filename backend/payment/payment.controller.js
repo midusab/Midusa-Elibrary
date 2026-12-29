@@ -131,11 +131,12 @@ const getUserPayments = async (req, res) => {
 // Get all payments (Admin only)
 const getAllPayments = async (req, res) => {
   try {
-    const { page = 1, limit = 20, status } = req.query;
+    const { page = 1, limit = 100, status, channel } = req.query;
     const data = await paymentService.getAllPayments({
       page: parseInt(page, 10),
       limit: parseInt(limit, 10),
       status,
+      channel,
     });
     res.status(200).json({
       success: true,

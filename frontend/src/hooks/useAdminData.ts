@@ -4,7 +4,10 @@ import {
   getCategories,
   getAllOrders,
   getAdminUsers,
-  getAdminAnalytics
+  getAdminAnalytics,
+  getAdminPayments,
+  type AdminPaymentRecord,
+  type AdminPaymentsSummary
 } from '../services/api';
 import { useToast } from '../context/ToastContext';
 
@@ -17,6 +20,8 @@ export function useAdminData(token) {
   const [books, setBooks] = useState([]);
   const [categories, setCategories] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [payments, setPayments] = useState<AdminPaymentRecord[]>([]);
+  const [paymentSummary, setPaymentSummary] = useState<AdminPaymentsSummary | null>(null);
   const [usersList, setUsersList] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [sevenDaysAgo, setSevenDaysAgo] = useState(null);
@@ -26,10 +31,11 @@ export function useAdminData(token) {
     else setIsRefreshing(true);
 
     try {
-      const [booksRes, catsRes, ordersRes, usersRes, analyticsRes] = await Promise.all([
+      const [booksRes, catsRes, ordersRes, paymentsRes, usersRes, analyticsRes] = await Promise.all([
         getAdminBooks(token),
         getCategories(),
-        getAllOrders(token),
+        getAllOrders(token, { limit: 200 }),
+        getAdminPayments(token, { limit: 200 }),
         getAdminUsers(token),
         getAdminAnalytics(token)
       ]);
@@ -37,6 +43,8 @@ export function useAdminData(token) {
       setBooks(Array.isArray(booksRes?.books) ? booksRes.books : []);
       setCategories(Array.isArray(catsRes) ? catsRes : []);
       setOrders(Array.isArray(ordersRes?.orders) ? ordersRes.orders : []);
+      setPayments(Array.isArray(paymentsRes?.payments) ? paymentsRes.payments : []);
+      setPaymentSummary(paymentsRes?.summary || null);
       setUsersList(Array.isArray(usersRes) ? usersRes : []);
       setAnalytics(analyticsRes);
       setSevenDaysAgo(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
@@ -140,6 +148,8 @@ export function useAdminData(token) {
     setCategories,
     orders,
     setOrders,
+    payments,
+    paymentSummary,
     usersList,
     setUsersList,
     analytics,

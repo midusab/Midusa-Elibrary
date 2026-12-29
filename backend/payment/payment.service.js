@@ -550,17 +550,39 @@ async function getUserPayments(user) {
 }
 
 /**
- * Get All Payments (Admin)
+ * Classify a payment_method string into a normalized channel ('mpesa' | 'paystack')
  */
-async function getAllPayments({ page = 1, limit = 20, status }) {
-  const skip = (page - 1) * limit;
-  const where = status ? { status } : {};
+function classifyPaymentChannel(paymentMethod) {
+  const m = String(paymentMethod || 'mpesa').trim().toLowerCase();
+  if (m === 'paystack' || m.startsWith('paystack')) return 'paystack';
+  return 'mpesa';
+}
 
-  const [payments, total] = await Promise.all([
+/**
+ * Get All Payments (Admin) — supports channel ('all' | 'mpesa' | 'paystack') and status filtering,
+ * and returns a separated M-Pesa Till vs Paystack summary alongside paginated records.
+ */
+async function getAllPayments({ page = 1, limit = 100, status, channel }) {
+  const safePage = Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = Math.min(500, Math.max(1, parseInt(limit, 10) || 100));
+  const skip = (safePage - 1) * safeLimit;
+
+  const normalizedChannel = String(channel || 'all').trim().toLowerCase();
+  const where = {};
+  if (status && status !== 'all') {
+    where.status = status;
+  }
+  if (normalizedChannel === 'paystack') {
+    where.payment_method = 'paystack';
+  } else if (normalizedChannel === 'mpesa') {
+    where.payment_method = { not: 'paystack' };
+  }
+
+  const [payments, total, allForSummary] = await Promise.all([
     prisma.payments.findMany({
       where,
-      skip: parseInt(skip, 10),
-      take: parseInt(limit, 10),
+      skip,
+      take: safeLimit,
       include: {
         users: {
           select: {
@@ -574,21 +596,95 @@ async function getAllPayments({ page = 1, limit = 20, status }) {
             id: true,
             amount: true,
             status: true,
+            items: {
+              include: {
+                books: {
+                  select: {
+                    id: true,
+                    title: true,
+                    author: true,
+                  },
+                },
+              },
+            },
           },
         },
       },
       orderBy: { created_at: 'desc' },
     }),
     prisma.payments.count({ where }),
+    prisma.payments.findMany({
+      select: {
+        amount: true,
+        payment_method: true,
+        status: true,
+      },
+    }),
   ]);
 
+  const summary = {
+    mpesa: { totalCount: 0, completedCount: 0, pendingCount: 0, failedCount: 0, totalRevenue: 0 },
+    paystack: { totalCount: 0, completedCount: 0, pendingCount: 0, failedCount: 0, totalRevenue: 0 },
+    overall: { totalCount: 0, completedCount: 0, pendingCount: 0, failedCount: 0, totalRevenue: 0 },
+  };
+
+  for (const row of allForSummary) {
+    const ch = classifyPaymentChannel(row.payment_method);
+    const amt = Number(row.amount) || 0;
+    const st = String(row.status || '').toLowerCase();
+
+    summary[ch].totalCount += 1;
+    summary.overall.totalCount += 1;
+
+    if (st === 'completed' || st === 'success' || st === 'paid') {
+      summary[ch].completedCount += 1;
+      summary[ch].totalRevenue += amt;
+      summary.overall.completedCount += 1;
+      summary.overall.totalRevenue += amt;
+    } else if (st === 'pending' || st === 'processing') {
+      summary[ch].pendingCount += 1;
+      summary.overall.pendingCount += 1;
+    } else {
+      summary[ch].failedCount += 1;
+      summary.overall.failedCount += 1;
+    }
+  }
+
+  const formattedPayments = payments.map((p) => {
+    const ch = classifyPaymentChannel(p.payment_method);
+    return {
+      ...p,
+      amount: Number(p.amount) || 0,
+      channel: ch,
+      channelLabel: ch === 'paystack' ? 'Paystack' : 'M-Pesa Till',
+      reference: p.mpesa_receipt_number || p.checkout_request_id || null,
+      user: p.users || null,
+      order: p.orders
+        ? {
+            id: p.orders.id,
+            amount: Number(p.orders.amount) || 0,
+            status: p.orders.status,
+            items: (p.orders.items || []).map((it) => ({
+              bookId: it.book_id,
+              quantity: it.quantity || 1,
+              price: Number(it.price) || 0,
+              book: it.books
+                ? { id: it.books.id, title: it.books.title, author: it.books.author }
+                : null,
+            })),
+          }
+        : null,
+    };
+  });
+
   return {
-    payments,
+    payments: formattedPayments,
+    summary,
     pagination: {
-      page: parseInt(page, 10),
-      limit: parseInt(limit, 10),
+      page: safePage,
+      limit: safeLimit,
       total,
-      totalPages: Math.ceil(total / limit),
+      totalPages: Math.ceil(total / safeLimit),
     },
   };
 }

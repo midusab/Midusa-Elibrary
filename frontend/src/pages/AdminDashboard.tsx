@@ -9,7 +9,8 @@ import {
   FiRefreshCw,
   FiFeather,
   FiPackage,
-  FiGlobe
+  FiGlobe,
+  FiCreditCard
 } from 'react-icons/fi';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -35,6 +36,7 @@ import AdminBooksTab from '../components/admin/AdminBooksTab';
 import AdminCategoriesTab from '../components/admin/AdminCategoriesTab';
 import AdminAuthorsTab from '../components/admin/AdminAuthorsTab';
 import AdminOrdersTab from '../components/admin/AdminOrdersTab';
+import AdminPaymentsTab from '../components/admin/AdminPaymentsTab';
 import AdminUsersTab from '../components/admin/AdminUsersTab';
 import AdminFlashSaleTab from '../components/admin/AdminFlashSaleTab';
 import AdminBundlesTab from '../components/admin/AdminBundlesTab';
@@ -61,6 +63,8 @@ export default function AdminDashboard() {
     setBooks,
     categories,
     orders,
+    payments,
+    paymentSummary,
     usersList,
     derivedStats,
     loadDashboardData
@@ -708,6 +712,7 @@ export default function AdminDashboard() {
             { id: 'books', label: `Books (${books.length})`, icon: FiBook },
             { id: 'authors', label: 'Authors & Bios', icon: FiFeather },
             { id: 'categories', label: `Catalogue (${categories.length})`, icon: FiLayers },
+            { id: 'payments', label: `Payments (${payments.length})`, icon: FiCreditCard },
             { id: 'orders', label: `Orders (${orders.length})`, icon: FiDollarSign }
           ].map((tab) => {
             const Icon = tab.icon;
@@ -783,6 +788,13 @@ export default function AdminDashboard() {
             handleOpenAddCategory={handleOpenAddCategory}
             handleOpenEditCategory={handleOpenEditCategory}
             handleDeleteCategory={handleDeleteCategory}
+          />
+        )}
+
+        {activeTab === 'payments' && (
+          <AdminPaymentsTab
+            payments={payments}
+            paymentSummary={paymentSummary}
           />
         )}
 

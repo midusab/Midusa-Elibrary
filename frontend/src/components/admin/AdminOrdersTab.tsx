@@ -1,8 +1,16 @@
-import { useState } from 'react';
-import { FiDollarSign, FiInfo, FiTrash2, FiUserPlus } from 'react-icons/fi';
+import { useMemo, useState } from 'react';
+import { FiCreditCard, FiDollarSign, FiInfo, FiSmartphone, FiTrash2, FiUserPlus } from 'react-icons/fi';
 import Card from '../ui/Card';
 import { formatPrice } from '../../utils/currency';
 import { assignOrderToUser } from '../../services/api/ordersApi';
+
+function getOrderChannel(ord: any): 'mpesa' | 'paystack' {
+  const ch = String(ord?.paymentChannel || ord?.payment?.channel || '').toLowerCase();
+  if (ch === 'paystack') return 'paystack';
+  const method = String(ord?.paymentMethod || ord?.payment?.paymentMethod || '').toLowerCase();
+  if (method === 'paystack' || method.startsWith('paystack')) return 'paystack';
+  return 'mpesa';
+}
 
 export default function AdminOrdersTab({
   orders,
@@ -15,10 +23,26 @@ export default function AdminOrdersTab({
   token,
   onOrderAssigned,
 }: any) {
+  const [channelFilter, setChannelFilter] = useState<'all' | 'mpesa' | 'paystack'>('all');
   const [assigningOrderId, setAssigningOrderId] = useState<string | null>(null);
   const [assignEmail, setAssignEmail] = useState('');
   const [isAssigning, setIsAssigning] = useState(false);
   const [assignFeedback, setAssignFeedback] = useState<{ orderId: string; text: string; ok: boolean } | null>(null);
+
+  const channelCounts = useMemo(() => {
+    let mpesa = 0;
+    let paystack = 0;
+    for (const o of filteredOrders || []) {
+      if (getOrderChannel(o) === 'paystack') paystack += 1;
+      else mpesa += 1;
+    }
+    return { mpesa, paystack };
+  }, [filteredOrders]);
+
+  const visibleOrders = useMemo(() => {
+    if (channelFilter === 'all') return filteredOrders || [];
+    return (filteredOrders || []).filter((o: any) => getOrderChannel(o) === channelFilter);
+  }, [filteredOrders, channelFilter]);
 
   const handleAssignSubmit = async (orderId: string) => {
     const cleanEmail = assignEmail.trim().toLowerCase();
@@ -53,21 +77,48 @@ export default function AdminOrdersTab({
 
   return (
     <div className="space-y-5 animate-fadeIn">
-      {/* Filter Tabs + Reset Button */}
+      {/* Filter Tabs + Channel Filter + Reset Button */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="overflow-x-auto scrollbar-none">
-          <div className="flex items-center gap-2 bg-white p-1.5 rounded-lg border border-slate-200/90 w-fit">
-            {['all', 'completed', 'pending', 'failed'].map((st) => (
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="overflow-x-auto scrollbar-none">
+            <div className="flex items-center gap-2 bg-white p-1.5 rounded-lg border border-slate-200/90 w-fit">
+              {['all', 'completed', 'pending', 'failed'].map((st) => (
+                <button
+                  key={st}
+                  onClick={() => setOrderStatusFilter(st)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-all cursor-pointer whitespace-nowrap ${
+                    orderStatusFilter === st
+                      ? 'bg-[#1E90FF] text-white'
+                      : 'text-[#64748b] hover:text-black hover:bg-slate-100'
+                  }`}
+                >
+                  {st === 'all' ? `All Orders (${orders.length})` : st}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 bg-white p-1.5 rounded-lg border border-slate-200/90 w-fit">
+            {[
+              { id: 'all', label: 'All Channels' },
+              { id: 'mpesa', label: `M-Pesa Till (${channelCounts.mpesa})` },
+              { id: 'paystack', label: `Paystack (${channelCounts.paystack})` },
+            ].map((ch) => (
               <button
-                key={st}
-                onClick={() => setOrderStatusFilter(st)}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-all cursor-pointer whitespace-nowrap ${
-                  orderStatusFilter === st
-                    ? 'bg-[#1E90FF] text-white'
+                key={ch.id}
+                type="button"
+                onClick={() => setChannelFilter(ch.id as 'all' | 'mpesa' | 'paystack')}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  channelFilter === ch.id
+                    ? ch.id === 'mpesa'
+                      ? 'bg-emerald-600 text-white'
+                      : ch.id === 'paystack'
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-900 text-white'
                     : 'text-[#64748b] hover:text-black hover:bg-slate-100'
                 }`}
               >
-                {st === 'all' ? `All Orders (${orders.length})` : st}
+                {ch.label}
               </button>
             ))}
           </div>
@@ -88,7 +139,7 @@ export default function AdminOrdersTab({
         <FiInfo className="w-4 h-4 text-[#1E90FF] flex-shrink-0 mt-0.5" />
         <p className="text-xs text-[#64748b]">
           <span className="font-semibold text-black">Order statuses are automatic.</span>{' '}
-          They are set by M-Pesa payment confirmation — <span className="text-[#16a34a] font-semibold">completed</span> when paid,{' '}
+          They are set by M-Pesa Till &amp; Paystack payment confirmations — <span className="text-[#16a34a] font-semibold">completed</span> when paid,{' '}
           <span className="text-amber-700 font-semibold">pending</span> while waiting, and{' '}
           <span className="text-[#dc2626] font-semibold">failed</span> if cancelled. No manual override needed.
         </p>
@@ -96,13 +147,14 @@ export default function AdminOrdersTab({
 
       {/* Orders Table */}
       <Card className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        {filteredOrders.length > 0 ? (
+        {visibleOrders.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[11px] tracking-wider">
                 <tr>
                   <th className="py-3.5 px-4">Order ID</th>
                   <th className="py-3.5 px-4">Customer</th>
+                  <th className="py-3.5 px-4">Channel</th>
                   <th className="py-3.5 px-4">eBooks</th>
                   <th className="py-3.5 px-4">Amount</th>
                   <th className="py-3.5 px-4">Date</th>
@@ -111,7 +163,12 @@ export default function AdminOrdersTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredOrders.map((ord) => (
+                {visibleOrders.map((ord) => {
+                  const channel = getOrderChannel(ord);
+                  const isPaystack = channel === 'paystack';
+                  const refCode = ord.paymentReference || ord.payment?.reference || null;
+
+                  return (
                   <tr key={ord.id} className="hover:bg-slate-50/60 transition-colors">
                     <td className="py-3.5 px-4 font-mono font-medium text-slate-500 text-xs">
                       #{ord.id.slice(0, 8)}
@@ -172,6 +229,27 @@ export default function AdminOrdersTab({
                       )}
                     </td>
                     <td className="py-3.5 px-4">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${
+                          isPaystack
+                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        }`}
+                      >
+                        {isPaystack ? (
+                          <FiCreditCard className="w-3 h-3" />
+                        ) : (
+                          <FiSmartphone className="w-3 h-3" />
+                        )}
+                        {isPaystack ? 'Paystack' : 'M-Pesa Till'}
+                      </span>
+                      {refCode && (
+                        <p className="font-mono text-[10px] text-slate-400 mt-1 max-w-[130px] truncate" title={refCode}>
+                          {refCode}
+                        </p>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4">
                       <div className="space-y-0.5 max-w-xs">
                         {(ord.items || []).map((it, idx) => (
                           <p key={idx} className="text-xs text-slate-600 truncate">
@@ -209,7 +287,8 @@ export default function AdminOrdersTab({
                       </td>
                     )}
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -218,7 +297,7 @@ export default function AdminOrdersTab({
             <FiDollarSign className="w-8 h-8 text-slate-300 mx-auto mb-2" />
             <p className="font-bold text-slate-700 text-sm">No orders found</p>
             <p className="text-xs text-slate-400 mt-0.5">
-              Customer orders appear here automatically after M-Pesa confirmation.
+              Customer orders appear here automatically after M-Pesa Till or Paystack confirmation.
             </p>
           </div>
         )}

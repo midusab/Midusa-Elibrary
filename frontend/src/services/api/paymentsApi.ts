@@ -134,3 +134,117 @@ export async function getPaymentStatus(
   const data = await res.json();
   return data.payment;
 }
+
+export interface AdminPaymentChannelStats {
+  totalCount: number;
+  completedCount: number;
+  pendingCount: number;
+  failedCount: number;
+  totalRevenue: number;
+}
+
+export interface AdminPaymentsSummary {
+  mpesa: AdminPaymentChannelStats;
+  paystack: AdminPaymentChannelStats;
+  overall: AdminPaymentChannelStats;
+}
+
+export interface AdminPaymentRecord {
+  id: string;
+  order_id?: string | null;
+  user_id?: string | null;
+  amount: number;
+  currency: string;
+  payment_method: string;
+  channel: 'mpesa' | 'paystack';
+  channelLabel: string;
+  status: string;
+  phone_number?: string | null;
+  mpesa_receipt_number?: string | null;
+  checkout_request_id?: string | null;
+  reference?: string | null;
+  result_desc?: string | null;
+  transaction_date?: string | null;
+  created_at: string;
+  user?: {
+    id: string;
+    fullname?: string;
+    email?: string;
+  } | null;
+  order?: {
+    id: string;
+    amount: number;
+    status: string;
+    items: Array<{
+      bookId?: string | null;
+      quantity: number;
+      price: number;
+      book?: {
+        id: string;
+        title: string;
+        author: string;
+      } | null;
+    }>;
+  } | null;
+}
+
+/**
+ * Fetch all payments for Admin (with optional channel & status filtering and M-Pesa Till vs Paystack summary)
+ */
+export async function getAdminPayments(
+  token?: string,
+  params: {
+    page?: number;
+    limit?: number;
+    status?: string;
+    channel?: 'all' | 'mpesa' | 'paystack';
+  } = {}
+): Promise<{
+  payments: AdminPaymentRecord[];
+  summary: AdminPaymentsSummary;
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+}> {
+  const emptyStats: AdminPaymentChannelStats = {
+    totalCount: 0,
+    completedCount: 0,
+    pendingCount: 0,
+    failedCount: 0,
+    totalRevenue: 0,
+  };
+  const fallback = {
+    payments: [] as AdminPaymentRecord[],
+    summary: {
+      mpesa: { ...emptyStats },
+      paystack: { ...emptyStats },
+      overall: { ...emptyStats },
+    },
+    pagination: { page: 1, limit: 100, total: 0, totalPages: 0 },
+  };
+
+  try {
+    const query = new URLSearchParams();
+    if (params.page) query.append('page', String(params.page));
+    if (params.limit) query.append('limit', String(params.limit));
+    if (params.status && params.status !== 'all') query.append('status', params.status);
+    if (params.channel && params.channel !== 'all') query.append('channel', params.channel);
+
+    const qs = query.toString();
+    const res = await fetch(`${API_BASE_URL}/payments/admin/all${qs ? `?${qs}` : ''}`, {
+      headers: {
+        ...authHeader(token),
+      },
+      cache: 'no-store',
+    });
+
+    if (!res.ok) return fallback;
+    const data = await res.json();
+    return {
+      payments: Array.isArray(data.payments) ? data.payments : [],
+      summary: data.summary || fallback.summary,
+      pagination: data.pagination || fallback.pagination,
+    };
+  } catch (err) {
+    console.error('Error fetching admin payments:', err);
+    return fallback;
+  }
+}

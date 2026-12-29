@@ -123,11 +123,12 @@ export async function getOrderById(id, token) {
  */
 export async function getAllOrders(
   token?: string,
-  params: { status?: string; page?: number | string; limit?: number | string } = {}
+  params: { status?: string; channel?: string; page?: number | string; limit?: number | string } = {}
 ) {
   try {
     const query = new URLSearchParams();
     if (params.status && params.status !== 'all') query.append('status', params.status);
+    if (params.channel && params.channel !== 'all') query.append('channel', params.channel);
     if (params.page) query.append('page', String(params.page));
     if (params.limit) query.append('limit', String(params.limit));
 
