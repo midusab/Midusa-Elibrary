@@ -4,10 +4,11 @@
   "description": "",
   "main": "server.ts",
   "scripts": {
-    "start": "tsx server.ts",
+    "start": "node --max-old-space-size=384 server.js",
+    "start:tsx": "node --max-old-space-size=384 ./node_modules/tsx/dist/cli.mjs server.ts",
     "dev": "tsx watch server.ts",
     "typecheck": "tsc --noEmit",
-    "build": "prisma generate",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
     "test": "echo \"Error: no test specified\" && exit 1",
     "postinstall": "prisma generate"
   },

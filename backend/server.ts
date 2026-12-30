@@ -79,6 +79,21 @@ app.use(
 const authRateMap = new Map<string, { count: number; resetAt: number }>();
 const AUTH_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_MAX_REQUESTS = 30;
+const MAX_AUTH_RATE_ENTRIES = 2000;
+
+function pruneAuthRateMap() {
+  const now = Date.now();
+  for (const [k, v] of authRateMap.entries()) {
+    if (now > v.resetAt) authRateMap.delete(k);
+  }
+  while (authRateMap.size > MAX_AUTH_RATE_ENTRIES) {
+    const oldest = authRateMap.keys().next().value;
+    if (oldest === undefined) break;
+    authRateMap.delete(oldest);
+  }
+}
+setInterval(pruneAuthRateMap, 5 * 60 * 1000).unref();
+
 app.use('/api/auth', (req: Request, res: Response, next: NextFunction) => {
   if (req.method === 'GET' && (req.path === '/session' || req.path === '/me')) {
     return next();
@@ -87,6 +102,9 @@ app.use('/api/auth', (req: Request, res: Response, next: NextFunction) => {
   const now = Date.now();
   const entry = authRateMap.get(ip);
   if (!entry || now > entry.resetAt) {
+    if (authRateMap.size >= MAX_AUTH_RATE_ENTRIES) {
+      pruneAuthRateMap();
+    }
     authRateMap.set(ip, { count: 1, resetAt: now + AUTH_WINDOW_MS });
     return next();
   }
@@ -110,7 +128,8 @@ app.use(
 app.use(express.urlencoded({ extended: true }));
 
 // Serve ONLY public cover images statically — never expose raw PDFs publicly
-const uploadsDir = path.join(__dirname, 'uploads');
+const backendRootDir = path.basename(__dirname) === 'dist' ? path.resolve(__dirname, '..') : __dirname;
+const uploadsDir = path.join(backendRootDir, 'uploads');
 const coversDir = path.join(uploadsDir, 'covers');
 const pdfsDir = path.join(uploadsDir, 'pdfs');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });

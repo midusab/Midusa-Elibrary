@@ -291,29 +291,81 @@ const getAnalytics = async (req, res) => {
     const now = new Date();
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const fourteenDaysAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
+    const thirtyOneDaysAgo = new Date(now.getTime() - 31 * 24 * 60 * 60 * 1000);
+    const startOfPrevMonthCutoff = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const visitsCutoff = startOfPrevMonthCutoff < thirtyOneDaysAgo ? startOfPrevMonthCutoff : thirtyOneDaysAgo;
 
-    const [allBooks, allCategories, allUsers, allOrders, allVisits, allClicks] = await Promise.all([
+    const [
+      allBooks,
+      allCategories,
+      totalUsers,
+      allUsers,
+      allOrders,
+      totalVisits,
+      allVisits,
+      allClicks
+    ] = await Promise.all([
       prisma.books.findMany({
-        include: { categories: true },
+        select: {
+          id: true,
+          title: true,
+          author: true,
+          price: true,
+          rating: true,
+          featured: true,
+          bestseller: true,
+          cover_url: true,
+          clicks_count: true,
+          categories: { select: { name: true } }
+        },
         orderBy: { clicks_count: 'desc' }
       }),
-      prisma.categories.findMany(),
+      prisma.categories.findMany({
+        select: { id: true, name: true }
+      }),
+      prisma.users.count(),
       prisma.users.findMany({
-        orderBy: { created_at: 'desc' }
+        where: { created_at: { gte: thirtyOneDaysAgo } },
+        select: { created_at: true }
       }),
       prisma.orders.findMany({
-        include: {
+        select: {
+          id: true,
+          amount: true,
+          status: true,
+          created_at: true,
           items: {
-            include: { books: true }
+            select: {
+              book_id: true,
+              quantity: true,
+              price: true,
+              books: {
+                select: {
+                  id: true,
+                  title: true,
+                  author: true,
+                  cover_url: true,
+                  category_id: true,
+                  categories: { select: { name: true } }
+                }
+              }
+            }
           }
         },
         orderBy: { created_at: 'desc' }
       }),
+      prisma.site_visits.count(),
       prisma.site_visits.findMany({
-        orderBy: { created_at: 'desc' }
+        where: { created_at: { gte: visitsCutoff } },
+        select: {
+          created_at: true,
+          visitor_id: true,
+          page_path: true
+        }
       }),
       prisma.book_clicks.findMany({
-        orderBy: { created_at: 'desc' }
+        where: { created_at: { gte: thirtyOneDaysAgo } },
+        select: { created_at: true }
       })
     ]);
 
@@ -324,8 +376,6 @@ const getAnalytics = async (req, res) => {
     const totalSales = completedOrders.length;
     const totalOrders = allOrders.length;
     const totalBooks = allBooks.length;
-    const totalUsers = allUsers.length;
-    const totalVisits = allVisits.length;
     const totalClicks = allBooks.reduce((sum, b) => sum + (b.clicks_count || 0), 0);
 
     // ─── 2. Calculate purchase counts per book ─────────────────────────────────
@@ -953,19 +1003,19 @@ const getDailyClicks = async (req, res) => {
     const [allVisits, allClicks, completedOrders, allUsers] = await Promise.all([
       prisma.site_visits.findMany({
         where: { created_at: { gte: sinceDate } },
-        orderBy: { created_at: 'desc' }
+        select: { created_at: true, visitor_id: true, page_path: true }
       }),
       prisma.book_clicks.findMany({
         where: { created_at: { gte: sinceDate } },
-        orderBy: { created_at: 'desc' }
+        select: { created_at: true }
       }),
       prisma.orders.findMany({
         where: { status: 'completed', created_at: { gte: sinceDate } },
-        orderBy: { created_at: 'desc' }
+        select: { created_at: true, amount: true }
       }),
       prisma.users.findMany({
         where: { created_at: { gte: sinceDate } },
-        orderBy: { created_at: 'desc' }
+        select: { created_at: true }
       })
     ]);
 

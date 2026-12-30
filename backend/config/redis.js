@@ -9,8 +9,28 @@ let redisClient = null;
 let isRedisConnected = false;
 
 // Fallback in-memory cache and task queues for local dev / offline mode
+// Strictly bounded so traffic spikes or bot crawls cannot cause OOM crashes
+const MAX_MEMORY_CACHE_ENTRIES = 500;
+const MAX_MEMORY_QUEUE_LENGTH = 500;
 const memoryCache = new Map();
 const memoryQueues = new Map();
+
+function pruneMemoryCache() {
+  const now = Date.now();
+  for (const [k, item] of memoryCache.entries()) {
+    if (!item || now > item.expiresAt) {
+      memoryCache.delete(k);
+    }
+  }
+  while (memoryCache.size > MAX_MEMORY_CACHE_ENTRIES) {
+    const oldestKey = memoryCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    memoryCache.delete(oldestKey);
+  }
+}
+
+// Sweep expired in-memory cache entries every 60s
+setInterval(pruneMemoryCache, 60 * 1000).unref();
 
 try {
   redisClient = new Redis(REDIS_URL, {
@@ -64,6 +84,9 @@ async function getCache(key) {
       memoryCache.delete(key);
       return null;
     }
+    // Refresh LRU order on cache hit
+    memoryCache.delete(key);
+    memoryCache.set(key, item);
     return item.value;
   }
   return null;
@@ -79,10 +102,16 @@ async function setCache(key, value, ttlSeconds = 300) {
     // Fall back to memory cache on Redis error
   }
 
+  if (memoryCache.has(key)) {
+    memoryCache.delete(key);
+  }
   memoryCache.set(key, {
     value,
     expiresAt: Date.now() + ttlSeconds * 1000
   });
+  if (memoryCache.size > MAX_MEMORY_CACHE_ENTRIES) {
+    pruneMemoryCache();
+  }
 }
 
 async function delCache(key) {
@@ -132,7 +161,11 @@ async function pushAsyncTask(queueName, payload) {
   if (!memoryQueues.has(queueName)) {
     memoryQueues.set(queueName, []);
   }
-  memoryQueues.get(queueName).push(item);
+  const q = memoryQueues.get(queueName);
+  if (q.length >= MAX_MEMORY_QUEUE_LENGTH) {
+    q.shift(); // Drop oldest event under backpressure to protect heap
+  }
+  q.push(item);
   return true;
 }
 
@@ -155,7 +188,10 @@ async function popAsyncTask(queueName) {
  * Register a background worker to consume async tasks from a queue
  */
 function registerWorker(queueName, handler, pollIntervalMs = 2000) {
-  setInterval(async () => {
+  let isProcessing = false;
+  const timer = setInterval(async () => {
+    if (isProcessing) return;
+    isProcessing = true;
     try {
       const task = await popAsyncTask(queueName);
       if (task) {
@@ -163,8 +199,13 @@ function registerWorker(queueName, handler, pollIntervalMs = 2000) {
       }
     } catch (err) {
       console.error(`Error processing async task on ${queueName}:`, err);
+    } finally {
+      isProcessing = false;
     }
   }, pollIntervalMs);
+  if (typeof timer.unref === 'function') {
+    timer.unref();
+  }
 }
 
 module.exports = {
