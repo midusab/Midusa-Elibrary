@@ -8,7 +8,10 @@
  */
 const { prisma } = require('../config/database');
 const { delCachePattern, getCache, setCache } = require('../config/redis');
-const { collectBehaviorSignals } = require('../services/pricingEngine');
+const {
+  computeSmartBundlePrice,
+  generateSmartBundleCandidates,
+} = require('../services/bundleEngine');
 
 const isUuid = (str) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str || ''));
@@ -149,9 +152,17 @@ const saveBundle = async (req, res) => {
     const normalizedDiscount = Math.min(70, Math.max(5, parseInt(discountPercent, 10) || 25));
 
     const shouldAutoPrice = Boolean(autoPrice) || bundlePrice === undefined || bundlePrice === null || bundlePrice === '';
+    const smartPricing = computeSmartBundlePrice(totalIndividual, selectedBooks.length, {
+      targetDiscountPercent: normalizedDiscount,
+    });
     const finalBundlePrice = shouldAutoPrice
-      ? Math.max(30, Math.round(totalIndividual * (1 - normalizedDiscount / 100)))
+      ? smartPricing.bundlePrice
       : Math.max(10, Math.round(Number(bundlePrice) || totalIndividual));
+    const effectiveDiscountPercent = shouldAutoPrice
+      ? smartPricing.discountPercent
+      : (totalIndividual > 0
+          ? Math.min(70, Math.max(5, Math.round(((totalIndividual - finalBundlePrice) / totalIndividual) * 100)))
+          : normalizedDiscount);
 
     const derivedCategory = String(category || '').trim() || selectedBooks[0]?.categories?.name || 'Value Pack';
 
@@ -164,7 +175,7 @@ const saveBundle = async (req, res) => {
           description: String(description || '').trim(),
           category: derivedCategory,
           bundle_price: finalBundlePrice,
-          discount_percent: normalizedDiscount,
+          discount_percent: effectiveDiscountPercent,
           is_active: Boolean(isActive),
           featured: Boolean(featured),
           updated_at: new Date(),
@@ -178,7 +189,7 @@ const saveBundle = async (req, res) => {
           description: String(description || '').trim(),
           category: derivedCategory,
           bundle_price: finalBundlePrice,
-          discount_percent: normalizedDiscount,
+          discount_percent: effectiveDiscountPercent,
           is_active: Boolean(isActive),
           featured: Boolean(featured),
         },
@@ -260,65 +271,33 @@ const deleteBundle = async (req, res) => {
 };
 
 /**
- * Core generator: creates smart 3-book bundles from top-performing categories
- * using customer purchasing & click behavior.
+ * Core generator: creates diverse, non-overlapping smart bundles using:
+ *  - Co-purchase affinity ("Frequently Bought Together")
+ *  - Anchor + Discovery category packs (author-diverse)
+ *  - Author spotlight collections
+ *  - Cross-category flagship starter pack
  */
 async function generateSmartBundlesFromBehavior() {
-  const signals = await collectBehaviorSignals();
-
-  // Rank categories by completed sales, then clicks
-  const rankedCategories = Array.from(signals.categoryBehavior.entries())
-    .map(([key, stat]) => ({ key, ...stat }))
-    .sort((a, b) => (b.soldUnits - a.soldUnits) || (b.clicks - a.clicks))
-    .slice(0, 3);
-
-  const existingBundles = await prisma.bundles.findMany({
-    select: { id: true, title: true },
-  });
-  const existingTitles = new Set(existingBundles.map((b) => b.title.toLowerCase().trim()));
-
+  const { candidates } = await generateSmartBundleCandidates();
   const createdBundles = [];
 
-  for (const cat of rankedCategories) {
-    const catBooks = signals.books
-      .filter((b) => (b.categories?.name || 'General').trim().toLowerCase() === cat.key)
-      .map((b) => {
-        const sales = signals.salesByBook.get(b.id)?.units || 0;
-        const clicks = Math.max(b.clicks_count || 0, signals.clickEventsByBook.get(b.id) || 0);
-        const rating = Number(b.rating) || 4.5;
-        const score = sales * 10 + clicks * 2 + (b.bestseller ? 5 : 0) + (b.featured ? 3 : 0) + rating;
-        return { book: b, score };
-      })
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 3)
-      .map((entry) => entry.book);
-
-    if (catBooks.length < 2) continue;
-
-    const displayCat = catBooks[0].categories?.name || 'Featured';
-    const bundleTitle = `${displayCat} Essentials Pack (${catBooks.length} eBooks)`;
-    if (existingTitles.has(bundleTitle.toLowerCase())) continue;
-
-    const totalIndividual = catBooks.reduce((s, b) => s + (Number(b.price) || 0), 0);
-    const discountPercent = cat.performanceTier === 'top' ? 25 : 30;
-    const bundlePrice = Math.max(30, Math.round(totalIndividual * (1 - discountPercent / 100)));
-
+  for (const candidate of candidates) {
     const created = await prisma.bundles.create({
       data: {
-        title: bundleTitle,
-        description: `Save ${discountPercent}% with our top ${catBooks.length} reader favorites in ${displayCat}. Instant M-Pesa unlock for all titles.`,
-        category: displayCat,
-        bundle_price: bundlePrice,
-        discount_percent: discountPercent,
+        title: candidate.title,
+        description: candidate.description,
+        category: candidate.category,
+        bundle_price: candidate.bundlePrice,
+        discount_percent: candidate.discountPercent,
         is_active: true,
-        featured: cat.performanceTier === 'top',
+        featured: candidate.featured,
       },
     });
 
     await prisma.bundle_books.createMany({
-      data: catBooks.map((b) => ({
+      data: candidate.bookIds.map((bookId) => ({
         bundle_id: created.id,
-        book_id: b.id,
+        book_id: bookId,
       })),
       skipDuplicates: true,
     });
@@ -327,7 +306,13 @@ async function generateSmartBundlesFromBehavior() {
       where: { id: created.id },
       include: bundleInclude,
     });
-    createdBundles.push(formatBundle(full));
+
+    if (full) {
+      createdBundles.push({
+        ...formatBundle(full),
+        strategy: candidate.strategy,
+      });
+    }
   }
 
   await delCachePattern('bundles:*');
@@ -342,8 +327,8 @@ const autoGenerateBundles = async (req, res) => {
       success: true,
       createdCount: created.length,
       message: created.length > 0
-        ? `Created ${created.length} smart bundle pack(s) from top-performing categories.`
-        : 'Smart category bundles already exist for the top categories.',
+        ? `Created ${created.length} smart bundle pack(s) using co-purchase, anchor+discovery, author, and bestseller strategies.`
+        : 'All recommended smart bundles already exist with no overlapping duplicates to add.',
       bundles: created,
     });
   } catch (error) {

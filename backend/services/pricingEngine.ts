@@ -422,7 +422,13 @@ export async function syncBundlePricesWithCatalog(): Promise<void> {
       if (!items || items.length === 0) continue;
       const sumPrice = items.reduce((s, row) => s + (Number(row.price) || 0), 0);
       const disc = Math.min(70, Math.max(5, Number(b.discount_percent) || 25));
-      const newBundlePrice = Math.max(30, Math.round(sumPrice * (1 - disc / 100)));
+      const rawBundlePrice = sumPrice * (1 - disc / 100);
+      const minFloor = Math.min(sumPrice - 5, Math.max(50, items.length * 45));
+      const maxCeiling = Math.max(minFloor, sumPrice - 15);
+      const newBundlePrice = Math.max(
+        minFloor,
+        Math.min(maxCeiling, Math.round(rawBundlePrice / 5) * 5)
+      );
       await prisma.$executeRawUnsafe(
         `UPDATE public.bundles SET bundle_price = $1, updated_at = NOW() WHERE id = $2::uuid`,
         newBundlePrice,
