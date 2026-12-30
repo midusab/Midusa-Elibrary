@@ -135,14 +135,14 @@ function KpiCard({
             initial={{ opacity: 0, scale: 0.85, y: 6 }}
             animate={{ opacity: 1, scale: hovered ? 1.03 : 1, y: 0 }}
             transition={{ type: 'spring', stiffness: 420, damping: 20, delay: index * 0.07 + 0.08 }}
-            className="relative text-2xl font-bold text-black tracking-tight origin-left"
+            className="relative text-xl xl:text-2xl font-bold text-black tracking-tight origin-left truncate"
           >
             {value}
           </motion.h3>
           {footer && <div className="relative flex items-center gap-1.5 mt-1.5 text-xs">{footer}</div>}
         </div>
-        <div className="flex-shrink-0 -mb-1 -mr-1">
-          <DuoMascot mood={mood} hovered={hovered} size={46} />
+        <div className="flex-shrink-0 -mb-1.5 -mr-1">
+          <DuoMascot mood={mood} hovered={hovered} size={48} />
         </div>
       </div>
     </motion.div>
@@ -252,8 +252,6 @@ export default function AdminOverviewTab({
       ? 'fire'
       : newUsersThisWeek > 0
       ? 'happy'
-      : (stats.totalUsers || 0) > 0
-      ? 'sad'
       : 'idle';
 
   return (
