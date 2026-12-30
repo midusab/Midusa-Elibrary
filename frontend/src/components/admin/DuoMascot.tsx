@@ -248,21 +248,21 @@ export default function DuoMascot({ mood, hovered = false, size = 48 }: DuoMasco
           fill="#0F172A"
           animate={shadowAnimate}
           transition={bodyTransition}
-          style={{ transformOrigin: '32px 58.5px', transformBox: 'view-box' }}
+          style={{ originX: 0.5, originY: 0.5 }}
         />
 
         {/* Animated character group */}
         <motion.g
           animate={bodyAnimate}
           transition={bodyTransition}
-          style={{ transformOrigin: '32px 54px', transformBox: 'view-box' }}
+          style={{ originX: 0.5, originY: 1 }}
         >
           {/* Volumetric streak flame aura behind Duo */}
           {isFire && (
             <motion.g
               animate={{ scale: [0.95, 1.07, 0.97], opacity: [0.88, 1, 0.88] }}
               transition={{ duration: 0.75, repeat: Infinity, ease: 'easeInOut' }}
-              style={{ transformOrigin: '32px 44px', transformBox: 'view-box' }}
+              style={{ originX: 0.5, originY: 0.85 }}
             >
               <path
                 d="M32 2.5C36.8 9.8 43.2 12.6 45.8 20.8C49.5 17.8 53.5 23.5 52 31C56.2 37.5 51.5 52.5 32 55C12.5 52.5 7.8 37.5 12 31C10.5 23.5 14.5 17.8 18.2 20.8C20.8 12.6 27.2 9.8 32 2.5Z"
@@ -278,12 +278,14 @@ export default function DuoMascot({ mood, hovered = false, size = 48 }: DuoMasco
           {/* Left Wing (pivots cleanly from shoulder joint) */}
           <motion.g
             animate={
-              hovered || isFire
+              isSad
+                ? hovered
+                  ? { rotate: [7, 13, 5, 10, 7] }
+                  : { rotate: [7, 11, 7] }
+                : hovered || isFire
                 ? { rotate: [0, -28, 6, -20, 0] }
                 : isHappy
                 ? { rotate: [0, -9, 0] }
-                : isSad
-                ? { rotate: [7, 11, 7] }
                 : { rotate: [0, -3, 0] }
             }
             transition={{
@@ -291,7 +293,7 @@ export default function DuoMascot({ mood, hovered = false, size = 48 }: DuoMasco
               repeat: hovered ? 0 : Infinity,
               ease: 'easeInOut',
             }}
-            style={{ transformOrigin: '15.5px 34px', transformBox: 'view-box' }}
+            style={{ originX: 0.85, originY: 0.2 }}
           >
             <path
               d="M15.5 31.5C8.5 33.2 6.8 42 11.8 46.2C14.5 48.4 18 45.8 18.2 40.8C18.4 36.2 17.6 31.8 15.5 31.5Z"
@@ -309,12 +311,14 @@ export default function DuoMascot({ mood, hovered = false, size = 48 }: DuoMasco
           {/* Right Wing (pivots cleanly from shoulder joint) */}
           <motion.g
             animate={
-              hovered || isFire
+              isSad
+                ? hovered
+                  ? { rotate: [-7, -13, -5, -10, -7] }
+                  : { rotate: [-7, -11, -7] }
+                : hovered || isFire
                 ? { rotate: [0, 28, -6, 20, 0] }
                 : isHappy
                 ? { rotate: [0, 9, 0] }
-                : isSad
-                ? { rotate: [-7, -11, -7] }
                 : { rotate: [0, 3, 0] }
             }
             transition={{
@@ -322,7 +326,7 @@ export default function DuoMascot({ mood, hovered = false, size = 48 }: DuoMasco
               repeat: hovered ? 0 : Infinity,
               ease: 'easeInOut',
             }}
-            style={{ transformOrigin: '48.5px 34px', transformBox: 'view-box' }}
+            style={{ originX: 0.15, originY: 0.2 }}
           >
             <path
               d="M48.5 31.5C55.5 33.2 57.2 42 52.2 46.2C49.5 48.4 46 45.8 45.8 40.8C45.6 36.2 46.4 31.8 48.5 31.5Z"
@@ -414,7 +418,7 @@ export default function DuoMascot({ mood, hovered = false, size = 48 }: DuoMasco
             <motion.g
               animate={{ scaleY: [1, 1, 0.12, 1, 1] }}
               transition={{ duration: 4.2, repeat: Infinity, times: [0, 0.89, 0.93, 0.97, 1] }}
-              style={{ transformOrigin: '32px 28px', transformBox: 'view-box' }}
+              style={{ originX: 0.5, originY: 0.5 }}
             >
               <circle cx="24" cy="27.8" r="6.3" fill={`url(#${uid}-sclera)`} stroke={palette.bodyDark} strokeOpacity="0.16" strokeWidth="0.65" />
               <circle cx="40" cy="27.8" r="6.3" fill={`url(#${uid}-sclera)`} stroke={palette.bodyDark} strokeOpacity="0.16" strokeWidth="0.65" />
@@ -460,7 +464,7 @@ export default function DuoMascot({ mood, hovered = false, size = 48 }: DuoMasco
             <motion.g
               animate={{ scaleY: [1, 1, 0.1, 1, 1] }}
               transition={{ duration: 3.8, repeat: Infinity, times: [0, 0.87, 0.92, 0.97, 1] }}
-              style={{ transformOrigin: '32px 28px', transformBox: 'view-box' }}
+              style={{ originX: 0.5, originY: 0.5 }}
             >
               <circle cx="24" cy="28" r="6.2" fill={`url(#${uid}-sclera)`} stroke={palette.bodyDark} strokeOpacity="0.16" strokeWidth="0.65" />
               <circle cx="40" cy="28" r="6.2" fill={`url(#${uid}-sclera)`} stroke={palette.bodyDark} strokeOpacity="0.16" strokeWidth="0.65" />
@@ -487,7 +491,7 @@ export default function DuoMascot({ mood, hovered = false, size = 48 }: DuoMasco
           )}
 
           {/* Sculpted 3D Beak */}
-          {isFire || hovered ? (
+          {isFire || (!isSad && hovered) ? (
             /* Open cheering beak with inner mouth depth + tongue */
             <g>
               {/* Open lower jaw cavity */}
