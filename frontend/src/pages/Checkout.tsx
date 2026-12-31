@@ -151,6 +151,7 @@ export default function Checkout() {
     countryName,
     city,
     isKenya,
+    rates,
     paymentConfig,
     formatPrice,
     formatKes,
@@ -160,6 +161,8 @@ export default function Checkout() {
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodTab>('mpesa');
   const userToggledMethodRef = useRef(false);
+  const [paystackChargeCurrency, setPaystackChargeCurrency] = useState<'KES' | 'USD'>('KES');
+  const userToggledChargeCurrencyRef = useRef(false);
   const [buyerEmail, setBuyerEmail] = useState<string>(user?.email || '');
   const [emailError, setEmailError] = useState('');
   const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
@@ -268,9 +271,26 @@ export default function Checkout() {
     setPaymentFailed(false);
     setFailureReason('');
 
+    let storedGuestToken: string | null = guestClaimInfo?.token || null;
+    if (!storedGuestToken) {
+      try {
+        const raw = sessionStorage.getItem(GUEST_ORDER_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.token) storedGuestToken = String(parsed.token);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+
     const verifyWithRetry = async (attempt = 1): Promise<void> => {
       try {
-        const payment = await verifyPaystackPayment(paystackReturnRef, user?.token);
+        const payment = await verifyPaystackPayment(
+          paystackReturnRef,
+          user?.token,
+          storedGuestToken
+        );
         if (!active) return;
 
         if (payment?.status === 'completed') {
@@ -332,7 +352,23 @@ export default function Checkout() {
   const liveTotal = syncedQuoteTotal !== null ? syncedQuoteTotal : computedLiveTotal;
   const paystackEnabled = Boolean(paymentConfig?.paystack?.enabled);
   const paystackMode = paymentConfig?.paystack?.mode || 'unconfigured';
+  const paystackUsdEnabled = Boolean(paymentConfig?.paystack?.usdEnabled);
+  const paystackUsdMinAmount = Number(paymentConfig?.paystack?.usdMinAmount) || 1;
+  const usdRate = Number(rates?.USD) || 0.00775;
+  const liveTotalUsd = Number((liveTotal * usdRate).toFixed(2));
+  const canPayInUsd = paystackUsdEnabled && liveTotalUsd >= paystackUsdMinAmount;
+  const effectivePaystackCurrency: 'KES' | 'USD' =
+    canPayInUsd && paystackChargeCurrency === 'USD' ? 'USD' : 'KES';
   const isPaystackAvailable = paymentConfig ? paystackEnabled : true;
+
+  useEffect(() => {
+    if (userToggledChargeCurrencyRef.current) return;
+    if (!isKenya && canPayInUsd) {
+      setPaystackChargeCurrency('USD');
+    } else {
+      setPaystackChargeCurrency('KES');
+    }
+  }, [isKenya, canPayInUsd]);
 
   const checkoutCartKey = cartItems
     .map((i) => `${i.isBundle ? 'B' : 'K'}:${i.bundleId || i.id}:${i.quantity || 1}`)
@@ -557,6 +593,7 @@ export default function Checkout() {
             expectedTotal: syncedQuoteTotal,
             callbackUrl,
             displayCurrency: currency,
+            chargeCurrency: effectivePaystackCurrency,
             geo: { city, countryCode, countryName },
           },
           user?.token
@@ -997,6 +1034,8 @@ export default function Checkout() {
       : 'Sending M-Pesa prompt…'
     : isQuoteLoading
     ? 'Updating total…'
+    : paymentMethod === 'paystack' && effectivePaystackCurrency === 'USD'
+    ? `Pay $${liveTotalUsd.toFixed(2)} USD`
     : paymentMethod === 'paystack' && currency !== 'KES'
     ? `Pay ${formatPrice(liveTotal)}`
     : `Pay ${formatKes(liveTotal)}`;
@@ -1297,9 +1336,64 @@ export default function Checkout() {
                       )}
                     </div>
 
+                    {paystackUsdEnabled && (
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="text-xs font-medium text-[#202124]">
+                            Checkout currency
+                          </span>
+                          {!canPayInUsd && (
+                            <span className="text-[11px] text-[#64748b]">
+                              USD available from ${paystackUsdMinAmount.toFixed(2)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={!canPayInUsd || isProcessing}
+                            onClick={() => {
+                              userToggledChargeCurrencyRef.current = true;
+                              setPaystackChargeCurrency('USD');
+                            }}
+                            className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                              effectivePaystackCurrency === 'USD'
+                                ? 'border-[#1E90FF] bg-[#E8F3FF]/60 text-[#1063B0]'
+                                : 'border-[#dadce0] bg-white text-[#3c4043] hover:bg-[#f8f9fa]'
+                            } ${
+                              !canPayInUsd
+                                ? 'opacity-50 cursor-not-allowed'
+                                : 'cursor-pointer'
+                            }`}
+                          >
+                            USD (${liveTotalUsd.toFixed(2)})
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isProcessing}
+                            onClick={() => {
+                              userToggledChargeCurrencyRef.current = true;
+                              setPaystackChargeCurrency('KES');
+                            }}
+                            className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                              effectivePaystackCurrency === 'KES'
+                                ? 'border-[#1E90FF] bg-[#E8F3FF]/60 text-[#1063B0]'
+                                : 'border-[#dadce0] bg-white text-[#3c4043] hover:bg-[#f8f9fa]'
+                            }`}
+                          >
+                            KES ({formatKes(liveTotal)})
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     <p className="text-[11px] text-[#64748b] leading-relaxed">
-                      {currency !== 'KES'
-                        ? `You'll be redirected to Paystack's encrypted checkout to enter your card details. Charged as ${formatKes(liveTotal)} (approx. ${formatEstimate(liveTotal)}).`
+                      {effectivePaystackCurrency === 'USD'
+                        ? `You'll be redirected to Paystack's encrypted checkout to pay $${liveTotalUsd.toFixed(2)} USD by Visa or Mastercard.`
+                        : !isKenya
+                        ? `You'll be redirected to Paystack's encrypted checkout to enter your Visa or Mastercard details. Charged as ${formatKes(liveTotal)}${
+                            currency !== 'KES' ? ` (approx. ${formatEstimate(liveTotal)})` : ''
+                          }.`
                         : "You'll be redirected to Paystack's encrypted checkout to enter your card details. Settled in KES."}
                     </p>
 

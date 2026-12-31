@@ -257,6 +257,7 @@ const createOrder = async (req, res) => {
       expectedTotal,
       callbackUrl,
       displayCurrency,
+      chargeCurrency,
     } = req.body;
 
     const normalizedMethod = String(paymentMethod || 'mpesa').trim().toLowerCase();
@@ -340,6 +341,10 @@ const createOrder = async (req, res) => {
     if (normalizedMethod === 'paystack') {
       try {
         const validatedDisplayCurrency = normalizeDisplayCurrency(displayCurrency) || 'USD';
+        const normalizedChargeCurrency =
+          chargeCurrency && ['KES', 'USD'].includes(String(chargeCurrency).trim().toUpperCase())
+            ? String(chargeCurrency).trim().toUpperCase()
+            : null;
         paymentInfo = await paymentService.initiatePaystackPayment({
           userId: dbUserId,
           orderId: order.id,
@@ -347,6 +352,7 @@ const createOrder = async (req, res) => {
           amount: totalAmount,
           callbackUrl,
           displayCurrency: validatedDisplayCurrency,
+          chargeCurrency: normalizedChargeCurrency,
           customerGeo,
         });
       } catch (psErr) {

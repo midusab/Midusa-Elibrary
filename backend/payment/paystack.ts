@@ -197,6 +197,8 @@ export const DEFAULT_PAYSTACK_CHANNELS = [
   'bank',
 ] as const;
 
+export const INTERNATIONAL_PAYSTACK_CHANNELS = ['card'] as const;
+
 let cachedRates: Record<string, number> | null = null;
 let cachedRatesAt = 0;
 const RATES_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
@@ -207,6 +209,9 @@ export interface PaystackConfigStatus {
   publicKey: string;
   mode: 'live' | 'test' | 'unconfigured';
   currency: string;
+  usdEnabled: boolean;
+  usdMinAmount: number;
+  supportedCurrencies: string[];
   channels: string[];
   supportedDisplayCurrencies: string[];
 }
@@ -263,6 +268,57 @@ export function getPaystackCurrency(): string {
   return (process.env.PAYSTACK_CURRENCY || 'KES').trim().toUpperCase();
 }
 
+export function isPaystackUsdEnabled(): boolean {
+  if (getPaystackCurrency() === 'USD') return true;
+  return String(process.env.PAYSTACK_ENABLE_USD || '').trim().toLowerCase() === 'true';
+}
+
+export function getPaystackUsdMinAmount(): number {
+  const configured = Number(process.env.PAYSTACK_USD_MIN_AMOUNT);
+  return Number.isFinite(configured) && configured > 0 ? configured : 1;
+}
+
+export function getPaystackSupportedCurrencies(): string[] {
+  const base = getPaystackCurrency();
+  if (isPaystackUsdEnabled()) {
+    return Array.from(new Set([base, 'USD']));
+  }
+  return [base];
+}
+
+/**
+ * Resolve Paystack channels for a transaction:
+ * - USD and non-Kenyan buyers are restricted to international cards ('card') so they
+ *   are not shown Kenya-only mobile money options (e.g. M-Pesa / Airtel Money Kenya).
+ * - Kenyan KES buyers get full local channels (card, mobile_money, bank).
+ */
+export function resolvePaystackChannels(
+  currency?: string,
+  countryCode?: string | null
+): string[] {
+  const upperCurrency = String(currency || getPaystackCurrency()).trim().toUpperCase();
+  const upperCountry = countryCode ? String(countryCode).trim().toUpperCase() : '';
+  if (upperCurrency === 'USD' || (upperCountry && upperCountry !== 'KE')) {
+    return [...INTERNATIONAL_PAYSTACK_CHANNELS];
+  }
+  return [...DEFAULT_PAYSTACK_CHANNELS];
+}
+
+/**
+ * Convert a KES amount to USD using live or baseline exchange rates (2 decimal places).
+ */
+export function convertKesToUsd(
+  amountKes: number,
+  rates?: Record<string, number> | null
+): number {
+  const num = Number(amountKes);
+  if (!Number.isFinite(num) || num <= 0) {
+    throw new Error('Invalid KES amount for USD conversion');
+  }
+  const usdRate = Number(rates?.USD) || DEFAULT_EXCHANGE_RATES_FROM_KES.USD;
+  return Number((num * usdRate).toFixed(2));
+}
+
 export function getPaystackCallbackUrl(): string {
   const configured = (process.env.PAYSTACK_CALLBACK_URL || '').trim();
   if (configured) return configured;
@@ -274,6 +330,38 @@ export function getPaystackCallbackUrl(): string {
     .trim()
     .replace(/\/+$/, '');
   return `${frontendOrigin}/checkout`;
+}
+
+/**
+ * Validate a client-supplied callbackUrl against trusted origins to prevent open redirects.
+ * Falls back to getPaystackCallbackUrl() if missing or untrusted.
+ */
+export function sanitizePaystackCallbackUrl(rawUrl?: string | null): string {
+  const fallback = getPaystackCallbackUrl();
+  if (!rawUrl || typeof rawUrl !== 'string') return fallback;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return fallback;
+    }
+    const origin = parsed.origin.replace(/\/+$/, '');
+    const allowedOrigins = [
+      'https://midusaelibrary.co.ke',
+      'https://www.midusaelibrary.co.ke',
+      'https://midusaelibrary.vercel.app',
+      'https://midusa-elibrary.vercel.app',
+      ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL.trim().replace(/\/+$/, '')] : []),
+      ...(process.env.SITE_URL ? [process.env.SITE_URL.trim().replace(/\/+$/, '')] : []),
+    ];
+    const isTrusted =
+      allowedOrigins.includes(origin) ||
+      /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
+      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+
+    return isTrusted ? parsed.toString() : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 export function isPaystackConfigured(): boolean {
@@ -305,6 +393,9 @@ export function getPaystackPublicConfig(): PaystackConfigStatus {
     publicKey: enabled ? publicKey : '',
     mode,
     currency: getPaystackCurrency(),
+    usdEnabled: enabled && isPaystackUsdEnabled(),
+    usdMinAmount: getPaystackUsdMinAmount(),
+    supportedCurrencies: getPaystackSupportedCurrencies(),
     channels: [...DEFAULT_PAYSTACK_CHANNELS],
     supportedDisplayCurrencies: [...SUPPORTED_DISPLAY_CURRENCIES],
   };
@@ -365,7 +456,7 @@ export async function initializeTransaction(
         amount: amountSubunit,
         currency,
         reference: params.reference,
-        callback_url: params.callbackUrl || getPaystackCallbackUrl(),
+        callback_url: sanitizePaystackCallbackUrl(params.callbackUrl),
         channels,
         metadata: {
           source: 'midusaelibrary',
@@ -536,6 +627,11 @@ export default {
   isInternationalPaymentsEnabled,
   getPaystackPublicConfig,
   getPaystackCurrency,
+  isPaystackUsdEnabled,
+  getPaystackUsdMinAmount,
+  getPaystackSupportedCurrencies,
+  resolvePaystackChannels,
+  convertKesToUsd,
   getPaystackCallbackUrl,
   getIndicativeExchangeRates,
   detectVisitorGeo,

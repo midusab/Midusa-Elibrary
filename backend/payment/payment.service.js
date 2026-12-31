@@ -438,7 +438,7 @@ async function checkPaymentStatus(identifier, user = null, guestToken = null) {
   if (payment.status === 'pending' && payment.checkout_request_id) {
     if (payment.payment_method === 'paystack') {
       try {
-        return await verifyPaystackPayment(payment.checkout_request_id, user);
+        return await verifyPaystackPayment(payment.checkout_request_id, user, guestToken);
       } catch (psErr) {
         console.warn('Paystack status check notice:', psErr.message);
       }
@@ -704,8 +704,14 @@ async function getAllPayments({ page = 1, limit = 100, status, channel }) {
     prisma.payments.findMany({
       select: {
         amount: true,
+        currency: true,
         payment_method: true,
         status: true,
+        orders: {
+          select: {
+            amount: true,
+          },
+        },
       },
     }),
   ]);
@@ -721,7 +727,12 @@ async function getAllPayments({ page = 1, limit = 100, status, channel }) {
 
   for (const row of allForSummary) {
     const ch = classifyPaymentChannel(row.payment_method);
-    const amt = Number(row.amount) || 0;
+    const rowCurrency = String(row.currency || 'KES').toUpperCase();
+    // Keep KES revenue summary accurate when Paystack payments are settled in USD
+    const amt =
+      rowCurrency !== 'KES' && row.orders?.amount != null
+        ? Number(row.orders.amount) || 0
+        : Number(row.amount) || 0;
     const st = String(row.status || '').toLowerCase();
 
     summary[ch].totalCount += 1;
@@ -1248,12 +1259,12 @@ async function validateReceiptCode({ userId, orderId, receiptCode, phoneNumber }
 }
 
 /**
- * Sanitize payment payload so pdf_url is NEVER leaked unless payment.status === 'completed'
+ * Sanitize payment payload so pdf_url is NEVER leaked unless payment.status === 'completed' AND caller is authorized
  */
-async function sanitizePaymentForClient(payment) {
+async function sanitizePaymentForClient(payment, isAuthorizedOwner = false) {
   if (!payment) return payment;
   if (payment?.orders?.items && Array.isArray(payment.orders.items)) {
-    const isCompleted = payment.status === 'completed';
+    const canReleasePdfs = payment.status === 'completed' && Boolean(isAuthorizedOwner);
     payment.orders.items = await Promise.all(
       payment.orders.items.map(async (item) => ({
         ...item,
@@ -1264,7 +1275,7 @@ async function sanitizePaymentForClient(payment) {
               author: item.books.author,
               cover_url: item.books.cover_url,
               price: item.books.price,
-              pdf_url: isCompleted && item.books.pdf_url
+              pdf_url: canReleasePdfs && item.books.pdf_url
                 ? await resolveSignedPdfUrl(item.books.pdf_url)
                 : null,
             }
@@ -1396,6 +1407,8 @@ async function failOrderPayment({ paymentId, orderId, resultCode = 1, resultDesc
 
 /**
  * Initiate an International Payment via Paystack (Visa, Mastercard, Mobile Money)
+ * Supports KES and optional USD billing (when PAYSTACK_ENABLE_USD=true) with automatic
+ * KES fallback if USD is not yet enabled on the Paystack merchant account.
  */
 async function initiatePaystackPayment({
   userId,
@@ -1404,6 +1417,7 @@ async function initiatePaystackPayment({
   amount,
   callbackUrl,
   displayCurrency = 'USD',
+  chargeCurrency = null,
   customerGeo = null,
 }) {
   let payableAmount = amount;
@@ -1426,12 +1440,12 @@ async function initiatePaystackPayment({
       throw new Error('Unauthorized: Order does not belong to the user');
     }
 
-    // Always enforce database-authoritative order amount
+    // Always enforce database-authoritative order amount (in KES)
     payableAmount = Number(order.amount);
   }
 
-  const numericAmount = Math.round(Number(payableAmount));
-  if (isNaN(numericAmount) || numericAmount < 1) {
+  const numericAmountKes = Math.round(Number(payableAmount));
+  if (isNaN(numericAmountKes) || numericAmountKes < 1) {
     throw new Error('Valid payment amount in KES is required');
   }
 
@@ -1440,7 +1454,36 @@ async function initiatePaystackPayment({
     throw new Error('A valid email address is required for card & international checkout');
   }
 
-  const currency = paystack.getPaystackCurrency();
+  const defaultCurrency = paystack.getPaystackCurrency();
+  const usdEnabled = paystack.isPaystackUsdEnabled();
+  const visitorCountry = customerGeo?.countryCode
+    ? String(customerGeo.countryCode).trim().toUpperCase()
+    : null;
+  const requestedChargeCurrency = chargeCurrency
+    ? String(chargeCurrency).trim().toUpperCase()
+    : null;
+
+  let effectiveCurrency = defaultCurrency;
+  let chargeAmount = numericAmountKes;
+  let exchangeRateApplied = 1;
+
+  const wantsUsd =
+    usdEnabled &&
+    (requestedChargeCurrency === 'USD' ||
+      (!requestedChargeCurrency && visitorCountry && visitorCountry !== 'KE'));
+
+  if (wantsUsd) {
+    const rates = await paystack.getIndicativeExchangeRates();
+    const usdAmount = paystack.convertKesToUsd(numericAmountKes, rates);
+    const minUsd = paystack.getPaystackUsdMinAmount();
+    if (usdAmount >= minUsd) {
+      effectiveCurrency = 'USD';
+      chargeAmount = usdAmount;
+      exchangeRateApplied = Number(rates?.USD) || paystack.DEFAULT_EXCHANGE_RATES_FROM_KES.USD;
+    }
+  }
+
+  let channels = paystack.resolvePaystackChannels(effectiveCurrency, visitorCountry);
   const reference = paystack.generatePaystackReference(orderId);
 
   // Create pending payment record before external API call
@@ -1448,31 +1491,74 @@ async function initiatePaystackPayment({
     data: {
       user_id: userId || order?.user_id || null,
       order_id: orderId || null,
-      amount: numericAmount,
-      currency,
+      amount: chargeAmount,
+      currency: effectiveCurrency,
       payment_method: 'paystack',
       status: 'pending',
       checkout_request_id: reference,
-      result_desc: `Paystack international checkout initialized (${displayCurrency})`,
+      result_desc: `Paystack international checkout initialized (${effectiveCurrency} / display ${displayCurrency})`,
       ...(customerGeo ? { raw_callback: { customerGeo } } : {}),
     },
   });
 
+  const buildInitPayload = (curr, amt, chList) => ({
+    email: buyerEmail,
+    amountMajor: amt,
+    reference,
+    currency: curr,
+    channels: chList,
+    callbackUrl: callbackUrl || paystack.getPaystackCallbackUrl(),
+    metadata: {
+      orderId: orderId || null,
+      paymentId: payment.id,
+      userId: userId || order?.user_id || null,
+      amountKes: numericAmountKes,
+      chargeCurrency: curr,
+      exchangeRate: curr === 'USD' ? exchangeRateApplied : 1,
+      displayCurrency: String(displayCurrency || curr).toUpperCase(),
+      countryCode: visitorCountry,
+      itemCount: order?.items?.length || 1,
+    },
+  });
+
   try {
-    const initResult = await paystack.initializeTransaction({
-      email: buyerEmail,
-      amountMajor: numericAmount,
-      reference,
-      currency,
-      callbackUrl: callbackUrl || paystack.getPaystackCallbackUrl(),
-      metadata: {
-        orderId: orderId || null,
-        paymentId: payment.id,
-        userId: userId || order?.user_id || null,
-        displayCurrency: String(displayCurrency || 'USD').toUpperCase(),
-        itemCount: order?.items?.length || 1,
-      },
-    });
+    let initResult;
+    try {
+      initResult = await paystack.initializeTransaction(
+        buildInitPayload(effectiveCurrency, chargeAmount, channels)
+      );
+    } catch (initErr) {
+      const msg = String(initErr?.message || '');
+      const isCurrencyRejected =
+        effectiveCurrency === 'USD' &&
+        defaultCurrency !== 'USD' &&
+        /currency not supported|unsupported currency|invalid currency/i.test(msg);
+
+      if (!isCurrencyRejected) {
+        throw initErr;
+      }
+
+      // Graceful fallback to defaultCurrency (KES) if USD is not yet enabled on Paystack dashboard
+      console.warn(
+        `[PAYSTACK] USD rejected by merchant account ("${msg}"); falling back to ${defaultCurrency} for order ${orderId || reference}`
+      );
+      effectiveCurrency = defaultCurrency;
+      chargeAmount = numericAmountKes;
+      channels = paystack.resolvePaystackChannels(effectiveCurrency, visitorCountry);
+
+      await prisma.payments.update({
+        where: { id: payment.id },
+        data: {
+          amount: chargeAmount,
+          currency: effectiveCurrency,
+          result_desc: `Paystack international checkout initialized (${effectiveCurrency} fallback / display ${displayCurrency})`,
+        },
+      });
+
+      initResult = await paystack.initializeTransaction(
+        buildInitPayload(effectiveCurrency, chargeAmount, channels)
+      );
+    }
 
     await prisma.payments.update({
       where: { id: payment.id },
@@ -1489,8 +1575,10 @@ async function initiatePaystackPayment({
       reference: initResult.reference,
       authorizationUrl: initResult.authorizationUrl,
       accessCode: initResult.accessCode,
-      amount: numericAmount,
+      amount: chargeAmount,
+      amountKes: numericAmountKes,
       currency: initResult.currency,
+      channels,
       status: 'pending',
     };
   } catch (err) {
@@ -1508,7 +1596,7 @@ async function initiatePaystackPayment({
 /**
  * Verify a Paystack transaction server-side by reference and fulfill order atomically.
  */
-async function verifyPaystackPayment(reference, user = null) {
+async function verifyPaystackPayment(reference, user = null, guestToken = null) {
   const cleanRef = String(reference || '').trim();
   if (!cleanRef) {
     throw new Error('Payment reference is required');
@@ -1532,27 +1620,31 @@ async function verifyPaystackPayment(reference, user = null) {
     throw new Error('Payment record not found for this reference');
   }
 
+  const hasValidGuestToken = Boolean(
+    guestToken && payment.order_id && verifyGuestOrderToken(payment.order_id, guestToken)
+  );
+  const isAdmin = Boolean(user && typeof user === 'object' && user.role === 'admin');
+  let isAuthorizedOwner = hasValidGuestToken || isAdmin;
+
   // Ownership check when caller is authenticated
-  if (user && payment.user_id) {
-    const isAdmin = typeof user === 'object' && user.role === 'admin';
-    if (!isAdmin) {
-      const uid = typeof user === 'string' ? user : user.id;
-      const uEmail = typeof user === 'object' ? user.email : null;
-      const matchesId = payment.user_id === uid;
-      const matchesEmail = Boolean(
-        uEmail &&
-          payment.users?.email &&
-          payment.users.email.trim().toLowerCase() === String(uEmail).trim().toLowerCase()
-      );
-      if (!matchesId && !matchesEmail) {
-        throw new Error('Unauthorized to verify this payment');
-      }
+  if (user && payment.user_id && !isAdmin) {
+    const uid = typeof user === 'string' ? user : user.id;
+    const uEmail = typeof user === 'object' ? user.email : null;
+    const matchesId = payment.user_id === uid;
+    const matchesEmail = Boolean(
+      uEmail &&
+        payment.users?.email &&
+        payment.users.email.trim().toLowerCase() === String(uEmail).trim().toLowerCase()
+    );
+    if (!matchesId && !matchesEmail && !hasValidGuestToken) {
+      throw new Error('Unauthorized to verify this payment');
     }
+    isAuthorizedOwner = matchesId || matchesEmail || hasValidGuestToken;
   }
 
   // Fast path: already verified & fulfilled (e.g. webhook won the race)
   if (payment.status === 'completed') {
-    return await sanitizePaymentForClient(payment);
+    return await sanitizePaymentForClient(payment, isAuthorizedOwner);
   }
 
   // Query Paystack API directly for authoritative transaction state
@@ -1609,7 +1701,7 @@ async function verifyPaystackPayment(reference, user = null) {
     },
   });
 
-  return await sanitizePaymentForClient(payment);
+  return await sanitizePaymentForClient(payment, isAuthorizedOwner);
 }
 
 /**

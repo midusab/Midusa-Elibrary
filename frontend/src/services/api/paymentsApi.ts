@@ -6,6 +6,9 @@ export interface PaystackPublicConfig {
   publicKey: string;
   mode: 'live' | 'test' | 'unconfigured';
   currency: string;
+  usdEnabled?: boolean;
+  usdMinAmount?: number;
+  supportedCurrencies?: string[];
   channels: string[];
   supportedDisplayCurrencies: string[];
 }
@@ -47,6 +50,9 @@ export async function getPaymentConfig(): Promise<PaymentPublicConfig> {
           publicKey: '',
           mode: 'unconfigured',
           currency: 'KES',
+          usdEnabled: false,
+          usdMinAmount: 1,
+          supportedCurrencies: ['KES'],
           channels: ['card', 'mobile_money', 'bank'],
           supportedDisplayCurrencies: ['KES', 'USD', 'EUR', 'GBP', 'NGN', 'ZAR', 'UGX', 'TZS'],
         },
@@ -67,6 +73,9 @@ export async function getPaymentConfig(): Promise<PaymentPublicConfig> {
       publicKey: '',
       mode: 'unconfigured',
       currency: 'KES',
+      usdEnabled: false,
+      usdMinAmount: 1,
+      supportedCurrencies: ['KES'],
       channels: ['card', 'mobile_money', 'bank'],
       supportedDisplayCurrencies: ['KES', 'USD', 'EUR', 'GBP', 'NGN', 'ZAR', 'UGX', 'TZS'],
     },
@@ -100,11 +109,18 @@ export async function validateMpesaReceipt(
 /**
  * Verify a Paystack international transaction on return from hosted checkout
  */
-export async function verifyPaystackPayment(reference: string, token?: string) {
+export async function verifyPaystackPayment(
+  reference: string,
+  token?: string,
+  guestOrderToken?: string | null
+) {
   const res = await fetch(
     `${API_BASE_URL}/payments/paystack/verify/${encodeURIComponent(reference)}`,
     {
-      headers: { ...authHeader(token) },
+      headers: {
+        ...authHeader(token),
+        ...(guestOrderToken ? { 'x-guest-order-token': guestOrderToken } : {}),
+      },
       cache: 'no-store',
     }
   );

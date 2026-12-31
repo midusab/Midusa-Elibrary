@@ -238,7 +238,7 @@ const initiatePaystack = async (req, res) => {
       });
     }
 
-    const { orderId, email, amount, callbackUrl, displayCurrency } = req.body || {};
+    const { orderId, email, amount, callbackUrl, displayCurrency, chargeCurrency } = req.body || {};
     const userId = req.user?.id;
     const effectiveEmail = email || req.user?.email;
 
@@ -249,6 +249,10 @@ const initiatePaystack = async (req, res) => {
     }
 
     const customerGeo = await paymentService.resolvePaymentCustomerGeo(req, req.body?.geo || null);
+    const normalizedChargeCurrency =
+      chargeCurrency && ['KES', 'USD'].includes(String(chargeCurrency).trim().toUpperCase())
+        ? String(chargeCurrency).trim().toUpperCase()
+        : null;
 
     const result = await paymentService.initiatePaystackPayment({
       userId,
@@ -257,6 +261,7 @@ const initiatePaystack = async (req, res) => {
       amount: amount ? Number(amount) : undefined,
       callbackUrl,
       displayCurrency,
+      chargeCurrency: normalizedChargeCurrency,
       customerGeo,
     });
 
@@ -280,7 +285,8 @@ const verifyPaystack = async (req, res) => {
       return res.status(400).json({ error: 'Paystack reference is required' });
     }
 
-    const payment = await paymentService.verifyPaystackPayment(reference, req.user);
+    const guestToken = req.header('x-guest-order-token') || req.query?.guestToken || null;
+    const payment = await paymentService.verifyPaystackPayment(reference, req.user, guestToken);
     res.status(200).json({
       success: true,
       payment,
