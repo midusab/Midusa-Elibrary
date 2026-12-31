@@ -357,3 +357,175 @@ a, button, input, select, textarea {
 .hover-lift:hover {
   transform: translateY(-3px);
 }
+
+/* ── Flashy Flash Sale Banner Animations ── */
+@keyframes flashBorderSpin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes flashSheenSweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes flashBoltPulse {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(1) rotate(0deg);
+    filter: drop-shadow(0 0 12px rgba(255, 214, 0, 0.55));
+  }
+  12% {
+    opacity: 0.95;
+    transform: scale(1.05) rotate(-1.5deg);
+    filter: drop-shadow(0 0 26px rgba(255, 214, 0, 0.95)) drop-shadow(0 0 42px rgba(244, 0, 9, 0.75));
+  }
+  16% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  20% {
+    opacity: 0.9;
+    transform: scale(1.03) rotate(1deg);
+    filter: drop-shadow(0 0 22px rgba(255, 214, 0, 0.9));
+  }
+  30% {
+    opacity: 0.4;
+    transform: scale(1);
+  }
+}
+
+@keyframes flashOrbPulse {
+  0%, 100% {
+    transform: scale(1) translate(0, 0);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.18) translate(12px, -8px);
+    opacity: 0.75;
+  }
+}
+
+@keyframes flashSparkle {
+  0%, 100% {
+    opacity: 0.2;
+    transform: scale(0.75) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.25) rotate(45deg);
+  }
+}
+
+@keyframes flashTitleShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.flash-border-glow {
+  position: relative;
+  padding: 2px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.flash-border-spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 220%;
+  aspect-ratio: 1 / 1;
+  background: conic-gradient(
+    from 0deg,
+    #F40009 0deg,
+    #FFD600 60deg,
+    #1E90FF 135deg,
+    rgba(255, 255, 255, 0.15) 180deg,
+    #F40009 240deg,
+    #FF6B00 300deg,
+    #F40009 360deg
+  );
+  animation: flashBorderSpin 6s linear infinite;
+  will-change: transform;
+}
+
+.flash-border-spinner-urgent {
+  background: conic-gradient(
+    from 0deg,
+    #F40009 0deg,
+    #FFD600 45deg,
+    #FF2E63 110deg,
+    #FFD600 180deg,
+    #F40009 250deg,
+    #FFFFFF 300deg,
+    #F40009 360deg
+  );
+  animation: flashBorderSpin 3.2s linear infinite;
+}
+
+.flash-sheen-beam {
+  animation: flashSheenSweep 4.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.flash-cta-sheen {
+  animation: flashSheenSweep 3.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.flash-bolt-animate {
+  animation: flashBoltPulse 3.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.flash-orb-animate {
+  animation: flashOrbPulse 5.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.flash-sparkle-1 {
+  animation: flashSparkle 2.4s ease-in-out infinite;
+}
+
+.flash-sparkle-2 {
+  animation: flashSparkle 3.1s ease-in-out 0.9s infinite;
+}
+
+.flash-sparkle-3 {
+  animation: flashSparkle 2.8s ease-in-out 1.6s infinite;
+}
+
+.flash-title-gradient {
+  background: linear-gradient(95deg, #ffffff 0%, #fff3b0 28%, #ffffff 52%, #93c5fd 78%, #ffffff 100%);
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: flashTitleShimmer 5s ease-in-out infinite;
+}
