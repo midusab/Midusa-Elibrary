@@ -464,14 +464,14 @@ a, button, input, select, textarea {
   background: conic-gradient(
     from 0deg,
     #F40009 0deg,
-    #FFD600 60deg,
-    #1E90FF 135deg,
-    rgba(255, 255, 255, 0.15) 180deg,
-    #F40009 240deg,
-    #FF6B00 300deg,
+    #FFD600 55deg,
+    #09090b 115deg,
+    #FF2E00 175deg,
+    #FFEE58 235deg,
+    #09090b 295deg,
     #F40009 360deg
   );
-  animation: flashBorderSpin 6s linear infinite;
+  animation: flashBorderSpin 5.5s linear infinite;
   will-change: transform;
 }
 
@@ -480,52 +480,77 @@ a, button, input, select, textarea {
     from 0deg,
     #F40009 0deg,
     #FFD600 45deg,
-    #FF2E63 110deg,
-    #FFD600 180deg,
-    #F40009 250deg,
-    #FFFFFF 300deg,
+    #F40009 110deg,
+    #FFEE58 180deg,
+    #F40009 245deg,
+    #FFD600 310deg,
     #F40009 360deg
   );
-  animation: flashBorderSpin 3.2s linear infinite;
+  animation: flashBorderSpin 2.8s linear infinite;
+}
+
+.flash-hazard-stripe {
+  background-image: repeating-linear-gradient(
+    -55deg,
+    #FFD600 0px,
+    #FFD600 12px,
+    #070709 12px,
+    #070709 22px,
+    #F40009 22px,
+    #F40009 32px,
+    #070709 32px,
+    #070709 42px
+  );
+  background-size: 52px 100%;
+  animation: flashStripeMove 2.2s linear infinite;
+}
+
+@keyframes flashStripeMove {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 52px 0;
+  }
 }
 
 .flash-sheen-beam {
-  animation: flashSheenSweep 4.8s ease-in-out infinite;
+  animation: flashSheenSweep 4.4s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .flash-cta-sheen {
-  animation: flashSheenSweep 3.2s ease-in-out infinite;
+  animation: flashSheenSweep 2.8s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .flash-bolt-animate {
-  animation: flashBoltPulse 3.6s ease-in-out infinite;
+  animation: flashBoltPulse 3.4s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .flash-orb-animate {
-  animation: flashOrbPulse 5.5s ease-in-out infinite;
+  animation: flashOrbPulse 5.2s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .flash-sparkle-1 {
-  animation: flashSparkle 2.4s ease-in-out infinite;
+  animation: flashSparkle 2.3s ease-in-out infinite;
 }
 
 .flash-sparkle-2 {
-  animation: flashSparkle 3.1s ease-in-out 0.9s infinite;
+  animation: flashSparkle 3s ease-in-out 0.8s infinite;
 }
 
 .flash-sparkle-3 {
-  animation: flashSparkle 2.8s ease-in-out 1.6s infinite;
+  animation: flashSparkle 2.7s ease-in-out 1.5s infinite;
 }
 
 .flash-title-gradient {
-  background: linear-gradient(95deg, #ffffff 0%, #fff3b0 28%, #ffffff 52%, #93c5fd 78%, #ffffff 100%);
+  background: linear-gradient(95deg, #ffffff 0%, #FFEE58 28%, #FFD600 50%, #ff6b6b 75%, #ffffff 100%);
   background-size: 220% auto;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: flashTitleShimmer 5s ease-in-out infinite;
+  animation: flashTitleShimmer 4.5s ease-in-out infinite;
 }
